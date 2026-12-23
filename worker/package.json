@@ -1,0 +1,14 @@
+{
+  "name": "aether-studio-relay",
+  "version": "2.5.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "login": "wrangler login"
+  },
+  "devDependencies": {
+    "wrangler": "^4.14.0"
+  }
+}

@@ -1,0 +1,77 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  overflow: hidden; background: #05060b; color: #f1f5f9;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+.font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+#visCanvas {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  display: block; z-index: 0; background: #05060b;
+}
+.glass {
+  background: rgba(10, 14, 24, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+.glass-soft {
+  background: rgba(15, 21, 36, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 6px; border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25); outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 15px; height: 15px; border-radius: 50%;
+  background: #38bdf8; border: 2px solid #0f172a;
+  cursor: pointer; box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+}
+input[type="color"] {
+  -webkit-appearance: none; appearance: none;
+  border: none; padding: 0; background: transparent; cursor: pointer;
+}
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch {
+  border: 1px solid rgba(255,255,255,0.25); border-radius: 8px;
+}
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.dock-collapsed #dockBody { display: none; }
+.zen-active #topBar, .zen-active #controlDock { opacity: 0; pointer-events: none; transform: translateY(10px); }
+#topBar, #controlDock, #pinnedMidiHud { transition: opacity 0.25s ease, transform 0.25s ease; }
+
+/* Desktop Hover Tooltip (300ms delay, suppressed on touch) */
+#aetherTooltip {
+  position: fixed; z-index: 90; pointer-events: none;
+  max-width: 240px; padding: 6px 10px; border-radius: 10px;
+  background: rgba(8, 12, 22, 0.95); color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  font-size: 11px; line-height: 1.35;
+  opacity: 0; transform: translateY(4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+#aetherTooltip.visible { opacity: 1; transform: translateY(0); }
+@media (hover: none), (pointer: coarse) {
+  #aetherTooltip { display: none !important; }
+}
+
+/* 16-Step Matrix Pads */
+.step-pad {
+  height: 16px; border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background 0.05s linear, box-shadow 0.05s linear, border-color 0.05s linear;
+}
+.step-pad.beat-start { border-left-color: rgba(148, 163, 184, 0.34); }
+.step-pad.playhead {
+  border-color: rgba(34, 211, 238, 0.95);
+  box-shadow: 0 0 9px rgba(34, 211, 238, 0.65);
+}

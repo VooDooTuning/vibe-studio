@@ -1,0 +1,78 @@
+import { AudioEngine } from './audio-engine.js';
+import { VisualEngine } from './visuals.js';
+import { MidiVisualizer } from './midi-viz.js';
+import { AetherRelay } from './relay.js';
+import { Tooltips, UI } from './ui.js';
+
+// =========================================================================
+// 10. CROSS-MODULE HOOKS & BOOT SEQUENCE
+// =========================================================================
+AudioEngine.setHooks({
+  onAutoVj: () => VisualEngine.mutateProcedural(true),
+  onBarChange: () => UI.updateArrangementHUD(),
+  onRemotePause: () => {
+    UI.updatePlayBtn(false);
+    UI.toast('Paused (another tab started)');
+  }
+});
+
+VisualEngine.setHooks({
+  onSyncUI: () => UI.syncUI(),
+  onToast: (msg) => UI.toast(msg)
+});
+
+MidiVisualizer.setHooks({
+  isPlaying: () => AudioEngine.isPlaying(),
+  getClockTime: () => AudioEngine.getClockTime(),
+  syncParams: () => AudioEngine.syncParams(),
+  onSyncUI: () => UI.syncUI()
+});
+
+AetherRelay.setHooks({
+  onApplyVibe: (vibe) => UI.applyVibeObject(vibe),
+  onSyncUI: () => UI.syncUI(),
+  onUpdatePlayBtn: (playing) => UI.updatePlayBtn(playing),
+  onUpdateArrangement: () => UI.updateArrangementHUD(),
+  onToast: (msg) => UI.toast(msg),
+  onStatusChange: (st) => {
+    const topDot = document.getElementById('mcpStatusDot');
+    const modDot = document.getElementById('mcpModalDot');
+    const lbl = document.getElementById('mcpBridgeStatus');
+    if (st.mcpEnabled && st.status === 'connected') {
+      if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+      if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+      if (lbl) lbl.textContent = st.lastToolCall ? `AI Driving (${st.lastToolCall.tool})` : 'Live — Ready for AI';
+    } else if (st.mcpEnabled && st.status === 'connecting') {
+      if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      if (lbl) lbl.textContent = st.error || 'Connecting...';
+    } else if (st.status === 'error') {
+      if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+      if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+      if (lbl) lbl.textContent = st.error || 'Relay Error';
+    } else {
+      if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+      if (lbl) lbl.textContent = 'Bridge Off (toggle Live to pair)';
+    }
+  }
+});
+
+function boot() {
+  try {
+    VisualEngine.init();
+    MidiVisualizer.init();
+    Tooltips.init();
+    UI.init();
+    AetherRelay.init();
+    window.__aetherBooted = true;
+  } catch (err) {
+    window.__showAetherError('Boot failed: ' + err.message, 0);
+  }
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}

@@ -1,0 +1,439 @@
+import { clamp, KEY_NAMES, getChords, getScaleNotes, state } from './state.js';
+
+// =========================================================================
+// SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
+// =========================================================================
+const TPQ = 480;
+const STEP_TICKS = TPQ / 4; // 120 ticks per 16th note
+const BAR_TICKS = STEP_TICKS * 16; // 1920 ticks per 4/4 bar
+
+const SCALE_SUFFIX = {
+  minor: 'm',
+  harmonic_minor: 'm',
+  dorian: 'dor',
+  phrygian: 'phr',
+  pentatonic: 'pent'
+};
+
+function createRng(seed) {
+  let a = (seed >>> 0) || 1;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function encodeVLQ(value) {
+  let v = Math.max(0, Math.round(value)) >>> 0;
+  const bytes = [v & 0x7F];
+  while ((v >>>= 7) > 0) {
+    bytes.unshift((v & 0x7F) | 0x80);
+  }
+  return bytes;
+}
+
+function asciiBytes(str) {
+  const s = String(str || '');
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    out.push(code >= 32 && code <= 126 ? code : 95);
+  }
+  return out;
+}
+
+function u16BE(v) {
+  return [(v >> 8) & 0xFF, v & 0xFF];
+}
+
+function u32BE(v) {
+  return [(v >>> 24) & 0xFF, (v >>> 16) & 0xFF, (v >>> 8) & 0xFF, v & 0xFF];
+}
+
+function buildTrackChunk(events) {
+  // Stable sort: tick ascending, then priority (meta/program < noteOff < noteOn)
+  const sorted = events.slice().sort((a, b) => (a.tick - b.tick) || (a.order - b.order));
+  const payload = [];
+  let prevTick = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    const ev = sorted[i];
+    const tick = Math.max(prevTick, Math.round(ev.tick));
+    const delta = tick - prevTick;
+    prevTick = tick;
+    const vlq = encodeVLQ(delta);
+    for (let j = 0; j < vlq.length; j++) payload.push(vlq[j]);
+    for (let j = 0; j < ev.bytes.length; j++) payload.push(ev.bytes[j]);
+  }
+  // End of Track meta event
+  payload.push(0x00, 0xFF, 0x2F, 0x00);
+
+  return [0x4D, 0x54, 0x72, 0x6B, ...u32BE(payload.length), ...payload];
+}
+
+function metaTrackName(name) {
+  const txt = asciiBytes(name);
+  return { tick: 0, order: 0, bytes: [0xFF, 0x03, ...encodeVLQ(txt.length), ...txt] };
+}
+
+function programChangeEvent(channel, program) {
+  return { tick: 0, order: 1, bytes: [0xC0 | (channel & 0x0F), program & 0x7F] };
+}
+
+function addNote(events, channel, midi, velocity, startTick, durTicks, maxTick) {
+  const note = Math.round(clamp(midi, 0, 127, 60));
+  const vel = Math.round(clamp(velocity, 1, 127, 96));
+  const start = Math.max(0, Math.round(startTick));
+  const end = Math.min(maxTick, Math.max(start + 15, Math.round(startTick + durTicks)));
+  if (start >= maxTick) return;
+  events.push({ tick: start, order: 3, bytes: [0x90 | (channel & 0x0F), note, vel] });
+  events.push({ tick: end, order: 2, bytes: [0x80 | (channel & 0x0F), note, 0] });
+}
+
+function stemProgram(stem, voice) {
+  if (stem === 'bass') return 38; // Synth Bass 1
+  if (stem === 'chords') {
+    if (voice === 'rhodes') return 4;
+    if (voice === 'houseOrgan') return 16;
+    if (voice === 'tapeBrass') return 62;
+    if (voice === 'dubStab') return 89;
+    if (voice === 'darkDrone') return 95;
+    return 81; // Sawtooth / Supersaw
+  }
+  if (stem === 'lead') {
+    if (voice === 'flute') return 73;
+    if (voice === 'retroSquare' || voice === 'chiptune') return 80;
+    if (voice === 'synthGuitar') return 30;
+    if (voice === 'karplusPluck') return 107;
+    return 81;
+  }
+  if (stem === 'arp') {
+    if (voice === 'glassArp') return 98;
+    if (voice === 'cyberPulse') return 80;
+    return 81;
+  }
+  if (stem === 'bells') {
+    if (voice === 'kalimba') return 108;
+    if (voice === 'tubularBell') return 14;
+    if (voice === 'glassMarimba') return 12;
+    if (voice === 'musicBox') return 10;
+    return 98;
+  }
+  if (stem === 'choir') {
+    if (voice === 'whisperPad') return 91;
+    if (voice === 'vocoderDrone') return 54;
+    return 52; // Choir Aahs
+  }
+  return 0;
+}
+
+export function buildMidiFilename(bars) {
+  const rawName = String(state.vibeName || 'VibeStudio_Track');
+  const sanitized = rawName
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'Vibe';
+  const bpm = Math.round(clamp(state.bpm, 55, 180, 100));
+  const key = (KEY_NAMES[clamp(state.keyRoot, 0, 11, 0)] || 'C').replace('#', 's');
+  const scaleSuffix = SCALE_SUFFIX[state.scale] || 'm';
+  const b = bars === 8 ? 8 : 4;
+  return `VibeStudio_${sanitized}_${bpm}BPM_${key}${scaleSuffix}_${b}bar.mid`;
+}
+
+export function buildMidiBytes(options) {
+  const opts = options || {};
+  const bars = opts.bars === 8 ? 8 : 4;
+  const scope = opts.scope === 'all' ? 'all' : 'unmuted';
+  const bpm = clamp(state.bpm, 55, 180, 100);
+  const swing = clamp(state.swing, 0, 0.35, 0);
+  const totalTicks = bars * BAR_TICKS;
+
+  const isIncluded = (k) => {
+    if (scope === 'all') return true;
+    return !state[k].mute && state[k].vol > 0.01 && (!state.soloStem || state.soloStem === k);
+  };
+  const stemVel = (k, scaleFactor) => {
+    const baseVol = (scope === 'all' && state[k].vol <= 0.01) ? 0.72 : clamp(state[k].vol, 0.15, 1, 0.75);
+    return Math.round(clamp(baseVol * (scaleFactor || 1) * 116, 20, 127, 92));
+  };
+  const stepTick = (bar, st) => bar * BAR_TICKS + st * STEP_TICKS + (st % 2 === 1 ? Math.round(STEP_TICKS * swing) : 0);
+
+  const chords = getChords(state.keyRoot, state.scale, state.mutateSeed);
+  const scale = getScaleNotes(state.keyRoot, state.scale, 4);
+
+  // Seeded deterministic PRNG tied to current vibe musical identity
+  const seed = ((state.mutateSeed + 1) * 2654435761) ^ (Math.round(bpm) * 97) ^ ((state.keyRoot + 1) * 389);
+  const rng = createRng(seed);
+
+  // Track 0: Conductor (Tempo + Time Signature)
+  const usPerBeat = Math.round(60000000 / bpm);
+  const conductorEvents = [
+    metaTrackName(state.vibeName || 'VibeStudio'),
+    {
+      tick: 0, order: 1,
+      bytes: [0xFF, 0x51, 0x03, (usPerBeat >> 16) & 0xFF, (usPerBeat >> 8) & 0xFF, usPerBeat & 0xFF]
+    },
+    {
+      tick: 0, order: 2,
+      bytes: [0xFF, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08] // 4/4 time
+    }
+  ];
+
+  const tracks = [buildTrackChunk(conductorEvents)];
+  let totalNotes = 0;
+
+  // 1. Drums Track (GM Channel 10 -> index 9)
+  if (isIncluded('drums')) {
+    const evs = [metaTrackName(`Drums (${state.drums.voice})`)];
+    const dv = state.drums.voice;
+    const ch = 9;
+    let count = 0;
+    const hit = (midi, velScale, bar, st, durSteps) => {
+      addNote(evs, ch, midi, stemVel('drums', velScale), stepTick(bar, st), STEP_TICKS * (durSteps || 0.7), totalTicks);
+      count++;
+    };
+
+    for (let bar = 0; bar < bars; bar++) {
+      for (let st = 0; st < 16; st++) {
+        if (dv === 'techno909') {
+          if (st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
+          if (st === 4 || st === 12) { hit(38, 0.85, bar, st, 0.75); hit(39, 0.62, bar, st, 0.6); }
+          if (st % 4 === 2) hit(46, 0.68, bar, st, 1.3);
+          else if (st % 2 === 1) hit(42, 0.48, bar, st, 0.5);
+        } else if (dv === 'industrial') {
+          if (st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
+          if (st === 4 || st === 12) { hit(38, 0.92, bar, st, 0.8); hit(39, 0.72, bar, st, 0.6); }
+          if (st % 2 === 1) hit(st % 4 === 3 ? 46 : 42, 0.58, bar, st, st % 4 === 3 ? 1.15 : 0.45);
+        } else if (dv === 'dnbBreak') {
+          if (st === 0 || st === 10) hit(36, 1.0, bar, st, 0.75);
+          if (st === 4 || st === 12 || (st === 15 && bar % 2 === 1)) hit(38, 0.9, bar, st, 0.75);
+          if (st % 2 === 0 || st === 7) hit(st === 6 ? 46 : 42, 0.58, bar, st, st === 6 ? 1.1 : 0.45);
+        } else if (dv === 'ukGarage') {
+          if (st === 0 || st === 10) hit(36, 0.95, bar, st, 0.75);
+          if (st === 4 || st === 12) { hit(38, 0.82, bar, st, 0.7); hit(39, 0.58, bar, st, 0.55); }
+          if (st % 2 === 0 || st === 3 || st === 11) hit(st === 6 ? 46 : 42, 0.55, bar, st, st === 6 ? 1.1 : 0.45);
+        } else if (dv === 'phonk') {
+          if (st === 0 || st === 6 || st === 10) hit(36, 1.0, bar, st, 0.8);
+          if (st === 8) { hit(38, 0.88, bar, st, 0.75); hit(39, 0.74, bar, st, 0.65); }
+          if (st % 2 === 0 || st === 15) hit(42, 0.56, bar, st, 0.45);
+        } else {
+          // lofi
+          if (st === 0 || st === 7 || st === 10) hit(36, st === 0 ? 1.0 : 0.74, bar, st, 0.75);
+          if (st === 4 || st === 12) hit(38, 0.8, bar, st, 0.75);
+          if (st % 2 === 0) hit(42, 0.46, bar, st, 0.45);
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // 2. Bass Track (Channel 0)
+  if (isIncluded('bass')) {
+    const ch = 0;
+    const evs = [metaTrackName(`Bass (${state.bass.voice})`), programChangeEvent(ch, stemProgram('bass', state.bass.voice))];
+    let count = 0;
+    for (let bar = 0; bar < bars; bar++) {
+      const root = chords[bar % chords.length][0] - 12;
+      for (let st = 0; st < 16; st++) {
+        if (state.bass.voice === 'acid303' || state.bass.voice === 'synthwavePluck') {
+          if (st % 2 === 0) {
+            const n = root + (st % 4 === 2 ? 12 : 0);
+            addNote(evs, ch, n, stemVel('bass', 0.95), stepTick(bar, st), STEP_TICKS * 1.6, totalTicks);
+            count++;
+          }
+        } else if (st === 0 || st === 10 || (state.bass.voice === 'neuroGrowl' && st === 6)) {
+          addNote(evs, ch, root, stemVel('bass', 0.95), stepTick(bar, st), STEP_TICKS * 5.0, totalTicks);
+          count++;
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // 3. Chords Track (Channel 1)
+  if (isIncluded('chords')) {
+    const ch = 1;
+    const evs = [metaTrackName(`Chords (${state.chords.voice})`), programChangeEvent(ch, stemProgram('chords', state.chords.voice))];
+    let count = 0;
+    for (let bar = 0; bar < bars; bar++) {
+      const chord = chords[bar % chords.length];
+      for (let st = 0; st < 16; st++) {
+        const trig = st === 0 ||
+          (state.chords.voice === 'dubStab' && (st === 6 || st === 12)) ||
+          (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11));
+        if (trig) {
+          const durSteps = state.chords.voice === 'dubStab' ? 1.5 : (state.chords.voice === 'houseOrgan' ? 2.0 : 14.0);
+          chord.forEach((m, idx) => {
+            const strum = state.chords.voice === 'rhodes' ? idx * 8 : 0;
+            addNote(evs, ch, m, stemVel('chords', 0.85), stepTick(bar, st) + strum, STEP_TICKS * durSteps, totalTicks);
+            count++;
+          });
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // 4. Lead Track (Channel 2)
+  if (isIncluded('lead')) {
+    const ch = 2;
+    const evs = [metaTrackName(`Lead (${state.lead.voice})`), programChangeEvent(ch, stemProgram('lead', state.lead.voice))];
+    let count = 0;
+    let leadIdx = 0;
+    const prob = 0.18 + (state.lead.density !== undefined ? state.lead.density : 0.5) * 0.68;
+    for (let bar = 0; bar < bars; bar++) {
+      for (let st = 0; st < 16; st++) {
+        if (st % 2 === 0 && rng() < prob) {
+          const note = scale[leadIdx % scale.length];
+          addNote(evs, ch, note, stemVel('lead', 0.9), stepTick(bar, st), STEP_TICKS * 2.0, totalTicks);
+          leadIdx++;
+          count++;
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // 5. Arp Track (Channel 3)
+  if (isIncluded('arp')) {
+    const ch = 3;
+    const evs = [metaTrackName(`Arp (${state.arp.voice})`), programChangeEvent(ch, stemProgram('arp', state.arp.voice))];
+    let count = 0;
+    let arpIdx = 0;
+    const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
+    for (let bar = 0; bar < bars; bar++) {
+      const chord = chords[bar % chords.length];
+      for (let st = 0; st < 16; st++) {
+        const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq')
+          ? (rng() < dens)
+          : (st % 2 === 0 && rng() < dens + 0.15);
+        if (trig) {
+          const note = chord[arpIdx % chord.length] + (arpIdx % 8 >= 4 ? 12 : 0);
+          addNote(evs, ch, note, stemVel('arp', 0.85), stepTick(bar, st), STEP_TICKS * 1.1, totalTicks);
+          arpIdx++;
+          count++;
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // 6. Bells Track (Channel 4)
+  if (isIncluded('bells')) {
+    const ch = 4;
+    const evs = [metaTrackName(`Bells (${state.bells.voice})`), programChangeEvent(ch, stemProgram('bells', state.bells.voice))];
+    let count = 0;
+    for (let bar = 0; bar < bars; bar++) {
+      for (let st = 0; st < 16; st++) {
+        if ((st === 0 || st === 6 || st === 12) && rng() < 0.76) {
+          const note = scale[(bar * 3 + st) % scale.length] + 12;
+          addNote(evs, ch, note, stemVel('bells', 0.82), stepTick(bar, st), STEP_TICKS * 4.0, totalTicks);
+          count++;
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // 7. Choir Track (Channel 5)
+  if (isIncluded('choir')) {
+    const ch = 5;
+    const evs = [metaTrackName(`Choir (${state.choir.voice})`), programChangeEvent(ch, stemProgram('choir', state.choir.voice))];
+    let count = 0;
+    for (let bar = 0; bar < bars; bar++) {
+      const chord = chords[bar % chords.length];
+      for (let st = 0; st < 16; st++) {
+        if (state.choir.voice === 'vocalChops') {
+          if (st === 0 || st === 6 || st === 10 || st === 14) {
+            const n = scale[st % scale.length];
+            addNote(evs, ch, n, stemVel('choir', 0.84), stepTick(bar, st), STEP_TICKS * 2.0, totalTicks);
+            count++;
+          }
+        } else if (st === 0) {
+          chord.slice(0, 3).forEach(m => {
+            addNote(evs, ch, m, stemVel('choir', 0.78), stepTick(bar, st), STEP_TICKS * 14.5, totalTicks);
+            count++;
+          });
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // 8. Perc / FX Track (Separate named track on GM Channel 10 -> index 9)
+  if (isIncluded('perc')) {
+    const ch = 9;
+    const pv = state.perc.voice;
+    const evs = [metaTrackName(`Perc (${pv})`)];
+    let count = 0;
+    const pDens = state.perc.density !== undefined ? state.perc.density : 0.55;
+    for (let bar = 0; bar < bars; bar++) {
+      for (let st = 0; st < 16; st++) {
+        if (pv !== 'riserHits' && rng() >= pDens) continue;
+        let note = null, durSteps = 0.65, velScale = 0.8;
+        if (pv === 'phonkCowbell') { note = 56; durSteps = 0.8; velScale = 0.9; }
+        else if (pv === 'tribalConga') { note = st % 4 === 0 ? 64 : 63; durSteps = 0.75; }
+        else if (pv === 'glitchClicks') { note = 75; durSteps = 0.4; }
+        else if (pv === 'riserHits') {
+          if (st === 14) { note = 46; durSteps = 1.2; velScale = 0.65; }
+          else if (bar === bars - 1 && st === 0) { note = 49; durSteps = 3.0; velScale = 0.75; }
+        } else {
+          // shakerRim
+          if (st % 2 === 1) { note = 70; durSteps = 0.45; velScale = 0.6; }
+          else if (st === 6 || st === 14) { note = 37; durSteps = 0.5; velScale = 0.78; }
+        }
+        if (note !== null) {
+          addNote(evs, ch, note, stemVel('perc', velScale), stepTick(bar, st), STEP_TICKS * durSteps, totalTicks);
+          count++;
+        }
+      }
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+  }
+
+  // MThd Header: Format 1, N tracks, 480 TPQ
+  const header = [
+    0x4D, 0x54, 0x68, 0x64, // "MThd"
+    0x00, 0x00, 0x00, 0x06, // header length = 6
+    0x00, 0x01,             // format = 1 (SMF Type 1)
+    ...u16BE(tracks.length),
+    ...u16BE(TPQ)
+  ];
+
+  let totalLen = header.length;
+  for (let i = 0; i < tracks.length; i++) totalLen += tracks[i].length;
+  const bytes = new Uint8Array(totalLen);
+  bytes.set(header, 0);
+  let offset = header.length;
+  for (let i = 0; i < tracks.length; i++) {
+    bytes.set(tracks[i], offset);
+    offset += tracks[i].length;
+  }
+
+  return {
+    bytes,
+    filename: buildMidiFilename(bars),
+    trackCount: tracks.length,
+    noteCount: totalNotes,
+    bars,
+    scope
+  };
+}
+
+export function exportMidiFile(options) {
+  const result = buildMidiBytes(options);
+  if (result.noteCount === 0) {
+    return { exported: false, reason: 'no_notes', ...result };
+  }
+  const blob = new Blob([result.bytes], { type: 'audio/midi' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = result.filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 1500);
+  return { exported: true, ...result };
+}

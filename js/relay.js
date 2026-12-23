@@ -1,0 +1,371 @@
+import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js';
+import { AudioEngine } from './audio-engine.js';
+import { VisualEngine } from './visuals.js';
+import { exportMidiFile } from './midi-export.js';
+
+// =========================================================================
+// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.1)
+// =========================================================================
+
+// Live Cloudflare Worker Relay (Zero-Key Cloud AI + Remote MCP Bridge)
+export const DEFAULT_RELAY_URL = 'https://aether-studio-relay.cajunvoodoo.workers.dev';
+
+const RELAY_STORAGE_KEY = 'aether_v251_relay_settings';
+const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateRoomCode() {
+  let code = 'VIBE-';
+  for (let i = 0; i < 4; i++) {
+    code += ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)];
+  }
+  return code;
+}
+
+function normalizeUrl(raw) {
+  return String(raw || '').trim().replace(/\/+$/, '');
+}
+
+export const AetherRelay = (() => {
+  let hooks = {
+    onApplyVibe: () => {},
+    onSyncUI: () => {},
+    onUpdatePlayBtn: () => {},
+    onUpdateArrangement: () => {},
+    onToast: () => {},
+    onStatusChange: () => {}
+  };
+
+  let cfg = {
+    relayUrl: DEFAULT_RELAY_URL,
+    roomCode: generateRoomCode(),
+    mcpEnabled: false
+  };
+
+  let ws = null;
+  let reconnectTimer = null;
+  let pingTimer = null;
+  let status = 'disconnected'; // disconnected | connecting | connected | error
+  let lastError = '';
+  let lastToolCall = null;
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RELAY_STORAGE_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.relayUrl === 'string' && saved.relayUrl.trim()) {
+          cfg.relayUrl = normalizeUrl(saved.relayUrl);
+        }
+        if (typeof saved.roomCode === 'string' && saved.roomCode.trim()) {
+          cfg.roomCode = saved.roomCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24) || generateRoomCode();
+        }
+        if (typeof saved.mcpEnabled === 'boolean') {
+          cfg.mcpEnabled = saved.mcpEnabled;
+        }
+      }
+    } catch (e) {}
+    if (!cfg.relayUrl && DEFAULT_RELAY_URL) cfg.relayUrl = normalizeUrl(DEFAULT_RELAY_URL);
+  }
+  load();
+
+  function persist() {
+    try { localStorage.setItem(RELAY_STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
+  }
+
+  function setHooks(next) {
+    hooks = Object.assign(hooks, next || {});
+  }
+
+  function setStatus(nextStatus, err) {
+    status = nextStatus;
+    lastError = err || '';
+    hooks.onStatusChange(getStatus());
+  }
+
+  function getConfig() {
+    return Object.assign({}, cfg);
+  }
+
+  function getRelayUrl() {
+    return normalizeUrl(cfg.relayUrl || DEFAULT_RELAY_URL);
+  }
+
+  function getMcpEndpointUrl() {
+    const base = getRelayUrl();
+    return base ? `${base}/mcp?room=${encodeURIComponent(cfg.roomCode)}` : '';
+  }
+
+  function getStatus() {
+    return {
+      status,
+      error: lastError,
+      roomCode: cfg.roomCode,
+      relayUrl: getRelayUrl(),
+      mcpUrl: getMcpEndpointUrl(),
+      mcpEnabled: cfg.mcpEnabled,
+      lastToolCall
+    };
+  }
+
+  function saveConfig(next) {
+    if (!next || typeof next !== 'object') return;
+    const prevUrl = cfg.relayUrl;
+    const prevRoom = cfg.roomCode;
+    if (typeof next.relayUrl === 'string') cfg.relayUrl = normalizeUrl(next.relayUrl);
+    if (typeof next.roomCode === 'string' && next.roomCode.trim()) {
+      cfg.roomCode = next.roomCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24) || cfg.roomCode;
+    }
+    if (typeof next.mcpEnabled === 'boolean') cfg.mcpEnabled = next.mcpEnabled;
+    persist();
+
+    if (!cfg.mcpEnabled) {
+      disconnect();
+    } else if (cfg.relayUrl !== prevUrl || cfg.roomCode !== prevRoom || status !== 'connected') {
+      connect();
+    }
+    hooks.onStatusChange(getStatus());
+  }
+
+  function regenerateRoomCode() {
+    cfg.roomCode = generateRoomCode();
+    persist();
+    if (cfg.mcpEnabled) connect();
+    else hooks.onStatusChange(getStatus());
+    return cfg.roomCode;
+  }
+
+  // Unified structured command executor (shared by Remote MCP Bridge & window.AetherStudio)
+  function executeTool(tool, args) {
+    const a = args || {};
+    lastToolCall = { tool, at: Date.now() };
+    hooks.onStatusChange(getStatus());
+
+    if (tool === 'get_session_state') {
+      return {
+        state: JSON.parse(JSON.stringify(state)),
+        arrangement: Arrangement.getCurrent(),
+        diagnostics: AudioEngine.getDiagnostics(),
+        presets: PRESETS.map(p => ({ id: p.id, vibeName: p.vibeName, bpm: p.bpm })),
+        catalog: {
+          scales: ['minor', 'dorian', 'phrygian', 'harmonic_minor', 'pentatonic'],
+          voices: {
+            drums: ['lofi', 'techno909', 'phonk', 'dnbBreak', 'industrial', 'ukGarage'],
+            bass: ['sub808', 'reese', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808'],
+            chords: ['rhodes', 'darkDrone', 'dubStab', 'supersaw', 'houseOrgan', 'tapeBrass'],
+            lead: ['flute', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar'],
+            arp: ['trance16th', 'synthwaveArp', 'acidSeq', 'glassArp', 'cyberPulse'],
+            bells: ['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox'],
+            choir: ['whisperPad', 'darkOoh', 'vocalChops', 'vocoderDrone'],
+            perc: ['shakerRim', 'phonkCowbell', 'glitchClicks', 'tribalConga', 'riserHits'],
+            atmo: ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind']
+          },
+          fxKeys: ['filter', 'resonance', 'reverb', 'delay', 'chorus', 'phaser', 'sidechain', 'overdrive', 'autoPan', 'bitcrush', 'vinyl', 'rain'],
+          visualWarps: VisualEngine.WARPS,
+          visualGenerators: VisualEngine.GENS,
+          visualWorlds: VisualEngine.WORLDS.map(w => w.id)
+        }
+      };
+    }
+
+    if (tool === 'apply_vibe') {
+      const vibe = a.vibe || a;
+      if (!vibe || typeof vibe !== 'object') throw new Error('vibe object is required');
+      if (AudioEngine.isPlaying()) {
+        AudioEngine.requestSwap(() => { hooks.onApplyVibe(vibe); });
+      } else {
+        hooks.onApplyVibe(vibe);
+        AudioEngine.syncParams();
+      }
+      hooks.onToast(`🤖 AI loaded: ${state.vibeName}`);
+      return { applied: true, vibeName: state.vibeName, bpm: state.bpm, isPlaying: AudioEngine.isPlaying() };
+    }
+
+    if (tool === 'load_preset') {
+      const q = String(a.preset || '').toLowerCase().trim();
+      const found = PRESETS.find(p => p.id.toLowerCase() === q || p.vibeName.toLowerCase() === q || p.vibeName.toLowerCase().includes(q));
+      if (!found) throw new Error('Preset not found: ' + a.preset);
+      const copy = JSON.parse(JSON.stringify(found));
+      if (AudioEngine.isPlaying()) {
+        AudioEngine.requestSwap(() => { hooks.onApplyVibe(copy); });
+      } else {
+        hooks.onApplyVibe(copy);
+        AudioEngine.syncParams();
+      }
+      hooks.onToast(`🤖 AI preset: ${found.vibeName}`);
+      return { loaded: found.id, vibeName: found.vibeName, bpm: found.bpm };
+    }
+
+    if (tool === 'set_stem') {
+      const stem = a.stem;
+      if (!stem || !state[stem]) throw new Error('Invalid stem: ' + stem);
+      if (typeof a.voice === 'string') state[stem].voice = a.voice;
+      if (a.vol !== undefined) state[stem].vol = clamp(a.vol, 0, 1, state[stem].vol);
+      if (typeof a.mute === 'boolean') state[stem].mute = a.mute;
+      if (a.density !== undefined) state[stem].density = clamp(a.density, 0, 1, state[stem].density || 0.5);
+      if (typeof a.solo === 'boolean') state.soloStem = a.solo ? stem : (state.soloStem === stem ? null : state.soloStem);
+      AudioEngine.syncParams();
+      hooks.onSyncUI();
+      return { stem, config: state[stem], soloStem: state.soloStem };
+    }
+
+    if (tool === 'set_fx') {
+      const fx = a.fx || a;
+      if (!fx || typeof fx !== 'object') throw new Error('fx object is required');
+      Object.keys(fx).forEach(k => {
+        if (k in state.fx) state.fx[k] = clamp(fx[k], k === 'filter' ? 0.08 : 0, k === 'delay' ? 0.85 : 1, state.fx[k]);
+      });
+      AudioEngine.syncParams();
+      hooks.onSyncUI();
+      return { fx: state.fx };
+    }
+
+    if (tool === 'set_visuals') {
+      if (a.visual && typeof a.visual === 'object') {
+        state.visual = Object.assign({}, state.visual, a.visual);
+      }
+      if (a.palette && typeof a.palette === 'object' && !state.paletteLocked) {
+        state.palette = Object.assign({}, state.palette, a.palette);
+      }
+      VisualEngine.resize();
+      hooks.onSyncUI();
+      return { visual: state.visual, palette: state.palette };
+    }
+
+    if (tool === 'transport_control') {
+      const action = a.action;
+      if (action === 'play') { AudioEngine.start(); hooks.onUpdatePlayBtn(AudioEngine.isPlaying()); }
+      else if (action === 'pause') { AudioEngine.stop(); hooks.onUpdatePlayBtn(false); }
+      else if (action === 'toggle') { hooks.onUpdatePlayBtn(AudioEngine.togglePlay()); }
+      else if (action === 'section') {
+        const sec = String(a.section || 'GROOVE').toUpperCase();
+        Arrangement.forceSection(sec);
+        AudioEngine.syncParams();
+        hooks.onUpdateArrangement();
+        hooks.onToast('🤖 AI Section: ' + sec);
+      } else if (action === 'mutate') {
+        VisualEngine.mutateProcedural(false);
+        hooks.onToast('🤖 AI Mutated pattern');
+      } else if (action === 'chaos') {
+        const chaos = generateChaosVibe();
+        if (AudioEngine.isPlaying()) AudioEngine.requestSwap(() => { hooks.onApplyVibe(chaos); });
+        else { hooks.onApplyVibe(chaos); AudioEngine.syncParams(); }
+        hooks.onToast('🤖 AI Chaos: ' + chaos.vibeName);
+      } else {
+        throw new Error('Unknown transport action: ' + action);
+      }
+      return { action, isPlaying: AudioEngine.isPlaying(), arrangement: Arrangement.getCurrent() };
+    }
+
+    if (tool === 'export_midi') {
+      const res = exportMidiFile({ bars: a.bars === 8 ? 8 : 4, scope: a.scope === 'all' ? 'all' : 'unmuted' });
+      if (res.exported) hooks.onToast(`🤖 AI Exported ${res.filename}`);
+      return { exported: res.exported, filename: res.filename, trackCount: res.trackCount, noteCount: res.noteCount };
+    }
+
+    throw new Error('Unknown tool: ' + tool);
+  }
+
+  function clearTimers() {
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+  }
+
+  function disconnect() {
+    clearTimers();
+    if (ws) {
+      try { ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.close(); } catch (e) {}
+      ws = null;
+    }
+    setStatus('disconnected', '');
+  }
+
+  function connect() {
+    disconnect();
+    const base = getRelayUrl();
+    if (!base) {
+      setStatus('error', 'Relay URL not configured.');
+      return;
+    }
+    const wsUrl = base.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:') + '/ws/' + encodeURIComponent(cfg.roomCode);
+    setStatus('connecting', '');
+    try {
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => {
+        setStatus('connected', '');
+        pingTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            try { ws.send(JSON.stringify({ type: 'ping' })); } catch (e) {}
+          }
+        }, 25000);
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'tool_call' && msg.id) {
+            try {
+              const data = executeTool(msg.tool, msg.args);
+              ws.send(JSON.stringify({ type: 'tool_result', id: msg.id, data }));
+            } catch (err) {
+              ws.send(JSON.stringify({ type: 'tool_result', id: msg.id, error: (err && err.message) || 'Tool failed' }));
+            }
+          }
+        } catch (e) {}
+      };
+      ws.onerror = () => {
+        setStatus('error', 'Relay connection error');
+      };
+      ws.onclose = () => {
+        clearTimers();
+        ws = null;
+        if (cfg.mcpEnabled) {
+          setStatus('connecting', 'Reconnecting...');
+          reconnectTimer = setTimeout(connect, 3000);
+        } else {
+          setStatus('disconnected', '');
+        }
+      };
+    } catch (err) {
+      setStatus('error', (err && err.message) || 'WebSocket failed');
+    }
+  }
+
+  async function checkHealth(overrideUrl) {
+    const base = normalizeUrl(overrideUrl || getRelayUrl());
+    if (!base) return { ok: false, error: 'No relay URL configured' };
+    const t0 = performance.now();
+    try {
+      const res = await fetch(base + '/health', { method: 'GET' });
+      if (!res.ok) return { ok: false, error: 'HTTP ' + res.status };
+      const data = await res.json();
+      return { ok: Boolean(data.ok), latencyMs: Math.max(1, Math.round(performance.now() - t0)), ...data };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'Unreachable' };
+    }
+  }
+
+  function init() {
+    // Expose clean browser-agent API for Claude-in-Chrome / Gemini / Antigravity
+    const api = {
+      version: '2.5.1',
+      getState: () => executeTool('get_session_state'),
+      applyVibe: (vibe) => executeTool('apply_vibe', { vibe }),
+      loadPreset: (preset) => executeTool('load_preset', { preset }),
+      setStem: (stem, opts) => executeTool('set_stem', Object.assign({ stem }, opts)),
+      setFx: (fx) => executeTool('set_fx', { fx }),
+      setVisuals: (opts) => executeTool('set_visuals', opts),
+      transport: (action, section) => executeTool('transport_control', { action, section }),
+      exportMidi: (opts) => executeTool('export_midi', opts),
+      getRelayStatus: () => getStatus()
+    };
+    window.VibeStudio = api;
+    window.AetherStudio = api;
+
+    if (cfg.mcpEnabled && getRelayUrl()) {
+      connect();
+    }
+  }
+
+  return {
+    setHooks, init, getConfig, saveConfig, getRelayUrl, getMcpEndpointUrl,
+    getStatus, regenerateRoomCode, connect, disconnect, checkHealth, executeTool
+  };
+})();

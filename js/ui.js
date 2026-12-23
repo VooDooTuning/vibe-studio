@@ -1,0 +1,765 @@
+import {
+  clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
+  generateCombinatorialPrompt, generateChaosVibe, state,
+  encodeVibeHash, decodeVibeHash, Arrangement
+} from './state.js';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js';
+import { AudioEngine } from './audio-engine.js';
+import { VisualEngine } from './visuals.js';
+import { MidiVisualizer } from './midi-viz.js';
+import { exportMidiFile } from './midi-export.js';
+import { AetherRelay } from './relay.js';
+
+// =========================================================================
+// 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
+// =========================================================================
+export const Tooltips = (() => {
+  let el = null;
+  let timer = null, activeTarget = null;
+  const isFine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  function hide() { clearTimeout(timer); activeTarget = null; if (el) el.classList.remove('visible'); }
+  function position(target) {
+    if (!el || !target) return;
+    const r = target.getBoundingClientRect();
+    el.style.left = '0px'; el.style.top = '0px';
+    const tr = el.getBoundingClientRect();
+    let left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, r.left + r.width / 2 - tr.width / 2));
+    let top = r.top - tr.height - 8;
+    if (top < 8) top = r.bottom + 8;
+    el.style.left = left + 'px'; el.style.top = top + 'px';
+  }
+
+  function init() {
+    el = document.getElementById('aetherTooltip');
+    if (!isFine || !el) return;
+    document.addEventListener('mouseover', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (!t || t === activeTarget) return;
+      hide(); activeTarget = t;
+      const text = t.getAttribute('data-tip');
+      if (!text) return;
+      timer = setTimeout(() => { el.textContent = text; position(t); el.classList.add('visible'); }, 300);
+    });
+    document.addEventListener('mouseout', (e) => {
+      if (activeTarget && (!e.relatedTarget || !activeTarget.contains(e.relatedTarget))) hide();
+    });
+    document.addEventListener('mousedown', hide);
+  }
+  return { init, hide };
+})();
+
+// =========================================================================
+// 9. UI CONTROLLER & #VIBE= SHARING
+// =========================================================================
+export const UI = (() => {
+  const STEMS_META = [
+    ['drums', 'Drums', ['lofi', 'techno909', 'phonk', 'dnbBreak', 'industrial', 'ukGarage']],
+    ['bass', 'Bass', ['sub808', 'reese', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808']],
+    ['chords', 'Chords', ['rhodes', 'darkDrone', 'dubStab', 'supersaw', 'houseOrgan', 'tapeBrass']],
+    ['lead', 'Lead', ['flute', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar']],
+    ['arp', 'Arp / Seq', ['trance16th', 'synthwaveArp', 'acidSeq', 'glassArp', 'cyberPulse']],
+    ['bells', 'Bells', ['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox']],
+    ['choir', 'Choir', ['whisperPad', 'darkOoh', 'vocalChops', 'vocoderDrone']],
+    ['perc', 'Perc / FX', ['shakerRim', 'phonkCowbell', 'glitchClicks', 'tribalConga', 'riserHits']],
+    ['atmo', 'Atmo', ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind']]
+  ];
+
+  const FX_META = [
+    ['filter', 'Filter Cutoff', 0.08, 1], ['resonance', 'Resonance', 0, 1],
+    ['reverb', 'Reverb', 0, 1], ['delay', 'Stereo Delay', 0, 0.85],
+    ['chorus', 'Chorus', 0, 1], ['phaser', 'Phaser', 0, 1],
+    ['sidechain', 'Sidechain', 0, 1], ['overdrive', 'Overdrive', 0, 1],
+    ['autoPan', 'Auto-Pan', 0, 1], ['bitcrush', 'Bitcrusher', 0, 1],
+    ['vinyl', 'Vinyl Crackle', 0, 1], ['rain', 'Rain Bed', 0, 1]
+  ];
+
+  let toastTimer = null;
+  let exportBars = 4;
+  let exportScope = 'unmuted';
+
+  function syncExportControlsUI() {
+    const is8 = exportBars === 8;
+    const isAll = exportScope === 'all';
+    const b4 = document.getElementById('export4BarBtn');
+    const b8 = document.getElementById('export8BarBtn');
+    const sc = document.getElementById('exportScopeBtn');
+    const hb = document.getElementById('hudExportBarsBtn');
+    const hs = document.getElementById('hudExportScopeBtn');
+    if (b4) b4.className = 'px-2 py-1 rounded-lg ' + (!is8 ? 'bg-emerald-500/80 text-white font-semibold' : 'text-slate-300 hover:text-white');
+    if (b8) b8.className = 'px-2 py-1 rounded-lg ' + (is8 ? 'bg-emerald-500/80 text-white font-semibold' : 'text-slate-300 hover:text-white');
+    if (sc) sc.textContent = isAll ? 'All Stems' : 'Unmuted Only';
+    if (hb) hb.textContent = is8 ? '8B' : '4B';
+    if (hs) hs.textContent = isAll ? 'All' : 'Unmuted';
+  }
+
+  function triggerMidiExport() {
+    try {
+      const res = exportMidiFile({ bars: exportBars, scope: exportScope });
+      if (!res.exported) {
+        toast('No unmuted stems to export — switch to All Stems');
+        return res;
+      }
+      toast(`Exported ${res.filename} (${res.trackCount - 1} tracks)`);
+      return res;
+    } catch (err) {
+      window.__showAetherError('MIDI Export: ' + err.message, 5000);
+      return null;
+    }
+  }
+
+  function toast(msg) {
+    const el = document.getElementById('toastEl');
+    if (!el) return;
+    el.textContent = msg; el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  function copyText(text, okMsg) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast(okMsg); } catch (e) { toast('Copy failed'); }
+    document.body.removeChild(ta);
+  }
+
+  function applyVibeObject(obj) {
+    if (!obj || typeof obj !== 'object') return;
+    const keepPal = state.paletteLocked ? Object.assign({}, state.palette) : null;
+    if (obj.vibeName) state.vibeName = obj.vibeName;
+    if (obj.conductorNote) state.conductorNote = obj.conductorNote;
+    if (obj.bpm) state.bpm = clamp(obj.bpm, 55, 180, state.bpm);
+    if (obj.keyRoot !== undefined) state.keyRoot = clamp(obj.keyRoot, 0, 11, 0);
+    if (obj.scale && SCALES[obj.scale]) state.scale = obj.scale;
+    if (obj.swing !== undefined) state.swing = clamp(obj.swing, 0, 0.35, 0);
+    ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'].forEach(k => {
+      if (obj[k]) state[k] = Object.assign({}, state[k], obj[k]);
+    });
+    if (obj.fx) state.fx = Object.assign({}, state.fx, obj.fx);
+    if (obj.palette && !keepPal) state.palette = Object.assign({}, state.palette, obj.palette);
+    if (obj.visual) state.visual = Object.assign({}, state.visual, obj.visual);
+    state.soloStem = null;
+    syncUI();
+  }
+
+  function copyShareLink() {
+    try {
+      const hash = encodeVibeHash(state);
+      const url = window.location.href.split('#')[0] + hash;
+      copyText(url, 'Copied #vibe= share link!');
+      try { history.replaceState(null, '', hash); } catch (e) {}
+    } catch (e) {}
+  }
+
+  function loadVibeFromHash() {
+    try {
+      const parsed = decodeVibeHash(window.location.hash || '');
+      if (!parsed) return;
+      applyVibeObject(parsed);
+      toast('Loaded shared #vibe!');
+    } catch (e) {}
+  }
+
+  function updatePlayBtn(playing) {
+    document.getElementById('playIcon').classList.toggle('hidden', playing);
+    document.getElementById('pauseIcon').classList.toggle('hidden', !playing);
+  }
+
+  function updateMasterVolUI() {
+    const mv = AudioEngine.getMasterVolumeState();
+    document.getElementById('masterVolSlider').value = mv.level;
+    document.getElementById('masterVolPct').textContent = Math.round(mv.level * 100) + '%';
+    const muted = mv.muted || mv.level <= 0.005;
+    document.getElementById('volIconOn').classList.toggle('hidden', muted);
+    document.getElementById('volIconMute').classList.toggle('hidden', !muted);
+  }
+
+  function updateArrangementHUD() {
+    const b = document.getElementById('sectionBadge');
+    if (b) b.textContent = Arrangement.getCurrent().name;
+  }
+
+  function updateDiagnosticsLoop() {
+    const d = AudioEngine.getDiagnostics();
+    const dot = document.getElementById('audioMeterDot'), txt = document.getElementById('audioMeterText');
+    if (dot && txt) {
+      if (d.isPlaying && d.state === 'running') { dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'; txt.textContent = 'LIVE'; }
+      else if (d.state === 'suspended') { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; txt.textContent = 'Suspended'; }
+      else { dot.className = 'w-2 h-2 rounded-full bg-slate-500'; txt.textContent = 'Tap Play'; }
+    }
+    const modal = document.getElementById('settingsModal');
+    if (modal && !modal.classList.contains('hidden')) {
+      document.getElementById('diagAudioState').textContent = d.state;
+      document.getElementById('diagClockMode').textContent = d.clockMode;
+      document.getElementById('diagSchedulers').textContent = String(d.schedulers);
+      document.getElementById('diagVoices').textContent = String(d.voices);
+      document.getElementById('diagNoiseBufs').textContent = String(d.noiseBufs);
+      document.getElementById('diagRenderer').textContent = VisualEngine.getRendererLabel();
+      document.getElementById('diagLimiterGr').textContent = d.reduction.toFixed(1) + ' dB';
+      document.getElementById('diagPeakDb').textContent = d.peakDb > -99 ? (d.peakDb.toFixed(1) + ' dB') : '-inf dB';
+    }
+  }
+
+  function buildDynamicControls() {
+    document.getElementById('keySelect').innerHTML = KEY_NAMES.map((k, i) => `<option value="${i}">${k}</option>`).join('');
+    document.getElementById('scaleSelect').innerHTML = Object.keys(SCALES).map(s => `<option value="${s}">${s.replace('_', ' ')}</option>`).join('');
+
+    const pg = document.getElementById('presetsGrid');
+    pg.innerHTML = '';
+    PRESETS.forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'preset-btn text-left p-2 rounded-xl glass-soft hover:bg-white/10 active:scale-95 transition border border-white/10';
+      btn.innerHTML = `<div class="text-[11px] font-semibold text-white truncate">${p.vibeName}</div><div class="text-[10px] font-mono text-sky-300">${p.bpm} BPM</div>`;
+      btn.addEventListener('click', () => {
+        AudioEngine.requestSwap(() => { applyVibeObject(JSON.parse(JSON.stringify(p))); updatePlayBtn(true); },
+          (q) => { document.getElementById('swapStatus').textContent = q ? 'Queued for next bar...' : 'Disposable Bus Swap'; });
+        updatePlayBtn(true);
+      });
+      pg.appendChild(btn);
+    });
+
+    const sc = document.getElementById('stemsContainer');
+    sc.innerHTML = '';
+    STEMS_META.forEach(([key, label, voices]) => {
+      const row = document.createElement('div');
+      row.className = 'grid grid-cols-12 items-center gap-1.5 text-xs';
+      const opts = voices.map(v => `<option value="${v}">${v}</option>`).join('');
+      row.innerHTML = `
+        <button data-mute="${key}" class="col-span-3 sm:col-span-2 py-1 rounded-lg bg-white/10 text-[10px] font-semibold text-slate-200 truncate">${label}</button>
+        <button data-solo="${key}" class="col-span-1 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-slate-300">S</button>
+        <select data-voice="${key}" class="col-span-4 bg-black/50 border border-white/15 rounded-lg px-1.5 py-1 text-[11px] text-white">${opts}</select>
+        <input data-vol="${key}" type="range" min="0" max="1" step="0.01" class="col-span-4 sm:col-span-5" />
+      `;
+      sc.appendChild(row);
+    });
+    sc.addEventListener('click', e => {
+      const m = e.target?.dataset?.mute;
+      const s = e.target?.dataset?.solo;
+      if (m) { state[m].mute = !state[m].mute; AudioEngine.syncParams(); syncUI(); }
+      else if (s) { state.soloStem = (state.soloStem === s) ? null : s; AudioEngine.syncParams(); syncUI(); }
+    });
+    sc.addEventListener('change', e => { const k = e.target?.dataset?.voice; if (!k) return; state[k].voice = e.target.value; AudioEngine.syncParams(); });
+    sc.addEventListener('input', e => { const k = e.target?.dataset?.vol; if (!k) return; state[k].vol = parseFloat(e.target.value); AudioEngine.syncParams(); });
+
+    const fxGrid = document.getElementById('fxRackGrid');
+    fxGrid.innerHTML = '';
+    FX_META.forEach(([key, label, lo, hi]) => {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = `
+        <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>${label}</span><span id="fxVal-${key}" class="font-mono text-sky-300">0%</span></div>
+        <input data-fx="${key}" type="range" min="${lo}" max="${hi}" step="0.01" />
+      `;
+      fxGrid.appendChild(wrap);
+    });
+    fxGrid.addEventListener('input', e => {
+      const k = e.target?.dataset?.fx; if (!k) return;
+      const v = parseFloat(e.target.value);
+      state.fx[k] = v;
+      const lbl = document.getElementById('fxVal-' + k);
+      if (lbl) lbl.textContent = Math.round(v * 100) + '%';
+      AudioEngine.syncParams();
+    });
+
+    document.getElementById('warpSelect').innerHTML = VisualEngine.WARPS.map((w, i) => `<option value="${i}">${w}</option>`).join('');
+    document.getElementById('genSelect').innerHTML = VisualEngine.GENS.map((g, i) => `<option value="${i}">${g}</option>`).join('');
+    document.getElementById('worldSelect').innerHTML = VisualEngine.WORLDS.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+
+    const pp = document.getElementById('palettePresetsRow');
+    pp.innerHTML = '';
+    PALETTE_PRESETS.forEach(p => {
+      const b = document.createElement('button');
+      b.title = p.name; b.className = 'h-6 rounded-lg border border-white/20 active:scale-95 transition';
+      b.style.background = `linear-gradient(135deg, ${p.primary}, ${p.secondary}, ${p.accent})`;
+      b.addEventListener('click', () => { state.palette = { primary: p.primary, secondary: p.secondary, accent: p.accent, bg: p.bg }; syncUI(); });
+      pp.appendChild(b);
+    });
+  }
+
+  function syncUI() {
+    document.getElementById('trackTitle').textContent = state.vibeName || 'VibeStudio Track';
+    document.getElementById('bpmBadge').textContent = Math.round(state.bpm) + ' BPM';
+    document.getElementById('keyBadge').textContent = KEY_NAMES[state.keyRoot || 0] + ' ' + (state.scale || 'minor').replace('_', ' ');
+    document.getElementById('bpmSlider').value = state.bpm;
+    document.getElementById('bpmSliderVal').textContent = Math.round(state.bpm);
+    document.getElementById('swingSlider').value = state.swing;
+    document.getElementById('swingSliderVal').textContent = Math.round(state.swing * 100) + '%';
+    document.getElementById('keySelect').value = state.keyRoot || 0;
+    document.getElementById('scaleSelect').value = state.scale || 'minor';
+    document.getElementById('autoArrangeToggle').checked = !!state.autoArrange;
+    document.getElementById('barQuantizeToggle').checked = !!state.barQuantize;
+
+    STEMS_META.forEach(([k]) => {
+      const mBtn = document.querySelector(`[data-mute="${k}"]`);
+      const sBtn = document.querySelector(`[data-solo="${k}"]`);
+      const vSel = document.querySelector(`[data-voice="${k}"]`);
+      const volIn = document.querySelector(`[data-vol="${k}"]`);
+      if (mBtn) mBtn.className = 'col-span-3 sm:col-span-2 py-1 rounded-lg text-[10px] font-semibold truncate ' + (state[k].mute ? 'bg-rose-500/30 text-rose-200 line-through' : 'bg-white/10 text-slate-200');
+      if (sBtn) sBtn.className = 'col-span-1 py-1 rounded-lg text-[10px] font-bold ' + (state.soloStem === k ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-300');
+      if (vSel) vSel.value = state[k].voice;
+      if (volIn) volIn.value = state[k].vol;
+    });
+
+    FX_META.forEach(([k]) => {
+      const el = document.querySelector(`[data-fx="${k}"]`);
+      const lbl = document.getElementById('fxVal-' + k);
+      if (el) el.value = state.fx[k];
+      if (lbl) lbl.textContent = Math.round((state.fx[k] || 0) * 100) + '%';
+    });
+
+    const isWorld = state.visual.mode === 'world';
+    document.getElementById('procControls').classList.toggle('hidden', isWorld);
+    document.getElementById('worldControls').classList.toggle('hidden', !isWorld);
+    document.getElementById('visModeProc').className = 'px-3 py-1 rounded-lg font-semibold ' + (!isWorld ? 'bg-sky-500 text-white' : 'text-slate-300');
+    document.getElementById('visModeWorld').className = 'px-3 py-1 rounded-lg font-semibold ' + (isWorld ? 'bg-sky-500 text-white' : 'text-slate-300');
+    document.getElementById('warpSelect').value = state.visual.warp || 0;
+    document.getElementById('genSelect').value = state.visual.generator || 0;
+    document.getElementById('worldSelect').value = state.visual.world || 'neon_rain';
+    document.getElementById('speedSlider').value = state.visual.speed;
+    document.getElementById('speedVal').textContent = Number(state.visual.speed).toFixed(2);
+    document.getElementById('reactSlider').value = state.visual.reactivity;
+    document.getElementById('reactVal').textContent = Number(state.visual.reactivity).toFixed(2);
+    document.getElementById('brightSlider').value = state.visual.maxBrightness;
+    document.getElementById('brightVal').textContent = Math.round(state.visual.maxBrightness * 100) + '%';
+    document.getElementById('qualitySelect').value = state.visual.quality || 'auto';
+    document.getElementById('autoVjToggle').checked = !!state.visual.autoVj;
+    document.getElementById('lockPaletteToggle').checked = !!state.paletteLocked;
+    document.getElementById('palPrimary').value = state.palette.primary;
+    document.getElementById('palSecondary').value = state.palette.secondary;
+    document.getElementById('palAccent').value = state.palette.accent;
+    document.getElementById('palBg').value = state.palette.bg;
+
+    const cfg = AIConductor.getConfig();
+    document.getElementById('visAiGlslToggle').checked = !!cfg.aiGlslEnabled;
+    document.getElementById('settingsAiGlslToggle').checked = !!cfg.aiGlslEnabled;
+    document.getElementById('jsonEditor').value = JSON.stringify(state, null, 2);
+    updateArrangementHUD();
+    updateMasterVolUI();
+  }
+
+  function bindEvents() {
+    document.getElementById('errorBannerClose').addEventListener('click', window.__hideAetherError);
+    document.getElementById('playBtn').addEventListener('click', () => updatePlayBtn(AudioEngine.togglePlay()));
+
+    document.getElementById('masterVolSlider').addEventListener('input', e => { AudioEngine.setMasterVolume(parseFloat(e.target.value), true); updateMasterVolUI(); });
+    document.getElementById('masterMuteBtn').addEventListener('click', () => { AudioEngine.toggleMasterMute(); updateMasterVolUI(); });
+
+    document.getElementById('zenBtn').addEventListener('click', () => { document.body.classList.add('zen-active'); document.getElementById('exitZenBtn').classList.remove('hidden'); });
+    document.getElementById('exitZenBtn').addEventListener('click', () => { document.body.classList.remove('zen-active'); document.getElementById('exitZenBtn').classList.add('hidden'); });
+    document.getElementById('shareBtn').addEventListener('click', copyShareLink);
+    document.getElementById('jsonShareBtn').addEventListener('click', copyShareLink);
+    document.getElementById('copyJsonBtn').addEventListener('click', () => copyText(document.getElementById('jsonEditor').value, 'Copied JSON patch!'));
+    document.getElementById('dockToggleBtn').addEventListener('click', () => document.getElementById('controlDock').classList.toggle('dock-collapsed'));
+
+    // MIDI Tab & Pinned HUD Controls
+    document.getElementById('midiModePiano').addEventListener('click', () => MidiVisualizer.setMode('piano'));
+    document.getElementById('midiModeMatrix').addEventListener('click', () => MidiVisualizer.setMode('matrix'));
+    document.getElementById('hudModePiano').addEventListener('click', () => MidiVisualizer.setMode('piano'));
+    document.getElementById('hudModeMatrix').addEventListener('click', () => MidiVisualizer.setMode('matrix'));
+    document.getElementById('zoom2BarBtn').addEventListener('click', () => MidiVisualizer.setZoom(2));
+    document.getElementById('zoom4BarBtn').addEventListener('click', () => MidiVisualizer.setZoom(4));
+    document.getElementById('hudZoomBtn').addEventListener('click', () => MidiVisualizer.toggleZoom());
+    document.getElementById('pinHudBtn').addEventListener('click', () => MidiVisualizer.setHudPinned(!MidiVisualizer.isHudPinned()));
+    document.getElementById('topPinHudBtn').addEventListener('click', () => MidiVisualizer.setHudPinned(!MidiVisualizer.isHudPinned()));
+    document.getElementById('hudCloseBtn').addEventListener('click', () => MidiVisualizer.setHudPinned(false));
+
+    // Smart Multi-Track .MID Export Controls (MIDI Tab + Pinned HUD)
+    document.getElementById('export4BarBtn').addEventListener('click', () => { exportBars = 4; syncExportControlsUI(); });
+    document.getElementById('export8BarBtn').addEventListener('click', () => { exportBars = 8; syncExportControlsUI(); });
+    document.getElementById('exportScopeBtn').addEventListener('click', () => { exportScope = exportScope === 'all' ? 'unmuted' : 'all'; syncExportControlsUI(); });
+    document.getElementById('midiExportBtn').addEventListener('click', triggerMidiExport);
+    document.getElementById('hudExportBarsBtn').addEventListener('click', () => { exportBars = exportBars === 8 ? 4 : 8; syncExportControlsUI(); });
+    document.getElementById('hudExportScopeBtn').addEventListener('click', () => { exportScope = exportScope === 'all' ? 'unmuted' : 'all'; syncExportControlsUI(); });
+    document.getElementById('hudExportMidiBtn').addEventListener('click', triggerMidiExport);
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.getElementById('controlDock').classList.remove('dock-collapsed');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('tab-' + target).classList.remove('hidden');
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn py-2.5 ' + (b === btn ? 'text-sky-400 font-semibold' : 'text-slate-400 hover:text-slate-200');
+        });
+        if (target === 'json') document.getElementById('jsonEditor').value = JSON.stringify(state, null, 2);
+      });
+    });
+
+    // Randomizers & AI
+    document.getElementById('randomPromptBtn').addEventListener('click', () => {
+      document.getElementById('aiPromptInput').value = generateCombinatorialPrompt();
+      toast('Generated combinatorial prompt');
+    });
+    document.getElementById('chaosVibeBtn').addEventListener('click', () => {
+      const chaos = generateChaosVibe();
+      AudioEngine.requestSwap(() => { applyVibeObject(chaos); updatePlayBtn(true); });
+      updatePlayBtn(true);
+      toast('⚡ Chaos: ' + chaos.vibeName);
+    });
+
+    async function submitAI() {
+      const inp = document.getElementById('aiPromptInput');
+      const txt = inp.value.trim() || generateCombinatorialPrompt();
+      inp.value = txt;
+      AudioEngine.unlockSync();
+      document.getElementById('aiSpinner').classList.remove('hidden');
+      document.getElementById('aiSubmitText').textContent = '...';
+      try {
+        const vibe = await AIConductor.generateVibe(txt);
+        AudioEngine.requestSwap(() => { applyVibeObject(vibe); updatePlayBtn(true); });
+        updatePlayBtn(true);
+        toast('AI Vibe: ' + (vibe.vibeName || 'Loaded'));
+      } catch (err) {
+        window.__showAetherError('AI Error: ' + err.message, 6000);
+      } finally {
+        document.getElementById('aiSpinner').classList.add('hidden');
+        document.getElementById('aiSubmitText').textContent = 'AI';
+      }
+    }
+    document.getElementById('aiSubmitBtn').addEventListener('click', submitAI);
+    document.getElementById('aiPromptInput').addEventListener('keydown', e => { if (e.key === 'Enter') submitAI(); });
+
+    // Performance & Mixer
+    document.querySelectorAll('.perf-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        Arrangement.forceSection(btn.dataset.perf);
+        AudioEngine.syncParams();
+        updateArrangementHUD();
+        toast('Section: ' + btn.dataset.perf);
+      });
+    });
+    document.getElementById('mutateVisBtn').addEventListener('click', () => { VisualEngine.mutateProcedural(false); toast('Mutated pattern & chord seed'); });
+    document.getElementById('autoArrangeToggle').addEventListener('change', e => { state.autoArrange = e.target.checked; });
+    document.getElementById('barQuantizeToggle').addEventListener('change', e => { state.barQuantize = e.target.checked; });
+    document.getElementById('bpmSlider').addEventListener('input', e => { state.bpm = parseInt(e.target.value, 10); AudioEngine.syncParams(); syncUI(); });
+    document.getElementById('swingSlider').addEventListener('input', e => { state.swing = parseFloat(e.target.value); syncUI(); });
+    document.getElementById('keySelect').addEventListener('change', e => { state.keyRoot = parseInt(e.target.value, 10); syncUI(); });
+    document.getElementById('scaleSelect').addEventListener('change', e => { state.scale = e.target.value; syncUI(); });
+
+    // Visuals
+    document.getElementById('visModeProc').addEventListener('click', () => { state.visual.mode = 'procedural'; state.visual.customShader = ''; syncUI(); });
+    document.getElementById('visModeWorld').addEventListener('click', () => { state.visual.mode = 'world'; state.visual.customShader = ''; syncUI(); });
+    document.getElementById('warpSelect').addEventListener('change', e => { state.visual.warp = parseInt(e.target.value, 10); });
+    document.getElementById('genSelect').addEventListener('change', e => { state.visual.generator = parseInt(e.target.value, 10); });
+    document.getElementById('worldSelect').addEventListener('change', e => { state.visual.world = e.target.value; });
+    document.getElementById('speedSlider').addEventListener('input', e => { state.visual.speed = parseFloat(e.target.value); document.getElementById('speedVal').textContent = state.visual.speed.toFixed(2); });
+    document.getElementById('reactSlider').addEventListener('input', e => { state.visual.reactivity = parseFloat(e.target.value); document.getElementById('reactVal').textContent = state.visual.reactivity.toFixed(2); });
+    document.getElementById('brightSlider').addEventListener('input', e => { state.visual.maxBrightness = parseFloat(e.target.value); document.getElementById('brightVal').textContent = Math.round(state.visual.maxBrightness * 100) + '%'; });
+    document.getElementById('qualitySelect').addEventListener('change', e => { state.visual.quality = e.target.value; VisualEngine.resize(); });
+    document.getElementById('autoVjToggle').addEventListener('change', e => { state.visual.autoVj = e.target.checked; });
+    document.getElementById('resetVisBtn').addEventListener('click', VisualEngine.resetVisuals);
+    document.getElementById('diagResetVisBtn').addEventListener('click', VisualEngine.resetVisuals);
+
+    // Palette
+    document.getElementById('lockPaletteToggle').addEventListener('change', e => { state.paletteLocked = e.target.checked; });
+    document.getElementById('randPaletteBtn').addEventListener('click', () => { const p = pick(PALETTE_PRESETS); state.palette = { primary: p.primary, secondary: p.secondary, accent: p.accent, bg: p.bg }; syncUI(); });
+    ['palPrimary', 'palSecondary', 'palAccent', 'palBg'].forEach((id, idx) => {
+      const key = ['primary', 'secondary', 'accent', 'bg'][idx];
+      document.getElementById(id).addEventListener('input', e => { state.palette[key] = e.target.value; });
+    });
+
+    // Apply JSON
+    document.getElementById('applyJsonBtn').addEventListener('click', () => {
+      try {
+        const raw = document.getElementById('jsonEditor').value.replace(/```json\n?/gi, '').replace(/```/g, '').trim();
+        const parsed = JSON.parse(raw);
+        AudioEngine.requestSwap(() => { applyVibeObject(parsed); updatePlayBtn(true); });
+        toast('Applied JSON patch!');
+      } catch (err) {
+        window.__showAetherError('Invalid JSON: ' + err.message, 5000);
+      }
+    });
+
+    // Settings Modal (Aether Cloud + Multi-AI BYOK + Test Key)
+    const modal = document.getElementById('settingsModal');
+    let settingsDraft = null;
+    let activeDraftProvider = 'cloud';
+
+    function setTestStatus(kind, msg) {
+      const box = document.getElementById('aiTestStatus');
+      if (!box) return;
+      if (!kind) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      box.textContent = msg;
+      if (kind === 'ok') {
+        box.className = 'rounded-xl px-2.5 py-2 font-mono text-[11px] border bg-emerald-950/60 border-emerald-400/45 text-emerald-200';
+      } else if (kind === 'pending') {
+        box.className = 'rounded-xl px-2.5 py-2 font-mono text-[11px] border bg-sky-950/60 border-sky-400/40 text-sky-200';
+      } else {
+        box.className = 'rounded-xl px-2.5 py-2 font-mono text-[11px] border bg-rose-950/60 border-rose-400/45 text-rose-200';
+      }
+    }
+
+    function captureCurrentProviderInputs() {
+      if (!settingsDraft) return;
+      const pid = activeDraftProvider;
+      const meta = AI_PROVIDERS[pid] || AI_PROVIDERS.cloud;
+      const cur = settingsDraft.providers[pid] || {};
+      if (meta.needsKey) {
+        cur.apiKey = document.getElementById('aiApiKeyInput').value.trim();
+        cur.model = document.getElementById('aiModelInput').value.trim() || meta.defaultModel;
+      }
+      if (meta.needsBaseUrl) {
+        cur.baseUrl = document.getElementById('aiBaseUrlInput').value.trim() || meta.defaultBaseUrl;
+      }
+      settingsDraft.providers[pid] = cur;
+      settingsDraft.provider = pid;
+      settingsDraft.aiGlslEnabled = document.getElementById('settingsAiGlslToggle').checked;
+    }
+
+    function renderProviderFields(pid) {
+      activeDraftProvider = AI_PROVIDERS[pid] ? pid : 'cloud';
+      const meta = AI_PROVIDERS[activeDraftProvider];
+      const pCfg = (settingsDraft && settingsDraft.providers[activeDraftProvider]) || {};
+      document.getElementById('aiProviderSelect').value = activeDraftProvider;
+      document.getElementById('cloudProviderNote').classList.toggle('hidden', !meta.isCloud);
+      document.getElementById('byokKeyGroup').classList.toggle('hidden', !meta.needsKey);
+      document.getElementById('customBaseUrlField').classList.toggle('hidden', !meta.needsBaseUrl);
+      if (meta.needsKey) {
+        const keyIn = document.getElementById('aiApiKeyInput');
+        keyIn.type = 'password';
+        keyIn.placeholder = meta.keyPlaceholder;
+        keyIn.value = pCfg.apiKey || '';
+        document.getElementById('aiModelInput').value = pCfg.model || meta.defaultModel;
+        document.getElementById('aiModelInput').placeholder = meta.defaultModel;
+      }
+      if (meta.needsBaseUrl) {
+        document.getElementById('aiBaseUrlInput').value = pCfg.baseUrl || meta.defaultBaseUrl;
+      }
+      document.getElementById('testAiKeyBtn').textContent = meta.isCloud ? 'Test Cloud' : 'Test Key';
+      setTestStatus(null, '');
+    }
+
+    function openSettingsModal() {
+      settingsDraft = AIConductor.getConfig();
+      document.getElementById('settingsAiGlslToggle').checked = !!settingsDraft.aiGlslEnabled;
+      renderProviderFields(settingsDraft.provider);
+      modal.classList.remove('hidden');
+      updateDiagnosticsLoop();
+    }
+
+    document.getElementById('settingsBtn').addEventListener('click', openSettingsModal);
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.add('hidden'));
+    document.getElementById('aiProviderSelect').addEventListener('change', e => {
+      captureCurrentProviderInputs();
+      renderProviderFields(e.target.value);
+    });
+    document.getElementById('toggleApiKeyVisBtn').addEventListener('click', () => {
+      const keyIn = document.getElementById('aiApiKeyInput');
+      keyIn.type = keyIn.type === 'password' ? 'text' : 'password';
+    });
+    document.getElementById('testAiKeyBtn').addEventListener('click', async () => {
+      captureCurrentProviderInputs();
+      const pid = activeDraftProvider;
+      const btn = document.getElementById('testAiKeyBtn');
+      btn.disabled = true;
+      btn.textContent = 'Testing...';
+      setTestStatus('pending', `Pinging ${AI_PROVIDERS[pid].label}...`);
+      try {
+        const res = await AIConductor.testConnection(pid, settingsDraft.providers[pid]);
+        if (res.ok) {
+          setTestStatus('ok', `Connected (${res.latencyMs} ms)${res.detail ? ' — ' + res.detail : ' — ' + AI_PROVIDERS[pid].label}`);
+        } else {
+          setTestStatus('error', res.error);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = AI_PROVIDERS[pid].isCloud ? 'Test Cloud' : 'Test Key';
+      }
+    });
+    document.getElementById('visAiGlslToggle').addEventListener('change', e => { AIConductor.saveConfig({ aiGlslEnabled: e.target.checked }); syncUI(); });
+    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+      captureCurrentProviderInputs();
+      AIConductor.saveConfig(settingsDraft);
+      syncUI(); modal.classList.add('hidden'); toast('Settings saved');
+    });
+
+    // Connect AI Modal (Zero-Key Cloud AI + Live Remote MCP Bridge)
+    const connectAiModal = document.getElementById('connectAiModal');
+    function updateRelayUI(st) {
+      const s = st || AetherRelay.getStatus();
+      const topDot = document.getElementById('mcpStatusDot');
+      const modDot = document.getElementById('mcpModalDot');
+      const lbl = document.getElementById('mcpBridgeStatus');
+      const roomEl = document.getElementById('mcpRoomCode');
+      const urlIn = document.getElementById('mcpUrlDisplay');
+      const toggle = document.getElementById('mcpEnableToggle');
+      const relayIn = document.getElementById('relayUrlInput');
+
+      if (roomEl) roomEl.textContent = s.roomCode;
+      if (urlIn) urlIn.value = s.mcpUrl || 'Configure Relay Worker URL below';
+      if (toggle) toggle.checked = !!s.mcpEnabled;
+      if (relayIn && document.activeElement !== relayIn) relayIn.value = s.relayUrl || '';
+
+      if (s.mcpEnabled && s.status === 'connected') {
+        if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+        if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+        if (lbl) lbl.textContent = s.lastToolCall ? `AI Driving (${s.lastToolCall.tool})` : 'Live — Ready for AI';
+      } else if (s.mcpEnabled && s.status === 'connecting') {
+        if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        if (lbl) lbl.textContent = s.error || 'Connecting...';
+      } else if (s.status === 'error') {
+        if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+        if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+        if (lbl) lbl.textContent = s.error || 'Relay Error';
+      } else {
+        if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        if (modDot) modDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        if (lbl) lbl.textContent = 'Bridge Off (toggle Live to pair)';
+      }
+    }
+
+    async function refreshCloudHealthBadge() {
+      const badge = document.getElementById('cloudHealthBadge');
+      if (!badge) return;
+      badge.textContent = 'Checking...';
+      badge.className = 'px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/30 font-mono text-[10px] text-sky-200';
+      const h = await AetherRelay.checkHealth();
+      if (h.ok) {
+        badge.textContent = `Online • ${h.aiEngine || 'workers-ai'} (${h.latencyMs}ms)`;
+        badge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 font-mono text-[10px] text-emerald-200';
+      } else {
+        badge.textContent = 'Offline / Unconfigured';
+        badge.className = 'px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 font-mono text-[10px] text-amber-200';
+      }
+    }
+
+    document.getElementById('connectAiBtn').addEventListener('click', () => {
+      updateRelayUI();
+      connectAiModal.classList.remove('hidden');
+      refreshCloudHealthBadge();
+    });
+    document.getElementById('closeConnectAiBtn').addEventListener('click', () => connectAiModal.classList.add('hidden'));
+    connectAiModal.addEventListener('click', (e) => { if (e.target === connectAiModal) connectAiModal.classList.add('hidden'); });
+    document.getElementById('mcpEnableToggle').addEventListener('change', (e) => {
+      AetherRelay.saveConfig({ mcpEnabled: e.target.checked });
+      updateRelayUI();
+    });
+    document.getElementById('mcpRegenRoomBtn').addEventListener('click', () => {
+      AetherRelay.regenerateRoomCode();
+      updateRelayUI();
+      toast('Generated new MCP room code');
+    });
+    document.getElementById('mcpCopyUrlBtn').addEventListener('click', () => {
+      const url = AetherRelay.getMcpEndpointUrl();
+      if (!url) { toast('Configure Relay URL first'); return; }
+      copyText(url, 'Copied MCP Server URL!');
+    });
+    document.getElementById('mcpCopyStarterBtn').addEventListener('click', () => {
+      const url = AetherRelay.getMcpEndpointUrl();
+      const prompt = `Connect to my live VibeStudio synthesizer via MCP (${url}). First call get_session_state to see what's playing, then take over as my live AI music producer!`;
+      copyText(prompt, 'Copied AI starter prompt!');
+    });
+    document.getElementById('openByokSettingsBtn').addEventListener('click', () => {
+      connectAiModal.classList.add('hidden');
+      openSettingsModal();
+    });
+    document.getElementById('saveRelayUrlBtn').addEventListener('click', () => {
+      AetherRelay.saveConfig({ relayUrl: document.getElementById('relayUrlInput').value.trim() });
+      updateRelayUI();
+      refreshCloudHealthBadge();
+      toast('Saved Relay Worker URL');
+    });
+    document.getElementById('testBeepBtn').addEventListener('click', () => { if (AudioEngine.playTestBeep()) toast('Played 440Hz test tone'); });
+
+    // DAW Keyboard Shortcuts & Cheat-Sheet Modal
+    const shortcutsModal = document.getElementById('shortcutsModal');
+    function toggleShortcutsModal(force) {
+      if (!shortcutsModal) return;
+      const shouldOpen = typeof force === 'boolean' ? force : shortcutsModal.classList.contains('hidden');
+      shortcutsModal.classList.toggle('hidden', !shouldOpen);
+    }
+    document.getElementById('shortcutsBtn').addEventListener('click', () => toggleShortcutsModal());
+    document.getElementById('closeShortcutsBtn').addEventListener('click', () => toggleShortcutsModal(false));
+    shortcutsModal.addEventListener('click', (e) => { if (e.target === shortcutsModal) toggleShortcutsModal(false); });
+
+    function isEditableTarget(el) {
+      if (!el) return false;
+      const tag = (el.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.isContentEditable) return true;
+      return Boolean(el.closest && el.closest('[contenteditable="true"]'));
+    }
+
+    function triggerChaosVibe() {
+      const chaos = generateChaosVibe();
+      AudioEngine.requestSwap(() => { applyVibeObject(chaos); updatePlayBtn(true); });
+      updatePlayBtn(true);
+      toast('⚡ Chaos: ' + chaos.vibeName);
+    }
+
+    function jumpSection(name) {
+      Arrangement.forceSection(name);
+      AudioEngine.syncParams();
+      updateArrangementHUD();
+      toast('Section: ' + name);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+
+      if (e.key === 'Escape') {
+        if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) { toggleShortcutsModal(false); return; }
+        if (connectAiModal && !connectAiModal.classList.contains('hidden')) { connectAiModal.classList.add('hidden'); return; }
+        if (modal && !modal.classList.contains('hidden')) { modal.classList.add('hidden'); return; }
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        toggleShortcutsModal();
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        updatePlayBtn(AudioEngine.togglePlay());
+        return;
+      }
+
+      const k = (e.key || '').toLowerCase();
+      if (k === 'h') {
+        e.preventDefault();
+        MidiVisualizer.setHudPinned(!MidiVisualizer.isHudPinned());
+      } else if (k === 'm') {
+        e.preventDefault();
+        VisualEngine.mutateProcedural(false);
+        toast('Mutated pattern & chord seed');
+      } else if (k === 'c') {
+        e.preventDefault();
+        triggerChaosVibe();
+      } else if (k === 'e') {
+        e.preventDefault();
+        triggerMidiExport();
+      } else if (k === '1') {
+        e.preventDefault();
+        jumpSection('GROOVE');
+      } else if (k === '2') {
+        e.preventDefault();
+        jumpSection('BUILD');
+      } else if (k === '3') {
+        e.preventDefault();
+        jumpSection('DROP');
+      } else if (k === '4') {
+        e.preventDefault();
+        jumpSection('BREAKDOWN');
+      }
+    });
+
+    window.addEventListener('resize', VisualEngine.resize);
+    setInterval(updateDiagnosticsLoop, 400);
+  }
+
+  function init() {
+    buildDynamicControls();
+    bindEvents();
+    loadVibeFromHash();
+    syncExportControlsUI();
+    syncUI();
+  }
+
+  return { init, syncUI, toast, updatePlayBtn, updateArrangementHUD, applyVibeObject };
+})();

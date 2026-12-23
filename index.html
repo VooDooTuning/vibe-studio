@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#05060b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="VibeStudio" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22VibeStudio%22%2C%22short_name%22%3A%22VibeStudio%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%2305060b%22%2C%22theme_color%22%3A%22%2305060b%22%7D" />
+  <title>VibeStudio v2.5.1 — 9-Stem AI Synth &amp; Combo MIDI Visualizer</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/styles.css" />
+
+  <!-- STANDALONE BOOT WATCHDOG -->
+  <script>
+    (function () {
+      window.__aetherBooted = false;
+      let bannerTimer = null;
+      window.__showAetherError = function (msg, autoDismissMs) {
+        const banner = document.getElementById('errorBanner');
+        const msgEl = document.getElementById('errorBannerMsg');
+        if (banner && msgEl) {
+          msgEl.textContent = String(msg || 'Unknown error');
+          banner.classList.remove('hidden');
+          if (bannerTimer) clearTimeout(bannerTimer);
+          if (autoDismissMs && autoDismissMs > 0) {
+            bannerTimer = setTimeout(function () { banner.classList.add('hidden'); }, autoDismissMs);
+          }
+        }
+      };
+      window.__hideAetherError = function () {
+        const banner = document.getElementById('errorBanner');
+        if (banner) banner.classList.add('hidden');
+        if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+      };
+      window.addEventListener('error', function (ev) {
+        window.__showAetherError((ev && ev.message) || 'Script error', 8000);
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        const r = ev && ev.reason;
+        window.__showAetherError((r && r.message) ? r.message : String(r || 'Promise rejection'), 8000);
+      });
+      setTimeout(function () {
+        if (!window.__aetherBooted) {
+          window.__showAetherError('Boot watchdog: VibeStudio did not finish initializing.', 0);
+        }
+      }, 2500);
+    })();
+  </script>
+</head>
+<body>
+  <!-- Fullscreen WebGL / 2D Fallback Canvas -->
+  <canvas id="visCanvas"></canvas>
+
+  <!-- Floating Hover Tooltip -->
+  <div id="aetherTooltip" role="tooltip"></div>
+
+  <!-- Dismissible Error Banner -->
+  <div id="errorBanner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-xl bg-rose-950/95 border border-rose-500/60 text-rose-100 px-3.5 py-2.5 rounded-2xl shadow-2xl flex items-center justify-between gap-3 text-xs backdrop-blur-md">
+    <span id="errorBannerMsg" class="truncate font-mono">Error</span>
+    <button id="errorBannerClose" class="shrink-0 w-6 h-6 rounded-full bg-rose-800/70 hover:bg-rose-700 flex items-center justify-center text-rose-100" aria-label="Dismiss error">✕</button>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastEl" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full glass text-xs font-medium text-sky-200 pointer-events-none"></div>
+
+  <!-- Floating Exit Zen Button -->
+  <button id="exitZenBtn" class="hidden fixed top-3 right-3 z-40 px-3 py-1.5 rounded-full glass text-xs font-medium text-slate-200 hover:bg-white/10">
+    Exit Zen
+  </button>
+
+  <!-- TOP HEADER BAR -->
+  <header id="topBar" class="fixed top-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Transport + Track Info -->
+    <div class="glass rounded-2xl px-2.5 py-2 flex items-center gap-2.5 pointer-events-auto max-w-[52%] sm:max-w-md">
+      <button id="playBtn" data-tip="Play or Pause the generative audio engine. Pause ramps to exact 0.0 and suspends AudioContext." class="shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 hover:from-sky-300 hover:to-indigo-500 active:scale-95 transition flex items-center justify-center text-white shadow-lg shadow-sky-500/25" aria-label="Play or Pause">
+        <svg id="playIcon" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="pauseIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span id="trackTitle" class="text-xs sm:text-sm font-semibold text-white truncate">Midnight Lo-Fi</span>
+          <span id="sectionBadge" class="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">GROOVE</span>
+          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.5.1</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
+          <span id="bpmBadge" class="font-mono text-sky-300">76 BPM</span>
+          <span>•</span>
+          <span id="keyBadge" class="font-mono text-fuchsia-300">D dorian</span>
+          <span class="hidden sm:inline">•</span>
+          <span id="topBarStep" class="hidden sm:inline font-mono text-cyan-300">01:1:01</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Master Volume + Pin HUD + Live Status + Zen + Share + Settings -->
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <div class="glass rounded-xl px-2 py-1.5 flex items-center gap-1.5" data-tip="Post-limiter Master Volume. Adjusts listening level without changing mix punch or saturation.">
+        <button id="masterMuteBtn" class="p-1 rounded-lg text-slate-200 hover:bg-white/10 active:scale-95 transition" aria-label="Mute or Unmute Master Volume">
+          <svg id="volIconOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></svg>
+          <svg id="volIconMute" class="w-4 h-4 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6"/></svg>
+        </button>
+        <input id="masterVolSlider" type="range" min="0" max="1" step="0.01" value="0.85" class="hidden sm:block w-16 md:w-20" aria-label="Master Volume" />
+        <span id="masterVolPct" class="hidden md:inline font-mono text-[10px] text-sky-300 w-7 text-right">85%</span>
+      </div>
+
+      <button id="connectAiBtn" data-tip="Connect Your AI: Zero-Key Cloud AI & Live Remote MCP Bridge for Claude, ChatGPT, Gemini, or Muse." class="glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-emerald-300 hover:bg-white/10 active:scale-95 transition flex items-center gap-1.5" aria-label="Connect AI">
+        <span id="mcpStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span class="hidden md:inline">AI</span>
+      </button>
+
+      <button id="topPinHudBtn" data-tip="Pin or unpin the floating frosted-glass MIDI Track HUD over the live WebGL visuals." class="glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-cyan-300 hover:bg-white/10 active:scale-95 transition flex items-center gap-1" aria-label="Pin MIDI HUD">
+        <span>🎹</span><span class="hidden md:inline">HUD</span>
+      </button>
+
+      <div id="audioMeterPill" class="hidden lg:flex items-center gap-1.5 glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-slate-300" data-tip="Live Web Audio Engine status">
+        <span id="audioMeterDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="audioMeterText">Tap Play</span>
+      </div>
+
+      <button id="zenBtn" data-tip="Zen Mode: Hide studio panels for fullscreen visuals (Pinned MIDI HUD remains visible)." class="glass rounded-xl p-2.5 text-slate-200 hover:bg-white/10 active:scale-95 transition" aria-label="Zen Mode">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+      </button>
+      <button id="shareBtn" data-tip="Copy a #vibe= URL link containing your entire current synth, FX, and visual state." class="glass rounded-xl p-2.5 text-slate-200 hover:bg-white/10 active:scale-95 transition" aria-label="Share Vibe">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+      </button>
+      <button id="shortcutsBtn" data-tip="Keyboard Shortcuts Cheat-Sheet (?)" class="glass rounded-xl px-2.5 py-2 text-xs text-slate-200 hover:bg-white/10 active:scale-95 transition" aria-label="Keyboard Shortcuts">⌨</button>
+      <button id="settingsBtn" data-tip="Open Multi-AI BYOK Settings & Live Audio/Engine Diagnostics." class="glass rounded-xl p-2.5 text-slate-200 hover:bg-white/10 active:scale-95 transition" aria-label="Settings">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- PINNED FLOATING MIDI TRACK HUD OVERLAY -->
+  <aside id="pinnedMidiHud" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-25 w-[96%] max-w-4xl glass rounded-2xl overflow-hidden border border-cyan-400/30">
+    <div class="px-3 py-1.5 bg-black/45 border-b border-white/10 flex items-center justify-between gap-2 text-[11px]">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-mono font-semibold text-cyan-300 tracking-wider">MIDI TRACK HUD</span>
+        <div class="flex rounded-lg bg-black/50 p-0.5 border border-white/10 text-[10px]">
+          <button id="hudModePiano" class="px-2 py-0.5 rounded-md bg-sky-500 text-white font-semibold">Piano Roll</button>
+          <button id="hudModeMatrix" class="px-2 py-0.5 rounded-md text-slate-300 hover:text-white">16-Step</button>
+        </div>
+        <span id="hudBarReadout" class="hidden sm:inline font-mono text-[10px] text-cyan-200">BAR 01 : 1 : 01</span>
+        <span id="hudActiveStems" class="hidden md:inline font-mono text-[10px] text-slate-400">STEMS: 7 ACTIVE</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="hudExportBarsBtn" data-tip="Toggle .mid export length between 4 Bars and 8 Bars." class="px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-emerald-200">4B</button>
+        <button id="hudExportScopeBtn" data-tip="Toggle .mid export stem scope between Unmuted Only and All Stems." class="px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-amber-200">Unmuted</button>
+        <button id="hudExportMidiBtn" data-tip="Export multi-track Standard MIDI File (.mid, SMF Type 1, 480 TPQ). Shortcut: E" class="px-2 py-0.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 font-mono text-[10px] font-semibold text-emerald-200">⬇ .MID</button>
+        <button id="hudZoomBtn" data-tip="Toggle Piano Roll zoom between 2-bar and 4-bar window." class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-sky-200">2-BAR</button>
+        <button id="hudCloseBtn" data-tip="Unpin and hide the floating MIDI HUD." class="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-300">✕</button>
+      </div>
+    </div>
+    <div class="p-2 bg-black/30">
+      <canvas id="hudMidiCanvas" class="w-full h-36 sm:h-40 rounded-xl block bg-slate-950/75"></canvas>
+      <div id="hudMatrixWrap" class="hidden space-y-1 max-h-40 overflow-y-auto no-scrollbar"></div>
+    </div>
+  </aside>
+
+  <!-- BOTTOM COLLAPSIBLE CONTROL DOCK -->
+  <section id="controlDock" class="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-2xl glass rounded-3xl overflow-hidden flex flex-col max-h-[72vh]">
+    <!-- Dock Handle -->
+    <button id="dockToggleBtn" data-tip="Collapse or expand the studio dock." class="w-full py-2 flex items-center justify-center gap-2 hover:bg-white/5 transition" aria-label="Collapse or expand dock">
+      <span class="w-10 h-1 rounded-full bg-slate-500/70"></span>
+    </button>
+
+    <!-- Dock Scrollable Content -->
+    <div id="dockBody" class="px-3.5 pb-2.5 overflow-y-auto no-scrollbar space-y-3 flex-1">
+      <!-- TAB 1: VIBE & AI -->
+      <div id="tab-vibe" class="tab-panel space-y-3">
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+          <button id="randomPromptBtn" data-tip="Combinatorial Prompt Generator: Mixes 4 deep pools (Setting/Mood, Subgenre, Sonic Hook, Visual Style) into a fresh AI prompt." class="shrink-0 px-2.5 py-2.5 rounded-xl glass-soft text-amber-300 hover:bg-white/10 active:scale-95 transition text-xs font-semibold flex items-center gap-1">
+            <span>🎲</span><span class="hidden sm:inline">Prompt</span>
+          </button>
+          <button id="chaosVibeBtn" data-tip="Offline Chaos Vibe: Instantly generates a complete, musically coherent 9-stem track + palette locally (no API key needed)." class="shrink-0 px-2.5 py-2.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/35 text-fuchsia-200 active:scale-95 transition text-xs font-semibold flex items-center gap-1">
+            <span>⚡</span><span>Chaos</span>
+          </button>
+          <input id="aiPromptInput" type="text" placeholder="Describe a vibe or click 🎲 Prompt / ⚡ Chaos..." class="flex-1 min-w-[130px] bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400/70" />
+          <button id="aiSubmitBtn" data-tip="Send your prompt to the Gemini AI Conductor to generate a new 9-stem vibe." class="shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-95 transition text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-indigo-500/25">
+            <span id="aiSubmitText">AI</span>
+            <svg id="aiSpinner" class="hidden w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
+          </button>
+        </div>
+
+        <!-- 10 Curated Presets Grid -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">10 Curated Starter Presets</span>
+            <span id="swapStatus" class="text-[10px] font-mono text-sky-300">Disposable Bus Swap</span>
+          </div>
+          <div id="presetsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5"></div>
+        </div>
+
+        <!-- Performance Pads & Auto-DJ -->
+        <div class="glass-soft rounded-2xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Arrangement &amp; Performance</span>
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="Auto-DJ: Automatically cycles Groove → Build → Drop → Breakdown, mutates patterns, and evolves visuals on bar boundaries.">
+              <input id="autoArrangeToggle" type="checkbox" checked class="accent-sky-400 rounded" />
+              <span>Auto-DJ</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button data-perf="GROOVE" data-tip="Jump immediately to the main full-energy Groove section." class="perf-btn py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-[11px] font-semibold active:scale-95 transition">Groove</button>
+            <button data-perf="BUILD" data-tip="Trigger a 4-bar tension Build with snare rolls, filter sweep, and noise risers." class="perf-btn py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[11px] font-semibold active:scale-95 transition">Build</button>
+            <button data-perf="DROP" data-tip="Trigger the high-impact Drop with full bass, sub-impact hit, and open filter." class="perf-btn py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-[11px] font-semibold active:scale-95 transition">Drop</button>
+            <button data-perf="BREAKDOWN" data-tip="Drop into an atmospheric Breakdown with filtered chords and stripped drums." class="perf-btn py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 text-[11px] font-semibold active:scale-95 transition">Break</button>
+            <button id="mutateVisBtn" data-tip="Mutate chord voicing seed, procedural shader warp/generator, and palette (if unlocked)." class="py-2 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/35 text-fuchsia-200 text-[11px] font-semibold active:scale-95 transition">Mutate</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: 9-STEM MIXER -->
+      <div id="tab-mixer" class="tab-panel hidden space-y-3">
+        <div class="glass-soft rounded-2xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-center text-xs">
+          <div>
+            <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>BPM</span><span id="bpmSliderVal" class="font-mono text-sky-300">76</span></div>
+            <input id="bpmSlider" type="range" min="55" max="180" step="1" value="76" />
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Swing</span><span id="swingSliderVal" class="font-mono text-sky-300">14%</span></div>
+            <input id="swingSlider" type="range" min="0" max="0.35" step="0.01" value="0.14" />
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-1">Key &amp; Scale</label>
+            <div class="flex gap-1">
+              <select id="keySelect" class="w-1/3 bg-black/50 border border-white/15 rounded-lg px-1 py-1 text-[11px] text-white"></select>
+              <select id="scaleSelect" class="w-2/3 bg-black/50 border border-white/15 rounded-lg px-1 py-1 text-[11px] text-white"></select>
+            </div>
+          </div>
+          <div class="flex items-center justify-end">
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="When enabled, preset/vibe switches wait cleanly for the next bar boundary before crossfading.">
+              <input id="barQuantizeToggle" type="checkbox" class="accent-sky-400" />
+              <span>Bar-Quantize</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="glass-soft rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">9 Synth Stems (Mute • Solo • Voice • Volume)</span>
+            <span class="text-[10px] text-slate-500">Atmo is strictly on-demand</span>
+          </div>
+          <div id="stemsContainer" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: COMBO MIDI VISUALIZER -->
+      <div id="tab-midi" class="tab-panel hidden space-y-2.5">
+        <div class="glass-soft rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-1.5">
+            <div class="flex rounded-xl bg-black/50 p-0.5 border border-white/10 text-[11px]">
+              <button id="midiModePiano" data-tip="Live Rolling Piano Roll with color-coded notes, playhead, and Drum & Perc lane." class="px-2.5 py-1 rounded-lg bg-sky-500 text-white font-semibold">Piano Roll</button>
+              <button id="midiModeMatrix" data-tip="16-Step Sequencer Matrix with 9 stem rows, Mute/Solo buttons, and live note readouts." class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white">16-Step Matrix</button>
+            </div>
+            <button id="pinHudBtn" data-tip="Pin a frosted-glass mini MIDI Track HUD along the bottom of the live WebGL visuals." class="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/35 text-cyan-200 text-[11px] font-semibold">Pin HUD</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <div class="flex rounded-xl bg-black/50 p-0.5 border border-white/10 text-[10px] font-mono">
+              <button id="zoom2BarBtn" data-tip="Show a 2-bar scrolling window in the Piano Roll." class="px-2 py-1 rounded-lg bg-sky-500/80 text-white font-semibold">2-Bar</button>
+              <button id="zoom4BarBtn" data-tip="Show a wider 4-bar scrolling window in the Piano Roll." class="px-2 py-1 rounded-lg text-slate-300 hover:text-white">4-Bar</button>
+            </div>
+            <div class="flex rounded-xl bg-black/50 p-0.5 border border-white/10 text-[10px] font-mono">
+              <button id="export4BarBtn" data-tip="Export 4 bars of multi-track MIDI." class="px-2 py-1 rounded-lg bg-emerald-500/80 text-white font-semibold">4 Bars</button>
+              <button id="export8BarBtn" data-tip="Export 8 bars of multi-track MIDI." class="px-2 py-1 rounded-lg text-slate-300 hover:text-white">8 Bars</button>
+            </div>
+            <button id="exportScopeBtn" data-tip="Toggle stem scope: Unmuted Only (respects Mute/Solo) vs. All Stems." class="px-2 py-1 rounded-xl bg-white/10 hover:bg-white/15 font-mono text-[10px] text-amber-200">Unmuted Only</button>
+            <button id="midiExportBtn" data-tip="Export multi-track .mid (SMF Type 1, 480 TPQ) with tempo, drums on Ch 10, and named stem tracks. Shortcut: E" class="px-2.5 py-1 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold">⬇ Export .MID</button>
+          </div>
+        </div>
+
+        <!-- Piano Roll View -->
+        <div id="midiPianoWrap" class="glass-soft rounded-2xl p-2 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 px-1">
+            <span id="midiPianoStatus" class="text-[10px] font-mono text-cyan-300">BAR 01 : 1 : 01 • LIVE ROLLING PIANO ROLL</span>
+            <div id="stemFilterPills" class="flex flex-wrap items-center gap-1"></div>
+          </div>
+          <canvas id="midiCanvas" class="w-full h-56 rounded-xl block bg-slate-950/85 border border-white/5"></canvas>
+        </div>
+
+        <!-- 16-Step Matrix View -->
+        <div id="midiMatrixWrap" class="hidden glass-soft rounded-2xl p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 px-1">
+            <span>9 STEMS × 16 STEPS (M = MUTE • S = SOLO)</span>
+            <span id="midiMatrixStatus" class="text-cyan-300">STEP 01 / 16</span>
+          </div>
+          <div id="midiMatrixGrid" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: FX RACK -->
+      <div id="tab-fx" class="tab-panel hidden space-y-3">
+        <div class="glass-soft rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">11-Channel Audio FX Rack</span>
+            <span class="text-[10px] font-mono text-emerald-300">Soft-Clip → Limiter → Master Vol</span>
+          </div>
+          <div id="fxRackGrid" class="grid grid-cols-2 gap-x-3.5 gap-y-2.5 text-xs"></div>
+        </div>
+      </div>
+
+      <!-- TAB 5: VISUALS -->
+      <div id="tab-visuals" class="tab-panel hidden space-y-3">
+        <div class="glass-soft rounded-2xl p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex rounded-xl bg-black/40 p-1 border border-white/10 text-xs">
+              <button id="visModeProc" data-tip="Mix any of 6 Coordinate Warps with 6 Pattern Generators (36 procedural combos)." class="px-3 py-1 rounded-lg bg-sky-500 text-white font-semibold">Procedural Synth</button>
+              <button id="visModeWorld" data-tip="Choose from 7 curated full-screen shader worlds." class="px-3 py-1 rounded-lg text-slate-300 hover:text-white">7 Curated Worlds</button>
+            </div>
+            <button id="resetVisBtn" data-tip="Clear any custom AI shader and reset visuals to default procedural mode." class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] text-slate-200">Reset Visuals</button>
+          </div>
+
+          <div id="procControls" class="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Coordinate Warp (6)</label>
+              <select id="warpSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white"></select>
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Pattern Generator (6)</label>
+              <select id="genSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white"></select>
+            </div>
+          </div>
+
+          <div id="worldControls" class="hidden text-xs">
+            <label class="block text-[10px] text-slate-400 mb-1">Curated World (7)</label>
+            <select id="worldSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white"></select>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-center text-xs pt-1">
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Speed</span><span id="speedVal" class="font-mono text-sky-300">0.85</span></div>
+              <input id="speedSlider" type="range" min="0.2" max="2.0" step="0.05" value="0.85" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Reactivity</span><span id="reactVal" class="font-mono text-sky-300">1.0</span></div>
+              <input id="reactSlider" type="range" min="0.2" max="2.0" step="0.05" value="1.0" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Brightness</span><span id="brightVal" class="font-mono text-sky-300">82%</span></div>
+              <input id="brightSlider" type="range" min="0.35" max="1.0" step="0.01" value="0.82" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-400 mb-1">Quality</label>
+              <select id="qualitySelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2 py-1 text-xs text-white">
+                <option value="auto">Auto</option>
+                <option value="saver">Mobile Saver</option>
+                <option value="ultra">Desktop Ultra</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="Auto-VJ: Automatically mutates procedural shader patterns on Drop and Breakdown transitions.">
+              <input id="autoVjToggle" type="checkbox" checked class="accent-fuchsia-400" />
+              <span>Auto-VJ Pattern Evolution</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 4-Color Palette Studio -->
+        <div class="glass-soft rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">4-Color Palette Studio</span>
+            <div class="flex items-center gap-2">
+              <button id="randPaletteBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] text-sky-200">Randomize</button>
+              <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer" data-tip="Lock Palette: Keeps your current 4 colors even when switching presets or running Chaos Vibe.">
+                <input id="lockPaletteToggle" type="checkbox" class="accent-amber-400" />
+                <span>Lock</span>
+              </label>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-2 text-center">
+            <label class="block text-[10px] text-slate-400">Primary<input id="palPrimary" type="color" class="w-full h-8 mt-1 rounded-lg" /></label>
+            <label class="block text-[10px] text-slate-400">Secondary<input id="palSecondary" type="color" class="w-full h-8 mt-1 rounded-lg" /></label>
+            <label class="block text-[10px] text-slate-400">Accent<input id="palAccent" type="color" class="w-full h-8 mt-1 rounded-lg" /></label>
+            <label class="block text-[10px] text-slate-400">Deep BG<input id="palBg" type="color" class="w-full h-8 mt-1 rounded-lg" /></label>
+          </div>
+          <div id="palettePresetsRow" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5"></div>
+        </div>
+
+        <!-- Live AI GLSL Opt-In -->
+        <div class="glass-soft rounded-2xl p-3 flex items-center justify-between gap-3" data-tip="When ON, your next AI prompt asks the model to write custom WebGL GLSL shader code from scratch (with automatic rollback on syntax errors).">
+          <div>
+            <div class="text-xs font-semibold text-white">Live AI GLSL Shader Generation</div>
+            <div class="text-[10px] text-slate-400">OFF by default. Uses extra tokens on next AI prompt with atomic rollback.</div>
+          </div>
+          <input id="visAiGlslToggle" type="checkbox" class="w-5 h-5 accent-fuchsia-500 shrink-0 cursor-pointer" />
+        </div>
+      </div>
+
+      <!-- TAB 6: JSON -->
+      <div id="tab-json" class="tab-panel hidden space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Live Engine State JSON</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="copyJsonBtn" data-tip="Copy the raw JSON patch to your clipboard." class="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-slate-200">Copy JSON</button>
+            <button id="jsonShareBtn" data-tip="Copy a #vibe= shareable link for this exact state." class="px-2.5 py-1 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/30 text-xs text-indigo-200">Share #vibe=</button>
+            <button id="applyJsonBtn" data-tip="Parse and apply your edited JSON immediately into the live audio and visual engines." class="px-3 py-1 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-semibold text-white">Apply JSON</button>
+          </div>
+        </div>
+        <textarea id="jsonEditor" rows="9" spellcheck="false" class="w-full bg-black/55 border border-white/15 rounded-2xl p-3 font-mono text-[11px] text-emerald-300 focus:outline-none focus:border-sky-400"></textarea>
+      </div>
+    </div>
+
+    <!-- Bottom 6-Tab Bar -->
+    <nav class="grid grid-cols-6 border-t border-white/10 bg-black/35 text-[11px] font-medium">
+      <button data-tab="vibe" class="tab-btn py-2.5 text-sky-400 font-semibold">Vibe</button>
+      <button data-tab="mixer" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">Mixer</button>
+      <button data-tab="midi" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">MIDI</button>
+      <button data-tab="fx" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">FX</button>
+      <button data-tab="visuals" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">Visuals</button>
+      <button data-tab="json" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">JSON</button>
+    </nav>
+  </section>
+
+  <!-- SETTINGS & DIAGNOSTICS MODAL -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
+    <div class="glass rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.5.1 Settings</h2>
+        <button id="closeSettingsBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200">✕</button>
+      </div>
+
+      <!-- Multi-AI BYOK Config -->
+      <div class="glass-soft rounded-2xl p-3.5 space-y-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-sky-300">AI Provider</div>
+          <span class="text-[10px] font-mono text-slate-400">Cloud Free or BYOK</span>
+        </div>
+        <div>
+          <label for="aiProviderSelect" class="block text-[10px] text-slate-400 mb-1">Provider</label>
+          <select id="aiProviderSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white">
+            <option value="cloud">VibeStudio Cloud (Free — No API Key)</option>
+            <option value="gemini">Gemini (Google AI Studio — BYOK)</option>
+            <option value="claude">Claude (Anthropic — BYOK)</option>
+            <option value="openrouter">OpenRouter (BYOK)</option>
+            <option value="custom">Custom OpenAI-Compatible (BYOK)</option>
+          </select>
+        </div>
+        <div id="cloudProviderNote" class="rounded-xl bg-emerald-950/40 border border-emerald-400/25 px-2.5 py-2 text-[11px] text-emerald-200">
+          Zero-login mode powered by VibeStudio's Cloudflare relay (Gemini Free Tier with Workers AI fallback). No API key required!
+        </div>
+        <div id="customBaseUrlField" class="hidden">
+          <label for="aiBaseUrlInput" class="block text-[10px] text-slate-400 mb-1">Base URL (OpenAI-Compatible)</label>
+          <input id="aiBaseUrlInput" type="url" placeholder="https://api.openai.com/v1" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white font-mono" />
+        </div>
+        <div id="byokKeyGroup" class="hidden space-y-2">
+          <div>
+            <label for="aiApiKeyInput" class="block text-[10px] text-slate-400 mb-1">API Key</label>
+            <div class="flex items-center gap-1.5">
+              <input id="aiApiKeyInput" type="password" placeholder="AIza..." autocomplete="off" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white font-mono" />
+              <button id="toggleApiKeyVisBtn" type="button" data-tip="Show or hide API key" class="shrink-0 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs" aria-label="Toggle API key visibility">👁</button>
+            </div>
+          </div>
+          <div>
+            <label for="aiModelInput" class="block text-[10px] text-slate-400 mb-1">Model ID</label>
+            <input id="aiModelInput" type="text" value="gemini-2.5-flash" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white font-mono" />
+          </div>
+        </div>
+        <label class="flex items-center justify-between pt-1 cursor-pointer">
+          <span class="text-[11px] text-slate-300">Live AI GLSL Shader Generation</span>
+          <input id="settingsAiGlslToggle" type="checkbox" class="w-4 h-4 accent-fuchsia-500" />
+        </label>
+        <div id="aiTestStatus" class="hidden rounded-xl px-2.5 py-2 font-mono text-[11px] border"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="testAiKeyBtn" type="button" class="py-2 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-200 text-xs font-semibold">Test Key</button>
+          <button id="saveSettingsBtn" type="button" class="py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-semibold text-white">Save Settings</button>
+        </div>
+      </div>
+
+      <!-- Live Diagnostics Telemetry -->
+      <div class="glass-soft rounded-2xl p-3.5 space-y-2.5">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Live Engine Diagnostics</div>
+        <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px] text-slate-300 bg-black/45 p-2.5 rounded-xl border border-white/10">
+          <div>Audio: <span id="diagAudioState" class="text-amber-300">uninitialized</span></div>
+          <div>Clock: <span id="diagClockMode" class="text-sky-300">idle</span></div>
+          <div>Schedulers: <span id="diagSchedulers" class="text-emerald-300">0</span></div>
+          <div>Voices: <span id="diagVoices" class="text-sky-300">0</span></div>
+          <div>Noise Bufs: <span id="diagNoiseBufs" class="text-emerald-300">0</span></div>
+          <div>Renderer: <span id="diagRenderer" class="text-sky-300">initializing</span></div>
+          <div>Limiter GR: <span id="diagLimiterGr" class="text-fuchsia-300">0.0 dB</span></div>
+          <div>Peak: <span id="diagPeakDb" class="text-emerald-300">-inf dB</span></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="testBeepBtn" class="py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-semibold">Test Beep (440Hz)</button>
+          <button id="diagResetVisBtn" class="py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold">Reset Visuals</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KEYBOARD SHORTCUTS CHEAT-SHEET MODAL -->
+  <div id="shortcutsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
+    <div class="glass rounded-3xl w-full max-w-md p-4 sm:p-5 space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2"><span>⌨</span><span>DAW Keyboard Shortcuts</span></h2>
+        <button id="closeShortcutsBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200" aria-label="Close shortcuts">✕</button>
+      </div>
+      <div class="glass-soft rounded-2xl p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Play / Pause</span>
+          <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-sky-300">Space</kbd>
+        </div>
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Toggle Pinned MIDI HUD</span>
+          <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-cyan-300">H</kbd>
+        </div>
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Mutate Pattern &amp; Seed</span>
+          <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-fuchsia-300">M</kbd>
+        </div>
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Offline Chaos Vibe</span>
+          <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-fuchsia-300">C</kbd>
+        </div>
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Export Multi-Track .MID</span>
+          <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-emerald-300">E</kbd>
+        </div>
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Arrangement Sections</span>
+          <div class="flex items-center gap-1 font-mono text-[10px]">
+            <kbd class="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-indigo-300">1</kbd><span class="text-slate-500">Grv</span>
+            <kbd class="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-amber-300">2</kbd><span class="text-slate-500">Bld</span>
+            <kbd class="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-rose-300">3</kbd><span class="text-slate-500">Drp</span>
+            <kbd class="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-sky-300">4</kbd><span class="text-slate-500">Brk</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-between py-1">
+          <span class="text-slate-300">Toggle This Cheat-Sheet</span>
+          <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-amber-300">?</kbd>
+        </div>
+      </div>
+      <p class="text-[10px] text-slate-400 text-center">Shortcuts automatically pause while typing in inputs, JSON editor, or dropdowns.</p>
+    </div>
+  </div>
+
+  <!-- CONNECT AI (CLOUD + LIVE REMOTE MCP) MODAL -->
+  <div id="connectAiModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
+    <div class="glass rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2"><span>🤖</span><span>Connect Your AI (Zero API Keys)</span></h2>
+        <button id="closeConnectAiBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200" aria-label="Close Connect AI">✕</button>
+      </div>
+
+      <!-- Mode 1: Built-in Zero-Login Cloud AI -->
+      <div class="glass-soft rounded-2xl p-3.5 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">1. In-App Cloud AI (Ready Now)</span>
+          <span id="cloudHealthBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 font-mono text-[10px] text-emerald-200">Checking...</span>
+        </div>
+        <p class="text-[11px] text-slate-300 leading-relaxed">
+          Click <span class="font-mono text-amber-300">🎲 Prompt</span> + <span class="font-mono text-sky-300">AI</span> in the Vibe tab right away—no sign-in or API key needed. Backed by Gemini Free Tier with automatic Cloudflare Workers AI fallback.
+        </p>
+      </div>
+
+      <!-- Mode 2: Live Remote MCP Connector -->
+      <div class="glass-soft rounded-2xl p-3.5 space-y-3 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">2. Live Remote MCP Connector</div>
+            <div class="text-[10px] text-slate-400">Let your Claude, ChatGPT, Muse, or Cursor subscription live-DJ this tab.</div>
+          </div>
+          <label class="flex items-center gap-1.5 cursor-pointer shrink-0">
+            <input id="mcpEnableToggle" type="checkbox" class="w-4 h-4 accent-cyan-400" />
+            <span class="text-[11px] font-semibold text-cyan-200">Live</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between bg-black/45 border border-white/10 rounded-xl px-3 py-2 font-mono text-[11px]">
+          <div class="flex items-center gap-2">
+            <span id="mcpModalDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="mcpBridgeStatus" class="text-slate-300">Bridge Off</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-400">Room:</span>
+            <span id="mcpRoomCode" class="text-cyan-300 font-semibold">VIBE-0000</span>
+            <button id="mcpRegenRoomBtn" type="button" data-tip="Generate a fresh private session room code." class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/15 text-[10px] text-slate-200">↻</button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[10px] text-slate-400">Paste this MCP Server URL into Claude / ChatGPT / Muse / Cursor Connectors:</label>
+          <div class="flex items-center gap-1.5">
+            <input id="mcpUrlDisplay" type="text" readonly class="flex-1 bg-black/55 border border-white/15 rounded-xl px-2.5 py-2 font-mono text-[11px] text-cyan-200 select-all" />
+            <button id="mcpCopyUrlBtn" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 font-semibold text-[11px]">Copy URL</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="mcpCopyStarterBtn" type="button" class="py-2 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/35 text-indigo-200 text-[11px] font-semibold">Copy AI Starter Prompt</button>
+          <button id="openByokSettingsBtn" type="button" class="py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-semibold">BYOK / Advanced</button>
+        </div>
+
+        <details class="text-[10px] text-slate-400 pt-1">
+          <summary class="cursor-pointer hover:text-slate-200">Custom Relay Worker URL (Advanced)</summary>
+          <div class="flex items-center gap-1.5 mt-2">
+            <input id="relayUrlInput" type="url" placeholder="https://aether-studio-relay.<you>.workers.dev" class="flex-1 bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 font-mono text-[11px] text-white" />
+            <button id="saveRelayUrlBtn" type="button" class="px-2.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-semibold">Save</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION ES MODULE ENTRY -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
