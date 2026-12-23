@@ -28,6 +28,7 @@ export const SCALES = {
   mixolydian: [0, 2, 4, 5, 7, 9, 10],
   harmonic_minor: [0, 2, 3, 5, 7, 8, 11],
   melodic_minor: [0, 2, 3, 5, 7, 9, 11],
+  major: [0, 2, 4, 5, 7, 9, 11],
   pentatonic: [0, 3, 5, 7, 10]
 };
 
@@ -308,7 +309,28 @@ export const PRESETS = [
     bells: { voice: 'musicBox', vol: 0.35, mute: false }, choir: { voice: 'whisperPad', vol: 0.0, mute: true },
     perc: { voice: 'glitchClicks', vol: 0.40, mute: false, density: 0.50 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
     fx: makeFx({ filter: 0.90, resonance: 0.18, reverb: 0.35, delay: 0.42, chorus: 0.35, phaser: 0.10, sidechain: 0.35, overdrive: 0.30, autoPan: 0.30, bitcrush: 0.05 }),
-    palette: { primary: '#e8e3d8', secondary: '#8a8d93', accent: '#d4af37', bg: '#0a0a0c' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.2, reactivity: 1.3 }) }
+    palette: { primary: '#e8e3d8', secondary: '#8a8d93', accent: '#d4af37', bg: '#0a0a0c' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.2, reactivity: 1.3 }) },
+  { id: 'festival_anthem', vibeName: 'For Tim', conductorNote: 'Avicii tribute — E major festival progressive house: grand piano chords, supersaw lead, spoofed formant singer, full sidechain pump', bpm: 126, keyRoot: 4, scale: 'major', swing: 0.0, mutateSeed: 4,
+    drums: { voice: 'festivalEDM', vol: 0.85, mute: false }, bass: { voice: 'offbeatEDM', vol: 0.8, mute: false }, chords: { voice: 'grandPiano', vol: 0.75, mute: false },
+    lead: { voice: 'supersawLead', vol: 0.7, mute: false, density: 0.65 }, arp: { voice: 'trance16th', vol: 0.4, mute: false, density: 0.6 },
+    bells: { voice: 'vibraphone', vol: 0.3, mute: false }, choir: { voice: 'formantChoir', vol: 0.45, mute: false },
+    perc: { voice: 'riserHits', vol: 0.5, mute: false, density: 0.5 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.95, resonance: 0.12, reverb: 0.4, delay: 0.3, chorus: 0.2, phaser: 0.05, sidechain: 0.55, overdrive: 0.08, autoPan: 0.15 }),
+    palette: { primary: '#7dd3fc', secondary: '#f0abfc', accent: '#fde68a', bg: '#070b16' }, visual: makeVis({ world: 'cyber_grid', warp: 1, generator: 0, speed: 1.1, reactivity: 1.3 }) },
+  { id: 'drill_sermon', vibeName: 'Drill Sermon', conductorNote: 'F# minor drill — sliding 808s under a dark grand-piano lead, eerie music box, scratch stabs', bpm: 142, keyRoot: 6, scale: 'minor', swing: 0.06, mutateSeed: 9,
+    drums: { voice: 'trapFuture', vol: 0.85, mute: false }, bass: { voice: 'slide808', vol: 0.95, mute: false }, chords: { voice: 'darkDrone', vol: 0.35, mute: false },
+    lead: { voice: 'grandPiano', vol: 0.7, mute: false, density: 0.6 }, arp: { voice: 'cyberPulse', vol: 0.35, mute: false, density: 0.5 },
+    bells: { voice: 'musicBox', vol: 0.4, mute: false }, choir: { voice: 'darkOoh', vol: 0.3, mute: false },
+    perc: { voice: 'scratchHit', vol: 0.5, mute: false, density: 0.6 }, atmo: { voice: 'subRumble', vol: 0.25, mute: false },
+    fx: makeFx({ filter: 0.8, resonance: 0.2, reverb: 0.45, delay: 0.25, chorus: 0.05, phaser: 0.0, sidechain: 0.3, overdrive: 0.15, autoPan: 0.1, bitcrush: 0.05 }),
+    palette: { primary: '#94a3b8', secondary: '#475569', accent: '#e2e8f0', bg: '#05070a' }, visual: makeVis({ world: 'deep_chamber', warp: 2, generator: 3, speed: 0.9, reactivity: 1.2 }) },
+  { id: 'sub_cathedral', vibeName: 'Sub Cathedral', conductorNote: 'C minor dub mass at 72 BPM — pure sine sub you feel in your chest, dub stabs, gregorian choir, theremin drifting over a spaceship hum', bpm: 72, keyRoot: 0, scale: 'minor', swing: 0.04, mutateSeed: 2,
+    drums: { voice: 'lofi', vol: 0.6, mute: false }, bass: { voice: 'pureSub', vol: 0.95, mute: false }, chords: { voice: 'dubStab', vol: 0.55, mute: false },
+    lead: { voice: 'theremin', vol: 0.4, mute: false, density: 0.4 }, arp: { voice: 'glassArp', vol: 0.3, mute: false, density: 0.4 },
+    bells: { voice: 'tubularBell', vol: 0.35, mute: false }, choir: { voice: 'gregorian', vol: 0.55, mute: false },
+    perc: { voice: 'taiko', vol: 0.5, mute: false, density: 0.4 }, atmo: { voice: 'spaceshipHum', vol: 0.35, mute: false },
+    fx: makeFx({ filter: 0.7, resonance: 0.25, reverb: 0.7, delay: 0.5, chorus: 0.15, phaser: 0.1, sidechain: 0.2, overdrive: 0.05, autoPan: 0.2 }),
+    palette: { primary: '#818cf8', secondary: '#312e81', accent: '#c7d2fe', bg: '#030308' }, visual: makeVis({ world: 'astral_void', warp: 2, generator: 4, speed: 0.5, reactivity: 1.0 }) }
 ];
 
 export const PROMPT_POOLS = {

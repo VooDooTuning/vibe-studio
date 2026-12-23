@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.6.4';
-import { MidiState } from './midi-viz.js?v=2.6.4';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.7.0';
+import { MidiState } from './midi-viz.js?v=2.7.0';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -411,6 +411,8 @@ export const AudioEngine = (() => {
     else if (av === 'subRumble') syncNoiseChannel('atmo', aLvl, 'lowpass', 95, 0.9);
     else if (av === 'cyberCity') syncNoiseChannel('atmo', aLvl, 'bandpass', 520, 4.5, 0.18, 220);
     else if (av === 'underwaterSonar') syncNoiseChannel('atmo', aLvl * 0.85, 'bandpass', 320, 6.0, 0.25, 120);
+    else if (av === 'spaceshipHum') syncNoiseChannel('atmo', aLvl, 'lowpass', 150, 1.4, 0.07, 45);
+    else if (av === 'forestFloor') syncNoiseChannel('atmo', aLvl * 0.9, 'bandpass', 850, 0.7, 0.13, 260);
     else syncNoiseChannel('atmo', aLvl, 'bandpass', 680, 2.5, 0.14, 380);
   }
 
@@ -654,6 +656,81 @@ export const AudioEngine = (() => {
     const bus = trackBus; if (!bus) return;
     const d = Math.max(dur, 0.08), f0 = midiToFreq(midi);
     const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass';
+    if (voice === 'pureSub') {
+      const o = ctx.createOscillator();
+      o.type = 'sine'; o.frequency.setValueAtTime(f0, t);
+      f.frequency.setValueAtTime(160, t);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.44, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
+      o.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + d + 0.04);
+      o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'slide808') {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0 * 0.5, t); o.frequency.exponentialRampToValueAtTime(f0, t + Math.min(0.16, d * 0.45));
+      f.frequency.setValueAtTime(320, t);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.36, t + 0.01); g.gain.linearRampToValueAtTime(0.0, t + d);
+      o.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + d + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'wobbleBass') {
+      const o = ctx.createOscillator(), sub = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      o.type = 'sawtooth'; sub.type = 'sine'; o.frequency.setValueAtTime(f0, t); sub.frequency.setValueAtTime(f0 * 0.5, t);
+      lfo.type = 'square'; lfo.frequency.setValueAtTime(6.5, t);
+      lg.gain.setValueAtTime(1050, t); lg.gain.exponentialRampToValueAtTime(300, t + d);
+      f.frequency.setValueAtTime(340, t); f.Q.value = 7.0;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.26, t + 0.01); g.gain.linearRampToValueAtTime(0.0, t + d);
+      lfo.connect(lg); lg.connect(f.frequency);
+      o.connect(f); sub.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => { o.stop(); sub.stop(); lfo.stop(); });
+      o.start(t); sub.start(t); lfo.start(t); o.stop(t + d + 0.03); sub.stop(t + d + 0.03); lfo.stop(t + d + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); sub.disconnect(); lfo.disconnect(); lg.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'djentBass') {
+      const o = ctx.createOscillator(), sh = ctx.createWaveShaper();
+      o.type = 'square';
+      o.frequency.setValueAtTime(f0 * 1.3, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.03);
+      sh.curve = hardClipCurve;
+      f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(300, t + Math.min(d, 0.3)); f.Q.value = 1.2;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.30, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + Math.min(d, 0.42)); g.gain.linearRampToValueAtTime(0.0, t + Math.min(d, 0.45));
+      o.connect(sh); sh.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + d + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); sh.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'slapBass') {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0 * 2.2, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.035);
+      f.type = 'bandpass'; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(420, t + Math.min(d, 0.25)); f.Q.value = 1.1;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.34, t + 0.005); g.gain.linearRampToValueAtTime(0.0, t + d);
+      o.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + d + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'uprightBass') {
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator();
+      o.type = 'triangle'; o2.type = 'sine';
+      o.frequency.setValueAtTime(f0, t); o2.frequency.setValueAtTime(f0 * 2, t);
+      f.frequency.setValueAtTime(520, t);
+      const dd = Math.min(d, 0.55);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.36, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
+      o.connect(f); o2.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => { o.stop(); o2.stop(); });
+      o.start(t); o2.start(t); o.stop(t + dd + 0.04); o2.stop(t + dd + 0.04);
+      o.onended = () => { untrackVoice(v); o.disconnect(); o2.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
     if (voice === 'neuroGrowl') {
       const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain();
       car.type = 'sawtooth'; mod.type = 'sine';
@@ -734,10 +811,13 @@ export const AudioEngine = (() => {
     const amp = (vol * 0.12) / Math.sqrt(notes.length);
     const d = voice === 'dubStab' ? Math.min(dur, 0.24)
       : (voice === 'houseOrgan' ? Math.min(dur, 0.34)
-        : (voice === 'tranceGate' ? Math.min(dur, 0.22) : Math.max(dur, 0.2)));
+        : (voice === 'tranceGate' ? Math.min(dur, 0.22)
+          : (voice === 'grandPiano' ? Math.min(dur, 0.95)
+            : (voice === 'trancePiano' ? Math.min(dur, 0.6)
+              : (voice === 'nylonPluck' ? Math.min(dur, 0.5) : Math.max(dur, 0.2))))));
     notes.forEach((m, i) => {
       const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      o.type = (voice === 'rhodes' || voice === 'houseOrgan') ? 'triangle' : 'sawtooth';
+      o.type = (voice === 'rhodes' || voice === 'houseOrgan' || voice === 'grandPiano' || voice === 'trancePiano' || voice === 'nylonPluck' || voice === 'strumGuitar') ? 'triangle' : 'sawtooth';
       o.frequency.setValueAtTime(midiToFreq(m), t);
       o.detune.value = (i % 2 === 0 ? 1 : -1) * ((voice === 'supersaw' || voice === 'tranceGate' || voice === 'futureSwell') ? 16 : (voice === 'tapeBrass' ? 9 : 4));
       f.type = 'lowpass';
@@ -750,10 +830,16 @@ export const AudioEngine = (() => {
         f.frequency.exponentialRampToValueAtTime(780, t + d);
       }
       else if (voice === 'tapeBrass') { f.frequency.setValueAtTime(420, t); f.frequency.linearRampToValueAtTime(1650, t + Math.min(0.45, d * 0.5)); }
+      else if (voice === 'grandPiano') { f.frequency.setValueAtTime(3800, t); f.frequency.exponentialRampToValueAtTime(900, t + d); }
+      else if (voice === 'trancePiano') { f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(1400, t + d); }
+      else if (voice === 'nylonPluck') { f.frequency.setValueAtTime(1300, t); f.frequency.exponentialRampToValueAtTime(500, t + d); }
+      else if (voice === 'stringSection') { f.frequency.setValueAtTime(2500, t); }
+      else if (voice === 'strumGuitar') { f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(800, t + d); }
       else { f.frequency.setValueAtTime(voice === 'darkDrone' ? 460 : (voice === 'houseOrgan' ? 2100 : 1700), t); }
-      const st = t + (voice === 'rhodes' ? i * 0.012 : 0);
+      const st = t + (voice === 'rhodes' ? i * 0.012 : (voice === 'strumGuitar' ? i * 0.028 : 0));
       const atk = voice === 'futureSwell' ? Math.min(0.18, d * 0.35)
-        : ((voice === 'supersaw' || voice === 'darkDrone' || voice === 'tapeBrass') ? 0.20 : 0.012);
+        : (voice === 'stringSection' ? 0.35
+          : ((voice === 'supersaw' || voice === 'darkDrone' || voice === 'tapeBrass') ? 0.20 : 0.012));
       g.gain.setValueAtTime(0.0, st); g.gain.linearRampToValueAtTime(amp, st + atk); g.gain.linearRampToValueAtTime(0.0, st + d);
       o.connect(f); f.connect(g); g.connect(bus.synthBus);
       const v = trackVoice(() => o.stop());
@@ -771,13 +857,75 @@ export const AudioEngine = (() => {
       playFormantVoice(midi, t, d, vol * 0.92, vA, vB, 1.5, bus.autoPanBus);
       return;
     }
-    if (voice === 'karplusPluck') {
+    if (voice === 'vocalLead') {
+      const vA = Math.abs(Math.round(midi)) % VOWEL_FORMANTS.length;
+      const vB = (vA + 3) % VOWEL_FORMANTS.length;
+      playFormantVoice(midi, t, d, vol * 1.0, vA, vB, 0, bus.synthBus);
+      return;
+    }
+    if (voice === 'supersawLead') {
+      const g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      fl.type = 'lowpass'; fl.frequency.setValueAtTime(3400, t); fl.frequency.exponentialRampToValueAtTime(1200, t + d);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.13, t + 0.012); g.gain.linearRampToValueAtTime(0.0, t + d);
+      fl.connect(g); g.connect(bus.autoPanBus);
+      const oscs = [-14, 0, 14].map(det => {
+        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.detune.value = det;
+        o.connect(fl); return o;
+      });
+      const v = trackVoice(() => oscs.forEach(o => o.stop()));
+      oscs.forEach(o => { o.start(t); o.stop(t + d + 0.03); });
+      oscs[0].onended = () => { untrackVoice(v); oscs.forEach(o => o.disconnect()); fl.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'saxLead') {
+      const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t);
+      vib.type = 'sine'; vib.frequency.setValueAtTime(5.4, t); vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(5, t + Math.min(0.3, d * 0.6));
+      vib.connect(vg); vg.connect(o.detune);
+      f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(850, t); f.frequency.linearRampToValueAtTime(1450, t + Math.min(0.12, d * 0.4));
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.16, t + 0.035); g.gain.linearRampToValueAtTime(0.0, t + d);
+      o.connect(f); f.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => { o.stop(); vib.stop(); });
+      o.start(t); vib.start(t); o.stop(t + d + 0.03); vib.stop(t + d + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); vib.disconnect(); vg.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'theremin') {
+      const o = ctx.createOscillator(), g = ctx.createGain(), vib = ctx.createOscillator(), vg = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0 * 0.93, t); o.frequency.exponentialRampToValueAtTime(f0, t + Math.min(0.14, d * 0.5));
+      vib.type = 'sine'; vib.frequency.setValueAtTime(5.0, t); vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(7, t + Math.min(0.4, d * 0.7));
+      vib.connect(vg); vg.connect(o.detune);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.20, t + 0.06); g.gain.linearRampToValueAtTime(0.0, t + d);
+      o.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => { o.stop(); vib.stop(); });
+      o.start(t); vib.start(t); o.stop(t + d + 0.03); vib.stop(t + d + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); vib.disconnect(); vg.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'grandPiano') {
+      const g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      fl.type = 'lowpass'; fl.frequency.setValueAtTime(3600, t); fl.frequency.exponentialRampToValueAtTime(800, t + d);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.24, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
+      fl.connect(g); g.connect(bus.autoPanBus);
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      o1.type = 'triangle'; o1.frequency.setValueAtTime(f0, t);
+      o2.type = 'sine'; o2.frequency.setValueAtTime(f0 * 2, t);
+      const g2 = ctx.createGain(); g2.gain.value = 0.35;
+      o1.connect(fl); o2.connect(g2); g2.connect(fl);
+      const v = trackVoice(() => { o1.stop(); o2.stop(); });
+      o1.start(t); o2.start(t); o1.stop(t + d + 0.04); o2.stop(t + d + 0.04);
+      o1.onended = () => { untrackVoice(v); o1.disconnect(); o2.disconnect(); g2.disconnect(); fl.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'karplusPluck' || voice === 'nylonLead') {
+      const damp = voice === 'nylonLead' ? 0.9965 : 0.992;
       const len = Math.max(1, Math.floor(ctx.sampleRate * Math.min(d, 0.8)));
       const period = Math.max(2, Math.round(ctx.sampleRate / f0));
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < period && i < len; i++) data[i] = Math.random() * 2 - 1;
-      for (let i = period; i < len; i++) data[i] = 0.992 * 0.5 * (data[i - period] + data[i - period + 1]);
+      for (let i = period; i < len; i++) data[i] = damp * 0.5 * (data[i - period] + data[i - period + 1]);
       const src = ctx.createBufferSource(), g = ctx.createGain();
       src.buffer = buf; g.gain.setValueAtTime(vol * 0.28, t); g.gain.linearRampToValueAtTime(0.0, t + d);
       src.connect(g); g.connect(bus.autoPanBus);
@@ -813,6 +961,20 @@ export const AudioEngine = (() => {
     const bus = trackBus; if (!bus) return;
     const d = Math.max(dur, 0.06), f0 = midiToFreq(midi);
     if (voice === 'glassArp') { playFMBell(midi, t, d * 1.4, 'glassMarimba', vol * 0.85); return; }
+    if (voice === 'harpGliss') {
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), g2 = ctx.createGain();
+      o.type = 'triangle'; o2.type = 'sine';
+      o.frequency.setValueAtTime(f0, t); o2.frequency.setValueAtTime(f0 * 2, t);
+      g2.gain.value = 0.3;
+      f.type = 'lowpass'; f.frequency.setValueAtTime(3800, t);
+      const dd = d * 1.6;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.13, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
+      o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => { o.stop(); o2.stop(); });
+      o.start(t); o2.start(t); o.stop(t + dd + 0.04); o2.stop(t + dd + 0.04);
+      o.onended = () => { untrackVoice(v); o.disconnect(); o2.disconnect(); g2.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = voice === 'cyberPulse' ? 'square' : 'sawtooth'; o.frequency.setValueAtTime(f0, t);
     f.type = 'lowpass'; f.Q.value = voice === 'acidSeq' ? 7.5 : 2.2;
@@ -828,8 +990,8 @@ export const AudioEngine = (() => {
   function playFMBell(midi, t, dur, voice, vol) {
     const bus = trackBus; if (!bus) return;
     const cf = midiToFreq(midi), d = Math.max(dur, 0.12);
-    const ratio = voice === 'tubularBell' ? 1.414 : (voice === 'cyberChime' ? 5.0 : (voice === 'glassMarimba' ? 3.5 : (voice === 'musicBox' ? 2.75 : 2.0)));
-    const modIdx = voice === 'tubularBell' ? 340 : (voice === 'kalimba' ? 130 : (voice === 'musicBox' ? 180 : 240));
+    const ratio = voice === 'tubularBell' ? 1.414 : (voice === 'cyberChime' ? 5.0 : (voice === 'glassMarimba' ? 3.5 : (voice === 'musicBox' ? 2.75 : (voice === 'vibraphone' ? 3.9 : 2.0))));
+    const modIdx = voice === 'tubularBell' ? 340 : (voice === 'kalimba' ? 130 : (voice === 'musicBox' ? 180 : (voice === 'vibraphone' ? 95 : 240)));
     const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
     car.type = 'sine'; mod.type = 'sine'; car.frequency.setValueAtTime(cf, t); mod.frequency.setValueAtTime(cf * ratio, t);
     if (voice === 'musicBox') car.detune.value = (Math.random() - 0.5) * 14;
@@ -858,8 +1020,16 @@ export const AudioEngine = (() => {
       playFormantVoice(m, t, Math.min(dur, 0.22), vol * 1.15, vA, vB, 1.5, bus.synthBus);
       return;
     }
+    if (voice === 'formantChoir') {
+      notes.slice(0, 3).forEach((m, idx) => {
+        const vA = (idx + barCount) % VOWEL_FORMANTS.length;
+        const vB = (vA + 2) % VOWEL_FORMANTS.length;
+        playFormantVoice(m, t, dur, vol * 0.8, vA, vB, 0.5, bus.synthBus);
+      });
+      return;
+    }
     const d = voice === 'vocalChops' ? Math.min(dur, 0.22) : Math.max(dur, 0.3);
-    const fm = voice === 'darkOoh' ? [320, 720, 2250] : (voice === 'vocoderDrone' ? [450, 1450, 2800] : (voice === 'vocalChops' ? [750, 1250, 2700] : [600, 1400, 2600]));
+    const fm = voice === 'darkOoh' ? [320, 720, 2250] : (voice === 'vocoderDrone' ? [450, 1450, 2800] : (voice === 'vocalChops' ? [750, 1250, 2700] : (voice === 'gregorian' ? [470, 1130, 2450] : [600, 1400, 2600])));
     const amp = (vol * 0.105) / Math.sqrt(Math.min(notes.length, 3));
     notes.slice(0, 3).forEach((m, idx) => {
       const src = ctx.createOscillator(), g = ctx.createGain();
@@ -925,6 +1095,48 @@ export const AudioEngine = (() => {
         playKick(t, vol * 1.1, 38); return { midi: 36, drumType: 'kick', label: 'DROP' };
       } else if (st === 14) {
         playHat(t, vol * 0.6, true, true); return { midi: 46, drumType: 'hat', label: 'OHAT' };
+      }
+      return null;
+    } else if (voice === 'taiko') {
+      if (st === 0 || st === 8 || (st === 14 && arr.name === 'DROP')) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(125, t); o.frequency.exponentialRampToValueAtTime(47, t + 0.16);
+        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.5, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); g.gain.linearRampToValueAtTime(0.0, t + 0.55);
+        o.connect(g); g.connect(bus.drumBus);
+        const v = trackVoice(() => o.stop());
+        o.start(t); o.stop(t + 0.6);
+        o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+        return { midi: 35, drumType: 'perc', label: 'TAIK' };
+      }
+      return null;
+    } else if (voice === 'orchestraHit') {
+      if (st === 0) {
+        const rootM = 48 + state.keyRoot;
+        [0, 3, 7, 12].forEach(iv => {
+          const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(midiToFreq(rootM + iv), t);
+          f.type = 'lowpass'; f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.26);
+          g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.09, t + 0.006); g.gain.linearRampToValueAtTime(0.0, t + 0.28);
+          o.connect(f); f.connect(g); g.connect(bus.drumBus);
+          const v = trackVoice(() => o.stop());
+          o.start(t); o.stop(t + 0.32);
+          o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
+        });
+        return { midi: 55, drumType: 'perc', label: 'ORCH' };
+      }
+      return null;
+    } else if (voice === 'scratchHit') {
+      if (st === 0 || st === 8) {
+        const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = noiseBuf; f.type = 'bandpass'; f.Q.value = 2.2;
+        f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(2500, t + 0.07); f.frequency.exponentialRampToValueAtTime(650, t + 0.16);
+        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.3, t + 0.012); g.gain.linearRampToValueAtTime(0.0, t + 0.17);
+        src.connect(f); f.connect(g); g.connect(bus.drumBus);
+        const v = trackVoice(() => src.stop());
+        src.start(t); src.stop(t + 0.2);
+        src.onended = () => { untrackVoice(v); src.disconnect(); f.disconnect(); g.disconnect(); };
+        return { midi: 74, drumType: 'perc', label: 'SCR' };
       }
       return null;
     } else {
@@ -1193,6 +1405,32 @@ export const AudioEngine = (() => {
         if (st === 0 || st === 6 || st === 10) { playKick(t, v, 46); logDrum(36, 'kick', 'KICK'); }
         if (st === 8) { playSnare(t, v * 0.85, 1650, 0.15); logDrum(38, 'snare', 'SNR'); }
         if (st % 2 === 0 || st === 15) { playHat(t, v * 0.35, false, false); logDrum(42, 'hat', 'HAT'); }
+      } else if (dv === 'metalKit') {
+        if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
+        if (st % 2 === 0) { playKick(t, v * 0.95, 58); logDrum(36, 'kick', 'KICK'); }
+        if (st === 4 || st === 12) { playMetallicClang(t, v * 0.7); playSnare(t, v * 0.6, 2100, 0.1); logDrum(38, 'snare', 'SNR'); }
+        if (isFillBar && st >= 12) { playTom(t, v * 0.6, 200 - (st - 12) * 22); logDrum(45, 'perc', 'TOM'); }
+        else if (st % 2 === 1) { playHat(t, v * 0.3, st === 14, true); logDrum(42, 'hat', 'HAT'); }
+      } else if (dv === 'breakcore') {
+        const h1 = Math.abs(Math.sin(barCount * 127.1 + st * 311.7) * 43758.5453) % 1;
+        const h2 = Math.abs(Math.sin(barCount * 269.5 + st * 183.3) * 28001.8384) % 1;
+        if (st === 0 || h1 < 0.20) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
+        if (st === 4 || st === 12 || h2 < 0.16) { playSnare(t, v * 0.85, 1750 + h1 * 500, 0.09); logDrum(38, 'snare', 'SNR'); }
+        if (h1 > 0.35) { playHat(t, v * 0.3, h2 > 0.8, false); logDrum(42, 'hat', 'HAT'); }
+      } else if (dv === 'boomBap') {
+        if (st === 0 || st === 7 || st === 10 || (isFillBar && st === 14)) { playKick(t, v * 1.0, 44); logDrum(36, 'kick', 'KICK'); }
+        if (st === 4 || st === 12) { playSnare(t, v * 0.9, 1500, 0.16); logDrum(38, 'snare', 'SNR'); }
+        if (st % 2 === 0) { playHat(t, v * 0.3, false, false); logDrum(42, 'hat', 'HAT'); }
+        else if (st === 15) { playHat(t, v * 0.34, true, false); logDrum(46, 'hat', 'OHAT'); }
+      } else if (dv === 'brushKit') {
+        if (st === 0 || st === 8) { playKick(t, v * 0.55, 42); logDrum(36, 'kick', 'KICK'); }
+        if (st === 4 || st === 12) { playSnare(t, v * 0.4, 900, 0.3); logDrum(38, 'snare', 'BRSH'); }
+        if (st % 2 === 1) { playHat(t, v * 0.12, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (st === 14) { playSnare(t, v * 0.22, 1100, 0.42); logDrum(38, 'snare', 'SWRL'); }
+      } else if (dv === 'dembowKit') {
+        if (st === 0 || st === 3 || st === 6 || st === 8 || st === 11 || st === 14) { playKick(t, v * 0.95, 48); logDrum(36, 'kick', 'KICK'); }
+        if (st === 4 || st === 12) { playSnare(t, v * 0.55, 1250, 0.09); logDrum(37, 'snare', 'RIM'); }
+        if (st % 2 === 0) { playHat(t, v * 0.22, false, false); logDrum(42, 'hat', 'HAT'); }
       } else {
         if (st === 0 || st === 7 || st === 10) { playKick(t, v * (st === 0 ? 1 : 0.72), 48); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.78, 1250, 0.16); logDrum(38, 'snare', 'SNR'); }
@@ -1220,6 +1458,18 @@ export const AudioEngine = (() => {
           const n = root + (st % 4 === 2 ? 12 : 0);
           playBass(n, t, stepDur * 1.6, bv, state.bass.vol);
           MidiState.record('bass', n, state.bass.vol, t, stepDur * 1.6, st, barCount, null, midiToNoteName(n));
+        }
+      } else if (bv === 'slapBass') {
+        if (st === 0 || st === 3 || st === 6 || st === 10 || st === 12) {
+          const n = root + ((st === 6 || st === 12) ? 12 : 0);
+          playBass(n, t, stepDur * 1.4, bv, state.bass.vol);
+          MidiState.record('bass', n, state.bass.vol, t, stepDur * 1.3, st, barCount, null, midiToNoteName(n));
+        }
+      } else if (bv === 'uprightBass') {
+        if (st % 4 === 0) {
+          const n = root + (st === 4 ? 7 : (st === 8 ? 12 : (st === 12 ? 7 : 0)));
+          playBass(n, t, stepDur * 3.4, bv, state.bass.vol);
+          MidiState.record('bass', n, state.bass.vol, t, stepDur * 3.2, st, barCount, null, midiToNoteName(n));
         }
       } else if (st === 0 || st === 10 || (bv === 'neuroGrowl' && st === 6) || (state.drums.voice === 'trapFuture' && barCount % 2 === 1 && st === 6)) {
         playBass(root, t, stepDur * 5.2, bv, state.bass.vol);

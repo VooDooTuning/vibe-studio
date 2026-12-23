@@ -1,4 +1,4 @@
-import { AetherRelay } from './relay.js?v=2.6.4';
+import { AetherRelay } from './relay.js?v=2.7.0';
 
 // =========================================================================
 // MULTI-AI CONDUCTOR: AETHER CLOUD (ZERO-KEY DEFAULT) + BYOK PROVIDERS
@@ -95,16 +95,16 @@ function extractJsonObject(rawText) {
 
 function buildSystemPrompt(aiGlslEnabled) {
   return `You are VibeStudio v2.5.2 AI Conductor. Return ONLY valid JSON matching:
-{"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic","swing":0-0.25,
-"drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage","vol":0-1,"mute":false},
-"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808","vol":0-1,"mute":false},
-"chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass","vol":0-1,"mute":false},
-"lead":{"voice":"flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar","vol":0-1,"mute":false,"density":0.2-0.85},
-"arp":{"voice":"trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse","vol":0-1,"mute":false,"density":0.3-0.85},
-"bells":{"voice":"kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox","vol":0-1,"mute":false},
-"choir":{"voice":"edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone","vol":0-1,"mute":false},
-"perc":{"voice":"shakerRim"|"phonkCowbell"|"glitchClicks"|"tribalConga"|"riserHits","vol":0-1,"mute":false,"density":0.3-0.8},
-"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind","vol":0,"mute":true},
+{"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","swing":0-0.25,
+"drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
+"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
+"chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar","vol":0-1,"mute":false},
+"lead":{"voice":"flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead","vol":0-1,"mute":false,"density":0.2-0.85},
+"arp":{"voice":"trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse"|"harpGliss","vol":0-1,"mute":false,"density":0.3-0.85},
+"bells":{"voice":"kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"|"vibraphone","vol":0-1,"mute":false},
+"choir":{"voice":"edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone"|"gregorian"|"formantChoir","vol":0-1,"mute":false},
+"perc":{"voice":"shakerRim"|"phonkCowbell"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit","vol":0-1,"mute":false,"density":0.3-0.8},
+"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor","vol":0,"mute":true},
 "fx":{"filter":0.3-0.95,"resonance":0-0.6,"reverb":0.2-0.9,"delay":0.1-0.7,"chorus":0-0.8,"phaser":0-0.8,"sidechain":0-0.85,"overdrive":0-0.7,"autoPan":0-0.7,"bitcrush":0-0.4,"vinyl":0,"rain":0},
 "palette":{"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"},
 "visual":{"warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4${aiGlslEnabled ? ',"customShader":"optional WebGL1 GLSL ES 1.00 fragment shader"' : ''}}}`;

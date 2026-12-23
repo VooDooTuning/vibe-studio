@@ -1,7 +1,7 @@
-import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.6.4';
-import { AudioEngine } from './audio-engine.js?v=2.6.4';
-import { VisualEngine } from './visuals.js?v=2.6.4';
-import { exportMidiFile } from './midi-export.js?v=2.6.4';
+import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.7.0';
+import { AudioEngine } from './audio-engine.js?v=2.7.0';
+import { VisualEngine } from './visuals.js?v=2.7.0';
+import { exportMidiFile } from './midi-export.js?v=2.7.0';
 
 // =========================================================================
 // CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.1)
@@ -166,17 +166,17 @@ export const AetherRelay = (() => {
         diagnostics: AudioEngine.getDiagnostics(),
         presets: PRESETS.map(p => ({ id: p.id, vibeName: p.vibeName, bpm: p.bpm })),
         catalog: {
-          scales: ['minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic_minor', 'melodic_minor', 'pentatonic'],
+          scales: ['minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic_minor', 'melodic_minor', 'pentatonic', 'major'],
           voices: {
-            drums: ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage'],
-            bass: ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808'],
-            chords: ['rhodes', 'supersaw', 'tranceGate', 'futureSwell', 'darkDrone', 'dubStab', 'houseOrgan', 'tapeBrass'],
-            lead: ['flute', 'talkboxLead', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar'],
-            arp: ['trance16th', 'synthwaveArp', 'acidSeq', 'glassArp', 'cyberPulse'],
-            bells: ['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox'],
-            choir: ['edmVocalChops', 'vocalStabs', 'vocalChops', 'whisperPad', 'darkOoh', 'vocoderDrone'],
-            perc: ['shakerRim', 'phonkCowbell', 'glitchClicks', 'tribalConga', 'riserHits'],
-            atmo: ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind']
+            drums: ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage', 'metalKit', 'breakcore', 'boomBap', 'brushKit', 'dembowKit'],
+            bass: ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808', 'djentBass', 'slapBass', 'slide808', 'pureSub', 'wobbleBass', 'uprightBass'],
+            chords: ['rhodes', 'supersaw', 'tranceGate', 'futureSwell', 'darkDrone', 'dubStab', 'houseOrgan', 'tapeBrass', 'grandPiano', 'trancePiano', 'nylonPluck', 'stringSection', 'strumGuitar'],
+            lead: ['flute', 'talkboxLead', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar', 'supersawLead', 'saxLead', 'theremin', 'nylonLead', 'grandPiano', 'vocalLead'],
+            arp: ['trance16th', 'synthwaveArp', 'acidSeq', 'glassArp', 'cyberPulse', 'harpGliss'],
+            bells: ['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox', 'vibraphone'],
+            choir: ['edmVocalChops', 'vocalStabs', 'vocalChops', 'whisperPad', 'darkOoh', 'vocoderDrone', 'gregorian', 'formantChoir'],
+            perc: ['shakerRim', 'phonkCowbell', 'glitchClicks', 'tribalConga', 'riserHits', 'taiko', 'orchestraHit', 'scratchHit'],
+            atmo: ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind', 'spaceshipHum', 'forestFloor']
           },
           fxKeys: ['filter', 'resonance', 'reverb', 'delay', 'chorus', 'phaser', 'sidechain', 'overdrive', 'autoPan', 'bitcrush', 'vinyl', 'rain'],
           visualWarps: VisualEngine.WARPS,

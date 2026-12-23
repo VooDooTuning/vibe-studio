@@ -54,6 +54,16 @@ Two quick fixes from the expansion brief are ALREADY HANDLED — do not redo:
    he loved it, so it graduated to a permanent preset with the exact live
    settings. Preset count is now 19.
 
+## Voice Pack 1 — BUILT by Muse in v2.7.0 (2026-12-23 evening)
+
+All voices below are live on Pages: 31 new voices + the major scale +
+3 presets (festival_anthem "For Tim", drill_sermon, sub_cathedral).
+Recipes were written blind (Muse cannot hear them) — Will is the ears;
+expect tuning passes on volumes/filter values. vocalLead lives on the
+LEAD stem (formant singer); formantChoir is the choir-stem version.
+The Worker catalog strings are updated in the repo but still need a
+`wrangler deploy` to go live on the MCP endpoint.
+
 ## Queued: Voice Pack 1 (Will approved the list 2026-12-23 — NOT built yet)
 
 New voices, aimed at gaps proven in live sessions. Each voice = one recipe

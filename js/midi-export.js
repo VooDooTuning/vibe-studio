@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.6.4';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.7.0';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -15,6 +15,7 @@ const SCALE_SUFFIX = {
   phrygian: 'phr',
   lydian: 'lyd',
   mixolydian: 'mix',
+  major: 'maj',
   pentatonic: 'pent'
 };
 
