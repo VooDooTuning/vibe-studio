@@ -175,7 +175,7 @@ export const PRESETS = [
     drums: { voice: 'phonk', vol: 0.86, mute: false }, bass: { voice: 'clippedPhonk808', vol: 0.88, mute: false }, chords: { voice: 'darkDrone', vol: 0.38, mute: false },
     lead: { voice: 'retroSquare', vol: 0.58, mute: false, density: 0.55 }, arp: { voice: 'acidSeq', vol: 0.32, mute: true, density: 0.50 },
     bells: { voice: 'tubularBell', vol: 0.42, mute: false }, choir: { voice: 'darkOoh', vol: 0.34, mute: false },
-    perc: { voice: 'phonkCowbell', vol: 0.76, mute: false, density: 0.72 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
+    perc: { voice: 'phonkCowbell', vol: 0.55, mute: false, density: 0.62 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
     fx: makeFx({ filter: 0.76, reverb: 0.36, delay: 0.24, bitcrush: 0.20, overdrive: 0.55, sidechain: 0.45 }),
     palette: { primary: '#ef4444', secondary: '#9333ea', accent: '#f97316', bg: '#0d0305' }, visual: makeVis({ world: 'liquid_plasma', warp: 2, generator: 1, speed: 1.05, reactivity: 1.25 }) },
 
@@ -228,10 +228,10 @@ export const PRESETS = [
     palette: { primary: '#38bdf8', secondary: '#f472b6', accent: '#a7f3d0', bg: '#050812' }, visual: makeVis({ world: 'neon_rain', warp: 2, generator: 3, speed: 0.95, reactivity: 1.1 }) },
 
   { id: 'industrial_ebm', vibeName: 'Industrial EBM', conductorNote: 'Metallic FM clangs, neuro bass, glitch clicks & vocoder drone', bpm: 136, keyRoot: 1, scale: 'phrygian', swing: 0, mutateSeed: 9,
-    drums: { voice: 'industrial', vol: 0.88, mute: false }, bass: { voice: 'neuroGrowl', vol: 0.84, mute: false }, chords: { voice: 'darkDrone', vol: 0.52, mute: false },
+    drums: { voice: 'industrial', vol: 0.74, mute: false }, bass: { voice: 'neuroGrowl', vol: 0.84, mute: false }, chords: { voice: 'darkDrone', vol: 0.52, mute: false },
     lead: { voice: 'synthGuitar', vol: 0.56, mute: false, density: 0.58 }, arp: { voice: 'cyberPulse', vol: 0.60, mute: false, density: 0.78 },
     bells: { voice: 'tubularBell', vol: 0.36, mute: false }, choir: { voice: 'vocoderDrone', vol: 0.48, mute: false },
-    perc: { voice: 'glitchClicks', vol: 0.62, mute: false, density: 0.70 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
+    perc: { voice: 'glitchClicks', vol: 0.5, mute: false, density: 0.62 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
     fx: makeFx({ filter: 0.82, resonance: 0.42, reverb: 0.46, delay: 0.34, overdrive: 0.62, bitcrush: 0.28, sidechain: 0.58 }),
     palette: { primary: '#f97316', secondary: '#ef4444', accent: '#fde047', bg: '#090404' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.25, reactivity: 1.3 }) },
 

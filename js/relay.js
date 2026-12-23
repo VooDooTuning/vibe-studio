@@ -1,7 +1,7 @@
-import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.6.0';
-import { AudioEngine } from './audio-engine.js?v=2.6.0';
-import { VisualEngine } from './visuals.js?v=2.6.0';
-import { exportMidiFile } from './midi-export.js?v=2.6.0';
+import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.6.1';
+import { AudioEngine } from './audio-engine.js?v=2.6.1';
+import { VisualEngine } from './visuals.js?v=2.6.1';
+import { exportMidiFile } from './midi-export.js?v=2.6.1';
 
 // =========================================================================
 // CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.1)

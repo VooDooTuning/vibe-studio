@@ -1,9 +1,9 @@
 import {
   SCALES, STEM_COLORS, midiToNoteName, state,
   ensureCustomPattern, captureGenerativePattern
-} from './state.js?v=2.6.0';
-import { AudioEngine } from './audio-engine.js?v=2.6.0';
-import { MidiState } from './midi-viz.js?v=2.6.0';
+} from './state.js?v=2.6.1';
+import { AudioEngine } from './audio-engine.js?v=2.6.1';
+import { MidiState } from './midi-viz.js?v=2.6.1';
 
 // =========================================================================
 // DIY DAW STUDIO — INTERACTIVE DRUM SEQUENCER & PIANO ROLL EDITOR (v2.6.0)

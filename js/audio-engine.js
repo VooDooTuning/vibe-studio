@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.6.0';
-import { MidiState } from './midi-viz.js?v=2.6.0';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.6.1';
+import { MidiState } from './midi-viz.js?v=2.6.1';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -505,8 +505,8 @@ export const AudioEngine = (() => {
     const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
     car.type = 'square'; mod.type = 'sawtooth';
     car.frequency.setValueAtTime(310, t); mod.frequency.setValueAtTime(473, t);
-    mg.gain.setValueAtTime(420, t); mg.gain.exponentialRampToValueAtTime(10, t + 0.16);
-    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.22, t + 0.005); g.gain.linearRampToValueAtTime(0.0, t + 0.18);
+    mg.gain.setValueAtTime(260, t); mg.gain.exponentialRampToValueAtTime(10, t + 0.14);
+    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.10, t + 0.005); g.gain.linearRampToValueAtTime(0.0, t + 0.15);
     mod.connect(mg); mg.connect(car.frequency); car.connect(g); g.connect(bus.drumBus);
     const v = trackVoice(() => { car.stop(); mod.stop(); });
     car.start(t); mod.start(t); car.stop(t + 0.2); mod.stop(t + 0.2);
@@ -884,8 +884,8 @@ export const AudioEngine = (() => {
       const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       const pitch = [1, 1, 1.12, 0.89][st % 4];
       o1.type = 'square'; o2.type = 'square'; o1.frequency.setValueAtTime(540 * pitch, t); o2.frequency.setValueAtTime(800 * pitch, t);
-      f.type = 'bandpass'; f.frequency.value = 950; f.Q.value = 2.5;
-      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.22, t + 0.006); g.gain.linearRampToValueAtTime(0.0, t + 0.14);
+      f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.6;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.085, t + 0.006); g.gain.linearRampToValueAtTime(0.0, t + 0.11);
       o1.connect(f); o2.connect(f); f.connect(g); g.connect(bus.drumBus);
       const v = trackVoice(() => { o1.stop(); o2.stop(); });
       o1.start(t); o2.start(t); o1.stop(t + 0.16); o2.stop(t + 0.16);
@@ -1178,9 +1178,9 @@ export const AudioEngine = (() => {
         if (st % 4 === 2) { playHat(t, v * 0.48, true, false); logDrum(46, 'hat', 'OHAT'); }
         else if (st % 2 === 1) { playHat(t, v * 0.25, false, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'industrial') {
-        if (st % 4 === 0) { playKick(t, v, 60); logDrum(36, 'kick', 'KICK'); }
+        if (st % 4 === 0) { playKick(t, v * 0.82, 60); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playMetallicClang(t, v * 0.9); logDrum(38, 'snare', 'CLNG'); }
-        if (st % 2 === 1) { playHat(t, v * 0.35, st % 4 === 3, true); logDrum(42, 'hat', 'HAT'); }
+        if (st % 2 === 1) { playHat(t, v * 0.26, st % 4 === 3, true); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'dnbBreak') {
         if (st === 0 || st === 10) { playKick(t, v, 56); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12 || (st === 15 && barCount % 2 === 1)) { playSnare(t, v * 0.86, 1950, 0.13); logDrum(38, 'snare', 'SNR'); }
