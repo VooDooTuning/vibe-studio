@@ -39,7 +39,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'apply_vibe',
-    description: 'Apply a complete or partial Aether Studio vibe JSON patch to the live tab with smooth disposable track-bus crossfade. ' + VOICE_CATALOG_NOTE,
+    description: 'Apply a complete or partial Aether Studio vibe JSON patch to the live tab with smooth disposable track-bus crossfade. TIMING: while playing, the patch lands on the next bar-quantized swap and the result echoes the PRE-swap vibe name — wait ~5-10 seconds, then confirm with get_session_state before reporting what changed or re-applying. ' + VOICE_CATALOG_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -91,7 +91,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'set_visuals',
-    description: 'Update WebGL visuals (mode: procedural|world, warp: 0-5 [Polar Tunnel, Kaleidoscope, Liquid Ripple, Hyperbolic Fold, Orbital Spiral, Retro Perspective], generator: 0-5 [Plasma Waves, Liquid Rings, Neon Grid, Tunnel Orbs, Aurora Ribbons, Fractal Interference], world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings).',
+    description: 'Update WebGL visuals (mode: procedural|world, warp: 0-5 [Polar Tunnel, Kaleidoscope, Liquid Ripple, Hyperbolic Fold, Orbital Spiral, Retro Perspective], generator: 0-5 [Plasma Waves, Liquid Rings, Neon Grid, Tunnel Orbs, Aurora Ribbons, Fractal Interference], world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings). Also accepts visual.customShader: a full GLSL ES 1.00 fragment shader (must declare precision and the standard uniforms u_res, u_time, u_sub, u_mid, u_high, u_kick, u_bright, u_speed, u_react, u_c1, u_c2, u_c3, u_bg; write gl_FragColor). A non-empty customShader takes over the visuals; a failed compile rolls back and clears it — verify with get_session_state. Send an empty string to clear it. Note: Auto-VJ no longer clears a live custom shader, but a manual mutate or visuals reset still does.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -414,7 +414,7 @@ export class AetherRoom {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: 'aether-studio-mcp', version: '2.5.1' },
-            instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam.'
+            instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam. Changes made while playing land on a bar-quantized crossfade swap: wait ~5-10 seconds and re-read get_session_state to verify what actually applied before reporting it.'
           }
         }, 200);
       }

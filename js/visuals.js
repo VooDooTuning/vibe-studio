@@ -233,6 +233,11 @@ export const VisualEngine = (() => {
   }
 
   function mutateProcedural(silent) {
+    // Auto-VJ (silent=true, fired on DROP/BREAKDOWN section changes) must not
+    // wipe a live custom AI shader or reshuffle its palette — an MCP-set
+    // customShader is an explicit choice, not a pattern to evolve past.
+    // Manual mutates (silent=false) keep the old behavior, shader clear included.
+    if (silent && state.visual.customShader && state.visual.customShader.trim()) return;
     state.visual.customShader = '';
     state.visual.mode = 'procedural';
     state.visual.warp = Math.floor(Math.random() * WARPS.length);
