@@ -76,6 +76,37 @@ worker/src/index.js, js/ai-providers.js / js/ui.js prompt strings):
   **orchestraHit**; atmo: **spaceshipHum** (Cosmos Drift asked for it),
   **forestFloor**; choir: **gregorian**, **formantChoir**
 
+Pack 1 additions (Will approved 2026-12-23, genre-coverage audit):
+- bass: **slide808** (drill/trap gliding 808 — sub808 only does static
+  hits; the biggest rap gap), **pureSub** (clean sine sub, long tail,
+  lives under 50 Hz — dub/reggae and bass-music foundation), **wobbleBass**
+  (dubstep LFO wobble — neuroGrowl growls but doesn't wobble),
+  **uprightBass** (jazz walking bass)
+- lead: **grandPiano** also as a lead voice (trap/drill beats are built on
+  dark minor piano loops; chords-only piano can't carry the melody)
+- perc: **scratchHit** (vinyl scratch stabs — instant hip-hop)
+- drums: **brushKit** (jazz brushes; swing already exists as a parameter),
+  **dembowKit** (reggaeton — no Latin kit exists today)
+- chords: **strumGuitar** (country/folk strum; also the other half of
+  "Wake Me Up")
+
+With the current catalog + Pack 1 + these, genre coverage is broad:
+EDM/progressive house, trap/drill/phonk/boom bap, metal, jungle/DnB,
+dubstep, dub/reggae, jazz, reggaeton, country/folk, funk, cinematic,
+ambient — all have native kits and voices.
+
+Spoofed vocals (Will asked 2026-12-23): the choir voices are already
+formant-style synths, so the engine is most of the way to a "singer":
+- **vocalLead** — a lead voice on a formant recipe (saw source through 2–3
+  bandpass filters tuned per vowel) that sings the melody line, morphing
+  vowels per phrase (a→e→i→o), with vibrato. Sounds like a synth songbird,
+  not a person — that's the charm.
+- **Vowel sequencing** — give the choir/lead a per-step vowel pattern
+  (a lyric sheet of vowels) so phrases articulate like scat/chant.
+- Real sung *words* are out of scope for the synth engine — that needs a
+  singing-synthesis model or generated audio clips, which is the sampler
+  stem / cloud-generation conversation, not a voice recipe.
+
 Related gap found the same day: **there is no major (ionian) scale** in
 SCALES — happy EDM (Avicii et al.) is straight major; lydian/mixolydian
 only approximate it. One line in SCALES + catalog strings when someone is
