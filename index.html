@@ -561,12 +561,29 @@
         </p>
       </div>
 
-      <!-- Mode 2: Live Remote MCP Connector -->
+      <!-- Mode 2: Universal AI Chat Bridge (Muse, Claude, ChatGPT, Gemini — Zero Setup) -->
+      <div class="glass-soft rounded-2xl p-3.5 space-y-2.5 text-xs">
+        <div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-fuchsia-300">2. Universal AI Chat Bridge (Muse • Claude • ChatGPT • Gemini)</div>
+          <div class="text-[10px] text-slate-400">Jam with your existing AI subscription—zero API keys, zero MCP setup, never blocked.</div>
+        </div>
+        <input id="chatBridgeGoalInput" type="text" placeholder="Optional direction (e.g. 'darker 138 BPM acid drop') or leave blank..." class="w-full bg-black/45 border border-white/10 rounded-xl px-2.5 py-2 text-[11px] text-white placeholder-slate-400 focus:outline-none focus:border-fuchsia-400/70" />
+        <div class="grid grid-cols-2 gap-2">
+          <button id="chatBridgeCopyBtn" type="button" class="py-2 rounded-xl bg-fuchsia-500/25 hover:bg-fuchsia-500/35 border border-fuchsia-400/40 text-fuchsia-100 text-[11px] font-semibold">📋 Copy Session for AI</button>
+          <button id="chatBridgePasteBtn" type="button" class="py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-100 text-[11px] font-semibold">⚡ Paste &amp; Apply JSON</button>
+        </div>
+        <div id="chatBridgePasteBox" class="hidden space-y-1.5 pt-1">
+          <textarea id="chatBridgeManualInput" rows="4" spellcheck="false" placeholder="Paste your AI's JSON reply here..." class="w-full bg-black/55 border border-white/15 rounded-xl p-2 font-mono text-[10px] text-emerald-300 focus:outline-none focus:border-emerald-400"></textarea>
+          <button id="chatBridgeApplyManualBtn" type="button" class="w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-[11px]">Apply Pasted AI Vibe</button>
+        </div>
+      </div>
+
+      <!-- Mode 3: Live Remote MCP Connector -->
       <div class="glass-soft rounded-2xl p-3.5 space-y-3 text-xs">
         <div class="flex items-center justify-between gap-2">
           <div>
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">2. Live Remote MCP Connector</div>
-            <div class="text-[10px] text-slate-400">Let your Claude, ChatGPT, Muse, or Cursor subscription live-DJ this tab.</div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">3. Live Remote MCP Connector (Claude • Cursor • Code)</div>
+            <div class="text-[10px] text-slate-400">Step 1: Add URL in your AI app's Connectors/MCP settings (not in chat). Step 2: Send starter prompt.</div>
           </div>
           <label class="flex items-center gap-1.5 cursor-pointer shrink-0">
             <input id="mcpEnableToggle" type="checkbox" class="w-4 h-4 accent-cyan-400" />
@@ -587,7 +604,7 @@
         </div>
 
         <div class="space-y-1.5">
-          <label class="block text-[10px] text-slate-400">Paste this MCP Server URL into Claude / ChatGPT / Muse / Cursor Connectors:</label>
+          <label class="block text-[10px] text-slate-400">Step 1 — Add this MCP Server URL in Connectors / MCP Settings:</label>
           <div class="flex items-center gap-1.5">
             <input id="mcpUrlDisplay" type="text" readonly class="flex-1 bg-black/55 border border-white/15 rounded-xl px-2.5 py-2 font-mono text-[11px] text-cyan-200 select-all" />
             <button id="mcpCopyUrlBtn" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 font-semibold text-[11px]">Copy URL</button>
@@ -595,7 +612,7 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2">
-          <button id="mcpCopyStarterBtn" type="button" class="py-2 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/35 text-indigo-200 text-[11px] font-semibold">Copy AI Starter Prompt</button>
+          <button id="mcpCopyStarterBtn" type="button" class="py-2 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/35 text-indigo-200 text-[11px] font-semibold">Step 2 — Copy MCP Prompt</button>
           <button id="openByokSettingsBtn" type="button" class="py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-semibold">BYOK / Advanced</button>
         </div>
 

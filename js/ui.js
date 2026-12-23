@@ -647,10 +647,101 @@ export const UI = (() => {
       if (!url) { toast('Configure Relay URL first'); return; }
       copyText(url, 'Copied MCP Server URL!');
     });
+    // Universal AI Chat Bridge (Muse, Claude, ChatGPT, Gemini — Zero Setup)
+    function buildChatBridgePrompt(goalText) {
+      const snapshot = {
+        vibeName: state.vibeName,
+        bpm: state.bpm,
+        keyRoot: state.keyRoot,
+        scale: state.scale,
+        swing: state.swing,
+        section: Arrangement.getCurrent().name,
+        drums: state.drums, bass: state.bass, chords: state.chords,
+        lead: state.lead, arp: state.arp, bells: state.bells,
+        choir: state.choir, perc: state.perc, atmo: state.atmo,
+        fx: state.fx, palette: state.palette,
+        visual: { mode: state.visual.mode, warp: state.visual.warp, generator: state.visual.generator, world: state.visual.world, speed: state.visual.speed, reactivity: state.visual.reactivity }
+      };
+      const goal = String(goalText || '').trim() || 'Evolve or remix my current session into a fresh, cohesive musical direction.';
+      return `You are my AI music producer for VibeStudio v2.5.1 (a 9-stem browser synthesizer & WebGL studio).
+My goal: ${goal}
+
+Current live session state:
+${JSON.stringify(snapshot, null, 2)}
+
+Reply ONLY with a valid JSON object (no extra explanation) using these valid options:
+- bpm: 55-180, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"pentatonic", swing: 0-0.35
+- drums.voice: "lofi"|"techno909"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"
+- bass.voice: "sub808"|"reese"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"
+- chords.voice: "rhodes"|"darkDrone"|"dubStab"|"supersaw"|"houseOrgan"|"tapeBrass"
+- lead.voice: "flute"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar" (plus density 0.2-0.85)
+- arp.voice: "trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse" (plus density 0.3-0.85)
+- bells.voice: "kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"
+- choir.voice: "whisperPad"|"darkOoh"|"vocalChops"|"vocoderDrone"
+- perc.voice: "shakerRim"|"phonkCowbell"|"glitchClicks"|"tribalConga"|"riserHits" (plus density 0.3-0.8)
+- atmo.voice: "rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind" (keep mute:true, vol:0 for clean electronic tracks)
+- fx: filter(0.08-1), resonance(0-1), reverb(0-1), delay(0-0.85), chorus(0-1), phaser(0-1), sidechain(0-1), overdrive(0-1), autoPan(0-1), bitcrush(0-1), vinyl(0 for clean), rain(0 for clean)
+- palette: {"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"}
+- visual: {"mode":"procedural"|"world","warp":0-5,"generator":0-5,"world":"neon_rain"|"tunnel_pulse"|"liquid_plasma"|"cyber_grid"|"astral_void"|"fractal_core"|"deep_chamber","speed":0.3-1.6,"reactivity":0.6-1.5}`;
+    }
+
+    function extractPastedVibeJson(rawText) {
+      const cleaned = String(rawText || '').replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+      if (!cleaned) throw new Error('Clipboard is empty.');
+      try {
+        return JSON.parse(cleaned);
+      } catch (e) {
+        const start = cleaned.indexOf('{');
+        const end = cleaned.lastIndexOf('}');
+        if (start !== -1 && end > start) {
+          return JSON.parse(cleaned.slice(start, end + 1));
+        }
+        throw new Error('No valid JSON vibe found in pasted text.');
+      }
+    }
+
+    function applyChatBridgeText(rawText) {
+      const parsed = extractPastedVibeJson(rawText);
+      AudioEngine.requestSwap(() => { applyVibeObject(parsed); updatePlayBtn(true); });
+      updatePlayBtn(true);
+      document.getElementById('chatBridgePasteBox').classList.add('hidden');
+      document.getElementById('chatBridgeManualInput').value = '';
+      connectAiModal.classList.add('hidden');
+      toast('⚡ Applied AI vibe: ' + (parsed.vibeName || state.vibeName));
+    }
+
+    document.getElementById('chatBridgeCopyBtn').addEventListener('click', () => {
+      const goal = document.getElementById('chatBridgeGoalInput').value;
+      copyText(buildChatBridgePrompt(goal), 'Copied live session + schema! Paste into Muse / Claude / ChatGPT.');
+    });
+
+    document.getElementById('chatBridgePasteBtn').addEventListener('click', async () => {
+      const pasteBox = document.getElementById('chatBridgePasteBox');
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const clip = await navigator.clipboard.readText();
+          applyChatBridgeText(clip);
+          return;
+        }
+      } catch (err) {
+        // Fall through to manual paste textarea if clipboard access is denied or not valid JSON yet
+      }
+      pasteBox.classList.remove('hidden');
+      document.getElementById('chatBridgeManualInput').focus();
+      toast('Paste your AI reply below and click Apply');
+    });
+
+    document.getElementById('chatBridgeApplyManualBtn').addEventListener('click', () => {
+      try {
+        applyChatBridgeText(document.getElementById('chatBridgeManualInput').value);
+      } catch (err) {
+        window.__showAetherError('AI JSON Error: ' + err.message, 5000);
+      }
+    });
+
     document.getElementById('mcpCopyStarterBtn').addEventListener('click', () => {
-      const url = AetherRelay.getMcpEndpointUrl();
-      const prompt = `Connect to my live VibeStudio synthesizer via MCP (${url}). First call get_session_state to see what's playing, then take over as my live AI music producer!`;
-      copyText(prompt, 'Copied AI starter prompt!');
+      const prompt = 'Use my connected VibeStudio MCP tools: call get_session_state to see what is currently playing, then take over as my live AI music producer!';
+      copyText(prompt, 'Copied Step 2 MCP starter prompt!');
     });
     document.getElementById('openByokSettingsBtn').addEventListener('click', () => {
       connectAiModal.classList.add('hidden');
