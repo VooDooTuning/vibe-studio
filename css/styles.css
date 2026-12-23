@@ -63,6 +63,18 @@ input[type="color"]::-webkit-color-swatch {
   #aetherTooltip { display: none !important; }
 }
 
+/* Mobile pass (v2.7.1) — phones get a taller dock, preset grids that
+   never squeeze to 5 cramped columns, and no keyboard-only chrome. */
+#controlDock { max-height: 82dvh; }
+@media (max-width: 700px) {
+  #shortcutsBtn { display: none !important; }
+  #presetsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-height: 500px) {
+  #controlDock { max-height: 94dvh; width: 98%; }
+  #presetsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+
 /* 16-Step Matrix Pads */
 .step-pad {
   height: 16px; border-radius: 4px;
