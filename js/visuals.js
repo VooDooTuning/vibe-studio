@@ -53,9 +53,11 @@ export const VisualEngine = (() => {
       vec2 p = uv;
 
       if (u_warp < 0.5) {
-        p = vec2(a / 3.14159, 0.45 / max(r, 0.08) - t * 0.6);
+        float ang = cos(a * 2.0) * 0.65 + sin(a) * 0.35;
+        p = vec2(ang, 0.45 / max(r, 0.08) - t * 0.6);
       } else if (u_warp < 1.5) {
-        float ka = mod(abs(a), 1.04719) - 0.52359;
+        float sector = 1.04719755;
+        float ka = abs(mod(abs(a), sector) - sector * 0.5);
         p = vec2(cos(ka), sin(ka)) * r * (1.2 + u_kick * 0.25 * u_react);
       } else if (u_warp < 2.5) {
         p += 0.14 * vec2(sin(uv.y * 5.0 + t), cos(uv.x * 5.0 - t * 1.1));
