@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.5.2';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)

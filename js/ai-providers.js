@@ -1,4 +1,4 @@
-import { AetherRelay } from './relay.js';
+import { AetherRelay } from './relay.js?v=2.5.2';
 
 // =========================================================================
 // MULTI-AI CONDUCTOR: AETHER CLOUD (ZERO-KEY DEFAULT) + BYOK PROVIDERS

@@ -2,13 +2,13 @@ import {
   clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement
-} from './state.js';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js';
-import { AudioEngine } from './audio-engine.js';
-import { VisualEngine } from './visuals.js';
-import { MidiVisualizer } from './midi-viz.js';
-import { exportMidiFile } from './midi-export.js';
-import { AetherRelay } from './relay.js';
+} from './state.js?v=2.5.2';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.5.2';
+import { AudioEngine } from './audio-engine.js?v=2.5.2';
+import { VisualEngine } from './visuals.js?v=2.5.2';
+import { MidiVisualizer } from './midi-viz.js?v=2.5.2';
+import { exportMidiFile } from './midi-export.js?v=2.5.2';
+import { AetherRelay } from './relay.js?v=2.5.2';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)

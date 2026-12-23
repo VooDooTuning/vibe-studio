@@ -1,8 +1,8 @@
-import { AudioEngine } from './audio-engine.js';
-import { VisualEngine } from './visuals.js';
-import { MidiVisualizer } from './midi-viz.js';
-import { AetherRelay } from './relay.js';
-import { Tooltips, UI } from './ui.js';
+import { AudioEngine } from './audio-engine.js?v=2.5.2';
+import { VisualEngine } from './visuals.js?v=2.5.2';
+import { MidiVisualizer } from './midi-viz.js?v=2.5.2';
+import { AetherRelay } from './relay.js?v=2.5.2';
+import { Tooltips, UI } from './ui.js?v=2.5.2';
 
 // =========================================================================
 // 10. CROSS-MODULE HOOKS & BOOT SEQUENCE
