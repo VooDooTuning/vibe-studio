@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, state } from './state.js';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -106,6 +106,7 @@ function stemProgram(stem, voice) {
     if (voice === 'retroSquare' || voice === 'chiptune') return 80;
     if (voice === 'synthGuitar') return 30;
     if (voice === 'karplusPluck') return 107;
+    if (voice === 'talkboxLead') return 54;
     return 81;
   }
   if (stem === 'arp') {
@@ -194,8 +195,44 @@ export function buildMidiBytes(options) {
     };
 
     for (let bar = 0; bar < bars; bar++) {
+      const isFillBar = (bar % 4 === 3);
       for (let st = 0; st < 16; st++) {
-        if (dv === 'techno909') {
+        if (dv === 'festivalEDM') {
+          if (st === 0 && bar % 4 === 0) hit(49, 0.85, bar, st, 2.0);
+          if (isFillBar && st >= 12) {
+            hit(38, 0.72 + (st - 12) * 0.08, bar, st, 0.7);
+            hit(45 - (st - 12), 0.65, bar, st, 0.7);
+          } else {
+            if (st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
+            if (st === 4 || st === 12) { hit(39, 0.92, bar, st, 0.65); hit(38, 0.65, bar, st, 0.7); }
+            if (st % 4 === 2) hit(46, 0.72, bar, st, 1.3);
+            else if (st % 2 === 1) hit(42, 0.45, bar, st, 0.45);
+          }
+        } else if (dv === 'berlinRumble') {
+          if (st === 0 && bar % 8 === 0) hit(49, 0.7, bar, st, 2.0);
+          if (st % 4 === 0) hit(36, 1.0, bar, st, 0.9);
+          if (st === 4 || st === 12) hit(39, 0.74, bar, st, 0.65);
+          if (st % 4 === 2) hit(46, 0.68, bar, st, 1.2);
+          else hit(42, st % 2 === 1 ? 0.52 : 0.36, bar, st, 0.45);
+        } else if (dv === 'melodicHouse') {
+          if (st === 0 && bar % 4 === 0) hit(49, 0.65, bar, st, 2.0);
+          if (st % 4 === 0) hit(36, 0.96, bar, st, 0.75);
+          if (st === 4 || st === 12) hit(39, 0.78, bar, st, 0.65);
+          if (st % 4 === 2) hit(46, 0.58, bar, st, 1.15);
+          else if (st % 2 === 1) hit(42, 0.42, bar, st, 0.45);
+          if (st === 11 || (isFillBar && st === 14)) hit(45, 0.62, bar, st, 0.75);
+        } else if (dv === 'trapFuture') {
+          if (st === 0 && bar % 4 === 0) hit(49, 0.8, bar, st, 2.0);
+          if (st === 0 || st === 10 || (bar % 2 === 1 && st === 6)) hit(36, 1.0, bar, st, 0.85);
+          if (st === 8) { hit(38, 0.92, bar, st, 0.75); hit(39, 0.82, bar, st, 0.65); }
+          if (st >= 12 && isFillBar) {
+            addNote(evs, ch, 42, stemVel('drums', 0.58), stepTick(bar, st), STEP_TICKS * 0.4, totalTicks);
+            addNote(evs, ch, 42, stemVel('drums', 0.48), stepTick(bar, st) + Math.round(STEP_TICKS * 0.5), STEP_TICKS * 0.4, totalTicks);
+            count += 2;
+          } else if (st % 2 === 0 || st === 15) {
+            hit(st === 14 ? 46 : 42, 0.54, bar, st, st === 14 ? 1.1 : 0.45);
+          }
+        } else if (dv === 'techno909') {
           if (st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
           if (st === 4 || st === 12) { hit(38, 0.85, bar, st, 0.75); hit(39, 0.62, bar, st, 0.6); }
           if (st % 4 === 2) hit(46, 0.68, bar, st, 1.3);
@@ -234,14 +271,27 @@ export function buildMidiBytes(options) {
     let count = 0;
     for (let bar = 0; bar < bars; bar++) {
       const root = chords[bar % chords.length][0] - 12;
+      const bv = state.bass.voice;
       for (let st = 0; st < 16; st++) {
-        if (state.bass.voice === 'acid303' || state.bass.voice === 'synthwavePluck') {
+        if (bv === 'offbeatEDM') {
+          if (st % 4 === 2 || st === 0) {
+            const n = root + ((st === 6 || st === 14) ? 12 : 0);
+            addNote(evs, ch, n, stemVel('bass', 0.95), stepTick(bar, st), STEP_TICKS * 1.7, totalTicks);
+            count++;
+          }
+        } else if (bv === 'rollingTrance') {
+          if (st % 4 !== 0) {
+            const n = root + (st === 15 ? 12 : 0);
+            addNote(evs, ch, n, stemVel('bass', 0.92), stepTick(bar, st), STEP_TICKS * 0.9, totalTicks);
+            count++;
+          }
+        } else if (bv === 'acid303' || bv === 'synthwavePluck') {
           if (st % 2 === 0) {
             const n = root + (st % 4 === 2 ? 12 : 0);
             addNote(evs, ch, n, stemVel('bass', 0.95), stepTick(bar, st), STEP_TICKS * 1.6, totalTicks);
             count++;
           }
-        } else if (st === 0 || st === 10 || (state.bass.voice === 'neuroGrowl' && st === 6)) {
+        } else if (st === 0 || st === 10 || (bv === 'neuroGrowl' && st === 6) || (state.drums.voice === 'trapFuture' && bar % 2 === 1 && st === 6)) {
           addNote(evs, ch, root, stemVel('bass', 0.95), stepTick(bar, st), STEP_TICKS * 5.0, totalTicks);
           count++;
         }
@@ -260,9 +310,14 @@ export function buildMidiBytes(options) {
       for (let st = 0; st < 16; st++) {
         const trig = st === 0 ||
           (state.chords.voice === 'dubStab' && (st === 6 || st === 12)) ||
-          (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11));
+          (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11)) ||
+          (state.chords.voice === 'tranceGate' && (st === 3 || st === 6 || st === 8 || st === 11 || st === 14)) ||
+          (state.chords.voice === 'futureSwell' && st === 8);
         if (trig) {
-          const durSteps = state.chords.voice === 'dubStab' ? 1.5 : (state.chords.voice === 'houseOrgan' ? 2.0 : 14.0);
+          const durSteps = state.chords.voice === 'dubStab' ? 1.5
+            : (state.chords.voice === 'houseOrgan' ? 2.0
+              : (state.chords.voice === 'tranceGate' ? 1.35
+                : (state.chords.voice === 'futureSwell' ? 7.2 : 14.0)));
           chord.forEach((m, idx) => {
             const strum = state.chords.voice === 'rhodes' ? idx * 8 : 0;
             addNote(evs, ch, m, stemVel('chords', 0.85), stepTick(bar, st) + strum, STEP_TICKS * durSteps, totalTicks);
@@ -274,19 +329,18 @@ export function buildMidiBytes(options) {
     if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
   }
 
-  // 4. Lead Track (Channel 2)
+  // 4. Lead Track (Channel 2 — matches deterministic 2-bar motif hook)
   if (isIncluded('lead')) {
     const ch = 2;
     const evs = [metaTrackName(`Lead (${state.lead.voice})`), programChangeEvent(ch, stemProgram('lead', state.lead.voice))];
     let count = 0;
-    let leadIdx = 0;
-    const prob = 0.18 + (state.lead.density !== undefined ? state.lead.density : 0.5) * 0.68;
+    const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55);
     for (let bar = 0; bar < bars; bar++) {
       for (let st = 0; st < 16; st++) {
-        if (st % 2 === 0 && rng() < prob) {
-          const note = scale[leadIdx % scale.length];
-          addNote(evs, ch, note, stemVel('lead', 0.9), stepTick(bar, st), STEP_TICKS * 2.0, totalTicks);
-          leadIdx++;
+        const cell = motif[(bar % 2) * 16 + st];
+        if (cell) {
+          const note = scale[cell.deg % scale.length] + cell.oct;
+          addNote(evs, ch, note, stemVel('lead', cell.accent ? 0.95 : 0.80), stepTick(bar, st), STEP_TICKS * cell.durSteps, totalTicks);
           count++;
         }
       }
@@ -343,7 +397,22 @@ export function buildMidiBytes(options) {
     for (let bar = 0; bar < bars; bar++) {
       const chord = chords[bar % chords.length];
       for (let st = 0; st < 16; st++) {
-        if (state.choir.voice === 'vocalChops') {
+        const cv = state.choir.voice;
+        if (cv === 'edmVocalChops') {
+          const chopSteps = bar % 2 === 0 ? [0, 3, 6, 10, 14] : [0, 3, 6, 11, 14];
+          if (chopSteps.includes(st)) {
+            const idx = (chopSteps.indexOf(st) + bar * 2) % scale.length;
+            const n = scale[idx] + (bar % 2 === 1 && st >= 10 ? 12 : 0);
+            addNote(evs, ch, n, stemVel('choir', 0.88), stepTick(bar, st), STEP_TICKS * 2.0, totalTicks);
+            count++;
+          }
+        } else if (cv === 'vocalStabs') {
+          if (st === 6 || st === 14 || (bar % 2 === 1 && st === 12)) {
+            const n = scale[st === 6 ? 2 : 0] + (st === 14 ? 12 : 0);
+            addNote(evs, ch, n, stemVel('choir', 0.90), stepTick(bar, st), STEP_TICKS * 1.4, totalTicks);
+            count++;
+          }
+        } else if (cv === 'vocalChops') {
           if (st === 0 || st === 6 || st === 10 || st === 14) {
             const n = scale[st % scale.length];
             addNote(evs, ch, n, stemVel('choir', 0.84), stepTick(bar, st), STEP_TICKS * 2.0, totalTicks);

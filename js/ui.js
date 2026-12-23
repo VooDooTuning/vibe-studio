@@ -54,13 +54,13 @@ export const Tooltips = (() => {
 // =========================================================================
 export const UI = (() => {
   const STEMS_META = [
-    ['drums', 'Drums', ['lofi', 'techno909', 'phonk', 'dnbBreak', 'industrial', 'ukGarage']],
-    ['bass', 'Bass', ['sub808', 'reese', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808']],
-    ['chords', 'Chords', ['rhodes', 'darkDrone', 'dubStab', 'supersaw', 'houseOrgan', 'tapeBrass']],
-    ['lead', 'Lead', ['flute', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar']],
+    ['drums', 'Drums', ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage']],
+    ['bass', 'Bass', ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808']],
+    ['chords', 'Chords', ['rhodes', 'supersaw', 'tranceGate', 'futureSwell', 'darkDrone', 'dubStab', 'houseOrgan', 'tapeBrass']],
+    ['lead', 'Lead', ['flute', 'talkboxLead', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar']],
     ['arp', 'Arp / Seq', ['trance16th', 'synthwaveArp', 'acidSeq', 'glassArp', 'cyberPulse']],
     ['bells', 'Bells', ['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox']],
-    ['choir', 'Choir', ['whisperPad', 'darkOoh', 'vocalChops', 'vocoderDrone']],
+    ['choir', 'Vocals / Choir', ['edmVocalChops', 'vocalStabs', 'vocalChops', 'whisperPad', 'darkOoh', 'vocoderDrone']],
     ['perc', 'Perc / FX', ['shakerRim', 'phonkCowbell', 'glitchClicks', 'tribalConga', 'riserHits']],
     ['atmo', 'Atmo', ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind']]
   ];
@@ -139,6 +139,13 @@ export const UI = (() => {
     if (obj.fx) state.fx = Object.assign({}, state.fx, obj.fx);
     if (obj.palette && !keepPal) state.palette = Object.assign({}, state.palette, obj.palette);
     if (obj.visual) state.visual = Object.assign({}, state.visual, obj.visual);
+    if (obj.mutateSeed !== undefined) {
+      state.mutateSeed = Math.abs(Math.floor(Number(obj.mutateSeed) || 0)) % 100;
+    } else if (obj.vibeName) {
+      let h = 0;
+      for (let i = 0; i < obj.vibeName.length; i++) h = (h * 31 + obj.vibeName.charCodeAt(i)) % 100;
+      state.mutateSeed = h;
+    }
     state.soloStem = null;
     syncUI();
   }
@@ -671,13 +678,13 @@ ${JSON.stringify(snapshot, null, 2)}
 
 Reply ONLY with a valid JSON object (no extra explanation) using these valid options:
 - bpm: 55-180, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"pentatonic", swing: 0-0.35
-- drums.voice: "lofi"|"techno909"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"
-- bass.voice: "sub808"|"reese"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"
-- chords.voice: "rhodes"|"darkDrone"|"dubStab"|"supersaw"|"houseOrgan"|"tapeBrass"
-- lead.voice: "flute"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar" (plus density 0.2-0.85)
+- drums.voice: "lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"
+- bass.voice: "sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"
+- chords.voice: "rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"
+- lead.voice: "flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar" (plus density 0.2-0.85)
 - arp.voice: "trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse" (plus density 0.3-0.85)
 - bells.voice: "kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"
-- choir.voice: "whisperPad"|"darkOoh"|"vocalChops"|"vocoderDrone"
+- choir.voice: "edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone"
 - perc.voice: "shakerRim"|"phonkCowbell"|"glitchClicks"|"tribalConga"|"riserHits" (plus density 0.3-0.8)
 - atmo.voice: "rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind" (keep mute:true, vol:0 for clean electronic tracks)
 - fx: filter(0.08-1), resonance(0-1), reverb(0-1), delay(0-0.85), chorus(0-1), phaser(0-1), sidechain(0-1), overdrive(0-1), autoPan(0-1), bitcrush(0-1), vinyl(0 for clean), rain(0 for clean)

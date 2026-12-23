@@ -39,18 +39,87 @@ export function getScaleNotes(root, scaleName, octave) {
   return s.map(i => base + i);
 }
 
+const CHORD_PROGRESSIONS = [
+  [0, 5, 3, 4], // Classic Minor / Anthemic (i-VI-IV-V)
+  [0, 3, 5, 2], // Melodic House (i-iv-VI-III)
+  [0, 4, 5, 3], // Emotional EDM (i-v-VI-iv)
+  [0, 0, 1, 0], // Hypnotic Berlin Techno (i-i-bII-i)
+  [5, 3, 0, 4], // Festival EDM Drop (VI-IV-i-V)
+  [3, 4, 5, 0], // Future Bass Lift (IV-V-VI-i)
+  [0, 6, 5, 4], // Andalusian / Dark Trance (i-VII-VI-V)
+  [0, 2, 3, 5], // Progressive Afterlife (i-III-iv-VI)
+  [0, 5, 2, 6], // Euphoric Uplifting (i-VI-III-VII)
+  [0, 1, 0, 6], // Dark Acid / Industrial (i-bII-i-VII)
+  [3, 0, 4, 5], // Deep Liquid (iv-i-v-VI)
+  [0, 2, 5, 4]  // Synthwave Drive (i-III-VI-V)
+];
+
 export function getChords(root, scaleName, seed) {
   const notes = getScaleNotes(root, scaleName, 3);
-  const degs = seed % 3 === 0 ? [0, 5, 3, 4] : (seed % 3 === 1 ? [0, 3, 5, 2] : [0, 4, 5, 3]);
+  const s = Math.abs(Math.floor(seed || 0));
+  const degs = CHORD_PROGRESSIONS[s % CHORD_PROGRESSIONS.length];
+  const spread = (s % 4 === 2);
   return degs.map(d => {
     const i0 = d % notes.length, i1 = (d + 2) % notes.length, i2 = (d + 4) % notes.length, i3 = (d + 6) % notes.length;
-    return [
-      notes[i0],
-      notes[i1] + (i1 < i0 ? 12 : 0),
-      notes[i2] + (i2 < i0 ? 12 : 0),
-      notes[i3] + (i3 < i0 ? 12 : 0)
-    ];
+    const n0 = notes[i0];
+    const n1 = notes[i1] + (i1 < i0 ? 12 : 0);
+    const n2 = notes[i2] + (i2 < i0 ? 12 : 0);
+    const n3 = notes[i3] + (i3 < i0 ? 12 : 0);
+    return spread ? [n0, n2, n1 + 12, n3] : [n0, n1, n2, n3];
   });
+}
+
+// Deterministic 32-step (2-bar) call-and-response melody motif generator
+export function getLeadMotif(seed, density) {
+  let a = ((Math.abs(Math.floor(seed || 0)) + 1) * 2654435761) >>> 0;
+  const rand = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const d = clamp(density, 0.2, 0.95, 0.55);
+  const motifs = [
+    [0, 3, 6, 10, 12, 14],     // Syncopated EDM hook
+    [0, 2, 4, 6, 10, 14],      // Driving house/techno riff
+    [0, 3, 4, 8, 11, 14],      // Future bass bounce
+    [0, 2, 6, 8, 10, 12],      // Anthemic trance lead
+    [0, 4, 6, 9, 12, 14]       // Liquid/melodic phrase
+  ];
+  const baseSteps = motifs[Math.floor(rand() * motifs.length)];
+  const phrase1 = new Array(16).fill(null);
+  let curDeg = Math.floor(rand() * 3); // Start on tonic/3rd/5th area
+  const leaps = [-2, -1, 0, 1, 2, 3, -1, 1, 2];
+
+  for (let i = 0; i < baseSteps.length; i++) {
+    const st = baseSteps[i];
+    if (i > 0 && rand() > (0.35 + d * 0.65)) continue;
+    if (i > 0) curDeg = Math.max(0, Math.min(6, curDeg + leaps[Math.floor(rand() * leaps.length)]));
+    const oct = (i === baseSteps.length - 1 && rand() < 0.3) ? 12 : 0;
+    const nextSt = baseSteps[i + 1] !== undefined ? baseSteps[i + 1] : 16;
+    const durSteps = Math.max(1.2, Math.min(3.5, (nextSt - st) * 0.85));
+    phrase1[st] = { deg: curDeg, oct, durSteps, accent: i === 0 || st === 8 };
+  }
+
+  // Bar 2: Response mirrors opening call, then varies resolution
+  const out = new Array(32).fill(null);
+  for (let i = 0; i < 16; i++) out[i] = phrase1[i];
+  for (let i = 0; i < 16; i++) {
+    const src = phrase1[i];
+    if (!src) continue;
+    if (i < 8) {
+      out[16 + i] = Object.assign({}, src);
+    } else {
+      const shift = i >= 12 ? (rand() < 0.5 ? -1 : 1) : (rand() < 0.4 ? 2 : 0);
+      out[16 + i] = {
+        deg: Math.max(0, Math.min(6, src.deg + shift)),
+        oct: (i >= 12 && rand() < 0.35) ? 12 : src.oct,
+        durSteps: src.durSteps,
+        accent: src.accent
+      };
+    }
+  }
+  return out;
 }
 
 export function makeFx(o) {
@@ -158,13 +227,53 @@ export const PRESETS = [
     fx: makeFx({ filter: 0.84, reverb: 0.44, delay: 0.34, chorus: 0.36, sidechain: 0.42, autoPan: 0.35 }),
     palette: { primary: '#38bdf8', secondary: '#f472b6', accent: '#a7f3d0', bg: '#050812' }, visual: makeVis({ world: 'neon_rain', warp: 2, generator: 3, speed: 0.95, reactivity: 1.1 }) },
 
-  { id: 'industrial_ebm', vibeName: 'Industrial EBM', conductorNote: 'Metallic FM clangs, neuro bass, glitch clicks & vocoder drone', bpm: 136, keyRoot: 1, scale: 'phrygian', swing: 0,
+  { id: 'industrial_ebm', vibeName: 'Industrial EBM', conductorNote: 'Metallic FM clangs, neuro bass, glitch clicks & vocoder drone', bpm: 136, keyRoot: 1, scale: 'phrygian', swing: 0, mutateSeed: 9,
     drums: { voice: 'industrial', vol: 0.88, mute: false }, bass: { voice: 'neuroGrowl', vol: 0.84, mute: false }, chords: { voice: 'darkDrone', vol: 0.52, mute: false },
     lead: { voice: 'synthGuitar', vol: 0.56, mute: false, density: 0.58 }, arp: { voice: 'cyberPulse', vol: 0.60, mute: false, density: 0.78 },
     bells: { voice: 'tubularBell', vol: 0.36, mute: false }, choir: { voice: 'vocoderDrone', vol: 0.48, mute: false },
     perc: { voice: 'glitchClicks', vol: 0.62, mute: false, density: 0.70 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
     fx: makeFx({ filter: 0.82, resonance: 0.42, reverb: 0.46, delay: 0.34, overdrive: 0.62, bitcrush: 0.28, sidechain: 0.58 }),
-    palette: { primary: '#f97316', secondary: '#ef4444', accent: '#fde047', bg: '#090404' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.25, reactivity: 1.3 }) }
+    palette: { primary: '#f97316', secondary: '#ef4444', accent: '#fde047', bg: '#090404' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.25, reactivity: 1.3 }) },
+
+  { id: 'festival_edm', vibeName: 'Festival EDM Drop', conductorNote: 'Big-room kick/clap, offbeat EDM bass, trance-gated chords & vocal chops', bpm: 128, keyRoot: 5, scale: 'minor', swing: 0, mutateSeed: 4,
+    drums: { voice: 'festivalEDM', vol: 0.90, mute: false }, bass: { voice: 'offbeatEDM', vol: 0.86, mute: false }, chords: { voice: 'tranceGate', vol: 0.78, mute: false },
+    lead: { voice: 'talkboxLead', vol: 0.62, mute: false, density: 0.66 }, arp: { voice: 'trance16th', vol: 0.52, mute: false, density: 0.76 },
+    bells: { voice: 'cyberChime', vol: 0.34, mute: false }, choir: { voice: 'edmVocalChops', vol: 0.68, mute: false },
+    perc: { voice: 'riserHits', vol: 0.56, mute: false, density: 0.50 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.92, resonance: 0.24, reverb: 0.52, delay: 0.40, chorus: 0.48, sidechain: 0.82, overdrive: 0.32, autoPan: 0.45 }),
+    palette: { primary: '#38bdf8', secondary: '#f472b6', accent: '#fde047', bg: '#050612' }, visual: makeVis({ world: 'cyber_grid', warp: 0, generator: 2, speed: 1.22, reactivity: 1.35 }) },
+
+  { id: 'berlin_rumble', vibeName: 'Berlin Rumble Techno', conductorNote: 'Peak-time rumble kick, rolling 16th bass, acid hooks & club vocal stabs', bpm: 138, keyRoot: 6, scale: 'phrygian', swing: 0, mutateSeed: 3,
+    drums: { voice: 'berlinRumble', vol: 0.92, mute: false }, bass: { voice: 'rollingTrance', vol: 0.86, mute: false }, chords: { voice: 'darkDrone', vol: 0.44, mute: false },
+    lead: { voice: 'acidLead', vol: 0.58, mute: false, density: 0.62 }, arp: { voice: 'cyberPulse', vol: 0.56, mute: false, density: 0.80 },
+    bells: { voice: 'tubularBell', vol: 0.22, mute: true }, choir: { voice: 'vocalStabs', vol: 0.64, mute: false },
+    perc: { voice: 'glitchClicks', vol: 0.48, mute: false, density: 0.46 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.86, resonance: 0.40, reverb: 0.44, delay: 0.36, sidechain: 0.72, overdrive: 0.44, phaser: 0.18 }),
+    palette: { primary: '#ef4444', secondary: '#22d3ee', accent: '#f97316', bg: '#060309' }, visual: makeVis({ world: 'tunnel_pulse', warp: 0, generator: 3, speed: 1.28, reactivity: 1.35 }) },
+
+  { id: 'melodic_afterlife', vibeName: 'Melodic Afterlife', conductorNote: 'Hypnotic melodic house groove, rolling bass, wide chords & emotive vocal chops', bpm: 124, keyRoot: 9, scale: 'minor', swing: 0.04, mutateSeed: 7,
+    drums: { voice: 'melodicHouse', vol: 0.84, mute: false }, bass: { voice: 'rollingTrance', vol: 0.82, mute: false }, chords: { voice: 'supersaw', vol: 0.72, mute: false },
+    lead: { voice: 'karplusPluck', vol: 0.56, mute: false, density: 0.55 }, arp: { voice: 'synthwaveArp', vol: 0.54, mute: false, density: 0.72 },
+    bells: { voice: 'glassMarimba', vol: 0.36, mute: false }, choir: { voice: 'edmVocalChops', vol: 0.64, mute: false },
+    perc: { voice: 'shakerRim', vol: 0.48, mute: false, density: 0.58 }, atmo: { voice: 'arcticWind', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.80, resonance: 0.26, reverb: 0.68, delay: 0.50, chorus: 0.46, sidechain: 0.64, overdrive: 0.18, autoPan: 0.52 }),
+    palette: { primary: '#818cf8', secondary: '#22d3ee', accent: '#f472b6', bg: '#04050f' }, visual: makeVis({ world: 'astral_void', warp: 4, generator: 4, speed: 0.92, reactivity: 1.15 }) },
+
+  { id: 'future_bass_anthem', vibeName: 'Future Bass Anthem', conductorNote: 'Half-time trap rolls, booming 808s, future chord swells & sliced vocal chops', bpm: 150, keyRoot: 2, scale: 'minor', swing: 0.03, mutateSeed: 5,
+    drums: { voice: 'trapFuture', vol: 0.88, mute: false }, bass: { voice: 'clippedPhonk808', vol: 0.86, mute: false }, chords: { voice: 'futureSwell', vol: 0.84, mute: false },
+    lead: { voice: 'talkboxLead', vol: 0.60, mute: false, density: 0.60 }, arp: { voice: 'glassArp', vol: 0.48, mute: false, density: 0.65 },
+    bells: { voice: 'musicBox', vol: 0.42, mute: false }, choir: { voice: 'edmVocalChops', vol: 0.72, mute: false },
+    perc: { voice: 'riserHits', vol: 0.54, mute: false, density: 0.48 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.90, resonance: 0.22, reverb: 0.58, delay: 0.42, chorus: 0.54, sidechain: 0.76, overdrive: 0.26, autoPan: 0.48 }),
+    palette: { primary: '#f472b6', secondary: '#a855f7', accent: '#38bdf8', bg: '#090414' }, visual: makeVis({ world: 'liquid_plasma', warp: 2, generator: 0, speed: 1.05, reactivity: 1.3 }) },
+
+  { id: 'psytrance_vortex', vibeName: 'Psytrance Vortex', conductorNote: '142 BPM rolling 16th K-b-b-b psy bass, trance-gated synths & acid stabs', bpm: 142, keyRoot: 7, scale: 'phrygian', swing: 0, mutateSeed: 6,
+    drums: { voice: 'berlinRumble', vol: 0.88, mute: false }, bass: { voice: 'rollingTrance', vol: 0.90, mute: false }, chords: { voice: 'tranceGate', vol: 0.62, mute: false },
+    lead: { voice: 'acidLead', vol: 0.62, mute: false, density: 0.72 }, arp: { voice: 'acidSeq', vol: 0.64, mute: false, density: 0.86 },
+    bells: { voice: 'cyberChime', vol: 0.38, mute: false }, choir: { voice: 'vocalStabs', vol: 0.56, mute: false },
+    perc: { voice: 'riserHits', vol: 0.52, mute: false, density: 0.55 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.92, resonance: 0.48, reverb: 0.46, delay: 0.48, phaser: 0.36, sidechain: 0.78, overdrive: 0.36, autoPan: 0.62 }),
+    palette: { primary: '#a3e635', secondary: '#22d3ee', accent: '#e879f9', bg: '#040a08' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.32, reactivity: 1.35 }) }
 ];
 
 export const PROMPT_POOLS = {
@@ -207,12 +316,14 @@ export function generateCombinatorialPrompt() {
 
 export function generateChaosVibe() {
   const archetypes = [
-    { name: 'Cyber Techno', bpm: [126, 138], scales: ['phrygian', 'minor'], drums: ['techno909', 'industrial'], bass: ['reese', 'acid303', 'neuroGrowl'], chords: ['darkDrone', 'dubStab', 'supersaw'], lead: ['acidLead', 'synthGuitar', 'retroSquare'], arp: ['cyberPulse', 'acidSeq', 'trance16th'], perc: ['riserHits', 'glitchClicks'], sc: 0.62, clean: true },
-    { name: 'Midnight Phonk', bpm: [130, 146], scales: ['harmonic_minor', 'phrygian'], drums: ['phonk', 'industrial'], bass: ['clippedPhonk808', 'sub808'], chords: ['darkDrone', 'tapeBrass'], lead: ['retroSquare', 'synthGuitar'], arp: ['acidSeq', 'cyberPulse'], perc: ['phonkCowbell', 'glitchClicks'], sc: 0.48, clean: true },
-    { name: 'Liquid Jungle', bpm: [164, 174], scales: ['dorian', 'minor'], drums: ['dnbBreak'], bass: ['neuroGrowl', 'reese', 'sub808'], chords: ['rhodes', 'tapeBrass', 'supersaw'], lead: ['karplusPluck', 'flute'], arp: ['trance16th', 'glassArp'], perc: ['shakerRim', 'tribalConga'], sc: 0.35, clean: true },
-    { name: 'Neon Outrun', bpm: [106, 126], scales: ['minor', 'dorian'], drums: ['techno909', 'lofi'], bass: ['synthwavePluck', 'reese'], chords: ['supersaw', 'tapeBrass'], lead: ['synthGuitar', 'chiptune', 'retroSquare'], arp: ['synthwaveArp', 'trance16th'], perc: ['riserHits', 'shakerRim'], sc: 0.65, clean: true },
-    { name: 'UKG 2-Step', bpm: [128, 136], scales: ['dorian', 'minor'], drums: ['ukGarage'], bass: ['sub808', 'reese'], chords: ['houseOrgan', 'rhodes'], lead: ['karplusPluck', 'chiptune'], arp: ['glassArp', 'synthwaveArp'], perc: ['tribalConga', 'shakerRim'], sc: 0.42, clean: true },
-    { name: 'Dusty Lo-Fi', bpm: [72, 88], scales: ['dorian', 'pentatonic'], drums: ['lofi'], bass: ['sub808'], chords: ['rhodes', 'tapeBrass'], lead: ['flute', 'karplusPluck'], arp: ['glassArp'], perc: ['shakerRim', 'tribalConga'], sc: 0.15, clean: false }
+    { name: 'Festival EDM', bpm: [126, 132], scales: ['minor', 'dorian'], drums: ['festivalEDM', 'melodicHouse'], bass: ['offbeatEDM', 'rollingTrance'], chords: ['tranceGate', 'supersaw'], lead: ['talkboxLead', 'synthGuitar', 'retroSquare'], arp: ['trance16th', 'synthwaveArp'], choir: ['edmVocalChops', 'vocalStabs'], perc: ['riserHits', 'shakerRim'], sc: 0.78, clean: true },
+    { name: 'Berlin Techno', bpm: [134, 144], scales: ['phrygian', 'minor'], drums: ['berlinRumble', 'techno909', 'industrial'], bass: ['rollingTrance', 'acid303', 'reese'], chords: ['darkDrone', 'dubStab', 'tranceGate'], lead: ['acidLead', 'talkboxLead', 'synthGuitar'], arp: ['cyberPulse', 'acidSeq'], choir: ['vocalStabs', 'vocoderDrone'], perc: ['glitchClicks', 'riserHits'], sc: 0.72, clean: true },
+    { name: 'Melodic House', bpm: [120, 126], scales: ['minor', 'dorian'], drums: ['melodicHouse', 'festivalEDM'], bass: ['rollingTrance', 'offbeatEDM'], chords: ['supersaw', 'rhodes', 'houseOrgan'], lead: ['karplusPluck', 'talkboxLead', 'flute'], arp: ['synthwaveArp', 'glassArp'], choir: ['edmVocalChops', 'vocalChops'], perc: ['shakerRim', 'tribalConga'], sc: 0.62, clean: true },
+    { name: 'Future Bass', bpm: [142, 156], scales: ['minor', 'dorian'], drums: ['trapFuture', 'phonk'], bass: ['clippedPhonk808', 'sub808'], chords: ['futureSwell', 'supersaw'], lead: ['talkboxLead', 'chiptune', 'karplusPluck'], arp: ['glassArp', 'trance16th'], choir: ['edmVocalChops', 'vocalChops'], perc: ['riserHits', 'glitchClicks'], sc: 0.74, clean: true },
+    { name: 'Midnight Phonk', bpm: [130, 146], scales: ['harmonic_minor', 'phrygian'], drums: ['phonk', 'industrial'], bass: ['clippedPhonk808', 'sub808'], chords: ['darkDrone', 'tapeBrass'], lead: ['retroSquare', 'synthGuitar'], arp: ['acidSeq', 'cyberPulse'], choir: ['darkOoh', 'vocalStabs'], perc: ['phonkCowbell', 'glitchClicks'], sc: 0.48, clean: true },
+    { name: 'Liquid Jungle', bpm: [164, 174], scales: ['dorian', 'minor'], drums: ['dnbBreak'], bass: ['neuroGrowl', 'reese', 'sub808'], chords: ['rhodes', 'tapeBrass', 'supersaw'], lead: ['karplusPluck', 'flute'], arp: ['trance16th', 'glassArp'], choir: ['edmVocalChops', 'vocalChops'], perc: ['shakerRim', 'tribalConga'], sc: 0.35, clean: true },
+    { name: 'UKG 2-Step', bpm: [128, 136], scales: ['dorian', 'minor'], drums: ['ukGarage'], bass: ['sub808', 'offbeatEDM'], chords: ['houseOrgan', 'rhodes'], lead: ['karplusPluck', 'talkboxLead'], arp: ['glassArp', 'synthwaveArp'], choir: ['edmVocalChops', 'vocalStabs'], perc: ['tribalConga', 'shakerRim'], sc: 0.42, clean: true },
+    { name: 'Dusty Lo-Fi', bpm: [72, 88], scales: ['dorian', 'pentatonic'], drums: ['lofi'], bass: ['sub808'], chords: ['rhodes', 'tapeBrass'], lead: ['flute', 'karplusPluck'], arp: ['glassArp'], choir: ['whisperPad', 'vocalChops'], perc: ['shakerRim', 'tribalConga'], sc: 0.15, clean: false }
   ];
   const arch = pick(archetypes);
   const bpm = Math.floor(arch.bpm[0] + Math.random() * (arch.bpm[1] - arch.bpm[0] + 1));
@@ -224,14 +335,15 @@ export function generateChaosVibe() {
     vibeName: `${pick(['Neon', 'Submerged', 'Velvet', 'Hyper', 'Astral', 'Obsidian', 'Chrome', 'Electric', 'Phantom', 'Solar'])} ${pick(['Mirage', 'Pulse', 'Drift', 'Chamber', 'Echo', 'Protocol', 'Vortex', 'Horizon', 'Ritual', 'Circuit'])}`,
     conductorNote: `Chaos ${arch.name} in ${KEY_NAMES[keyRoot]} ${scale.replace('_', ' ')} (${bpm} BPM)`,
     bpm, keyRoot, scale,
+    mutateSeed: Math.floor(Math.random() * 100),
     swing: arch.name === 'UKG 2-Step' ? 0.16 : (arch.name === 'Dusty Lo-Fi' ? 0.12 : 0),
-    drums: { voice: pick(arch.drums), vol: 0.84, mute: false },
-    bass: { voice: pick(arch.bass), vol: 0.82, mute: false },
-    chords: { voice: pick(arch.chords), vol: 0.68, mute: false },
-    lead: { voice: pick(arch.lead), vol: 0.52, mute: Math.random() < 0.25, density: +(0.35 + Math.random() * 0.4).toFixed(2) },
-    arp: { voice: pick(arch.arp), vol: 0.52, mute: Math.random() < 0.2, density: +(0.45 + Math.random() * 0.4).toFixed(2) },
-    bells: { voice: pick(['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox']), vol: 0.42, mute: Math.random() < 0.35 },
-    choir: { voice: pick(['whisperPad', 'darkOoh', 'vocalChops', 'vocoderDrone']), vol: 0.44, mute: Math.random() < 0.35 },
+    drums: { voice: pick(arch.drums), vol: 0.86, mute: false },
+    bass: { voice: pick(arch.bass), vol: 0.84, mute: false },
+    chords: { voice: pick(arch.chords), vol: 0.72, mute: false },
+    lead: { voice: pick(arch.lead), vol: 0.56, mute: Math.random() < 0.2, density: +(0.4 + Math.random() * 0.4).toFixed(2) },
+    arp: { voice: pick(arch.arp), vol: 0.52, mute: Math.random() < 0.25, density: +(0.45 + Math.random() * 0.4).toFixed(2) },
+    bells: { voice: pick(['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox']), vol: 0.40, mute: Math.random() < 0.4 },
+    choir: { voice: pick(arch.choir), vol: 0.56, mute: Math.random() < 0.25 },
     perc: { voice: pick(arch.perc), vol: 0.52, mute: false, density: +(0.4 + Math.random() * 0.35).toFixed(2) },
     atmo: { voice: pick(['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind']), vol: arch.clean ? 0.0 : 0.20, mute: arch.clean },
     fx: makeFx({

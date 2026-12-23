@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, midiToNoteName, state, Arrangement } from './state.js';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js';
 import { MidiState } from './midi-viz.js';
 
 // =========================================================================
@@ -513,6 +513,143 @@ export const AudioEngine = (() => {
     car.onended = () => { untrackVoice(v); car.disconnect(); mod.disconnect(); mg.disconnect(); g.disconnect(); };
   }
 
+  function playClap(t, vol) {
+    const bus = trackBus; if (!bus) return;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 1450; f.Q.value = 1.4;
+    g.gain.setValueAtTime(0.0, t);
+    g.gain.linearRampToValueAtTime(vol * 0.34, t + 0.004);
+    g.gain.linearRampToValueAtTime(vol * 0.06, t + 0.012);
+    g.gain.linearRampToValueAtTime(vol * 0.38, t + 0.018);
+    g.gain.linearRampToValueAtTime(vol * 0.08, t + 0.028);
+    g.gain.linearRampToValueAtTime(vol * 0.36, t + 0.034);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    g.gain.linearRampToValueAtTime(0.0, t + 0.16);
+    src.connect(f); f.connect(g); g.connect(bus.drumBus);
+    const v = trackVoice(() => src.stop());
+    src.start(t); src.stop(t + 0.18);
+    src.onended = () => { untrackVoice(v); src.disconnect(); f.disconnect(); g.disconnect(); };
+  }
+
+  function playCrash(t, vol) {
+    const bus = trackBus; if (!bus) return;
+    const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuf;
+    hp.type = 'highpass'; hp.frequency.value = 3400; hp.Q.value = 0.7;
+    lp.type = 'lowpass'; lp.frequency.value = 10500; lp.Q.value = 0.7;
+    g.gain.setValueAtTime(0.0, t);
+    g.gain.linearRampToValueAtTime(vol * 0.19, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.82);
+    g.gain.linearRampToValueAtTime(0.0, t + 0.88);
+    src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(bus.drumBus);
+    const v = trackVoice(() => src.stop());
+    src.start(t); src.stop(t + 0.92);
+    src.onended = () => { untrackVoice(v); src.disconnect(); hp.disconnect(); lp.disconnect(); g.disconnect(); };
+  }
+
+  function playTom(t, vol, pitch) {
+    const bus = trackBus; if (!bus) return;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(pitch * 1.65, t);
+    o.frequency.exponentialRampToValueAtTime(pitch, t + 0.09);
+    g.gain.setValueAtTime(0.0, t);
+    g.gain.linearRampToValueAtTime(vol * 0.42, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    g.gain.linearRampToValueAtTime(0.0, t + 0.19);
+    o.connect(g); g.connect(bus.drumBus);
+    const v = trackVoice(() => o.stop());
+    o.start(t); o.stop(t + 0.21);
+    o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+  }
+
+  function playRumbleKick(t, vol, stepDur) {
+    playKick(t, vol, 56);
+    const bus = trackBus; if (!bus) return;
+    // Classic Berlin peak-time techno low-end rumble tail between kicks (strictly finite tracked voice)
+    const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    const rStart = t + Math.max(0.04, stepDur * 0.65);
+    const rDur = Math.max(0.14, stepDur * 2.9);
+    src.buffer = noiseBuf;
+    lp.type = 'lowpass'; lp.frequency.value = 115; lp.Q.value = 2.6;
+    g.gain.setValueAtTime(0.0, rStart);
+    g.gain.linearRampToValueAtTime(vol * 0.34, rStart + rDur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, rStart + rDur * 0.92);
+    g.gain.linearRampToValueAtTime(0.0, rStart + rDur);
+    src.connect(lp); lp.connect(g); g.connect(bus.drumBus);
+    const v = trackVoice(() => src.stop());
+    src.start(rStart); src.stop(rStart + rDur + 0.02);
+    src.onended = () => { untrackVoice(v); src.disconnect(); lp.disconnect(); g.disconnect(); };
+  }
+
+  // Human vowel formant table (F1, F2, F3 Hz) for procedural EDM vocals & talkbox
+  const VOWEL_FORMANTS = [
+    [730, 1090, 2440], // Ah
+    [530, 1840, 2480], // Eh
+    [340, 2220, 2960], // Ee
+    [570, 840, 2410],  // Oh
+    [320, 870, 2240]   // Oo
+  ];
+
+  function playFormantVoice(midi, t, dur, vol, vFromIdx, vToIdx, scoopSemis, routeBus) {
+    const bus = trackBus; if (!bus) return;
+    const d = Math.max(dur, 0.09);
+    const fTarget = midiToFreq(midi);
+    const fStart = scoopSemis ? midiToFreq(midi - scoopSemis) : fTarget;
+    const fA = VOWEL_FORMANTS[vFromIdx % VOWEL_FORMANTS.length];
+    const fB = VOWEL_FORMANTS[vToIdx % VOWEL_FORMANTS.length];
+
+    const car = ctx.createOscillator(), sub = ctx.createOscillator();
+    const vib = ctx.createOscillator(), vibG = ctx.createGain();
+    const outG = ctx.createGain();
+
+    car.type = 'sawtooth';
+    sub.type = 'triangle';
+    car.frequency.setValueAtTime(fStart, t);
+    sub.frequency.setValueAtTime(fStart * 0.5, t);
+    if (scoopSemis) {
+      const glideEnd = t + Math.min(0.055, d * 0.3);
+      car.frequency.exponentialRampToValueAtTime(fTarget, glideEnd);
+      sub.frequency.exponentialRampToValueAtTime(fTarget * 0.5, glideEnd);
+    }
+
+    vib.type = 'sine'; vib.frequency.setValueAtTime(5.6, t);
+    vibG.gain.setValueAtTime(fTarget * 0.009, t);
+    vib.connect(vibG); vibG.connect(car.frequency);
+
+    const subG = ctx.createGain(); subG.gain.value = 0.35;
+    sub.connect(subG);
+
+    const bps = fA.map((ff, i) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = i === 0 ? 5.0 : (i === 1 ? 6.5 : 8.0);
+      bp.frequency.setValueAtTime(ff, t);
+      bp.frequency.linearRampToValueAtTime(fB[i], t + d * 0.85);
+      const fg = ctx.createGain();
+      fg.gain.value = i === 0 ? 1.0 : (i === 1 ? 0.72 : 0.38);
+      car.connect(bp); subG.connect(bp);
+      bp.connect(fg); fg.connect(outG);
+      return { bp, fg };
+    });
+
+    const atk = Math.min(0.022, d * 0.2);
+    outG.gain.setValueAtTime(0.0, t);
+    outG.gain.linearRampToValueAtTime(vol * 0.22, t + atk);
+    outG.gain.setValueAtTime(vol * 0.19, t + Math.max(atk, d * 0.72));
+    outG.gain.linearRampToValueAtTime(0.0, t + d);
+    outG.connect(routeBus || bus.autoPanBus);
+
+    const v = trackVoice(() => { car.stop(); sub.stop(); vib.stop(); });
+    car.start(t); sub.start(t); vib.start(t);
+    car.stop(t + d + 0.03); sub.stop(t + d + 0.03); vib.stop(t + d + 0.03);
+    car.onended = () => {
+      untrackVoice(v);
+      car.disconnect(); sub.disconnect(); subG.disconnect(); vib.disconnect(); vibG.disconnect(); outG.disconnect();
+      bps.forEach(({ bp, fg }) => { bp.disconnect(); fg.disconnect(); });
+    };
+  }
+
   function playBass(midi, t, dur, voice, vol) {
     const bus = trackBus; if (!bus) return;
     const d = Math.max(dur, 0.08), f0 = midiToFreq(midi);
@@ -539,6 +676,31 @@ export const AudioEngine = (() => {
       const v = trackVoice(() => { o1.stop(); o2.stop(); });
       o1.start(t); o2.start(t); o1.stop(t + d + 0.03); o2.stop(t + d + 0.03);
       o1.onended = () => { untrackVoice(v); o1.disconnect(); o2.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'offbeatEDM') {
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), sub = ctx.createOscillator();
+      o1.type = 'sawtooth'; o2.type = 'sawtooth'; sub.type = 'sine';
+      o1.frequency.setValueAtTime(f0, t); o2.frequency.setValueAtTime(f0, t); sub.frequency.setValueAtTime(f0 * 0.5, t);
+      o1.detune.value = -10; o2.detune.value = 10;
+      f.Q.value = 2.8; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(240, t + Math.min(d, 0.22));
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.26, t + 0.008); g.gain.linearRampToValueAtTime(0.0, t + d);
+      o1.connect(f); o2.connect(f); f.connect(g); sub.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => { o1.stop(); o2.stop(); sub.stop(); });
+      o1.start(t); o2.start(t); sub.start(t);
+      o1.stop(t + d + 0.03); o2.stop(t + d + 0.03); sub.stop(t + d + 0.03);
+      o1.onended = () => { untrackVoice(v); o1.disconnect(); o2.disconnect(); sub.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'rollingTrance') {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t);
+      f.Q.value = 3.2; f.frequency.setValueAtTime(2100, t); f.frequency.exponentialRampToValueAtTime(195, t + Math.min(d * 0.85, 0.11));
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.28, t + 0.005); g.gain.linearRampToValueAtTime(0.0, t + d);
+      o.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + d + 0.02);
+      o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
       return;
     }
     const o = ctx.createOscillator();
@@ -570,18 +732,28 @@ export const AudioEngine = (() => {
   function playChord(notes, t, dur, voice, vol) {
     const bus = trackBus; if (!bus) return;
     const amp = (vol * 0.12) / Math.sqrt(notes.length);
-    const d = voice === 'dubStab' ? Math.min(dur, 0.24) : (voice === 'houseOrgan' ? Math.min(dur, 0.34) : Math.max(dur, 0.2));
+    const d = voice === 'dubStab' ? Math.min(dur, 0.24)
+      : (voice === 'houseOrgan' ? Math.min(dur, 0.34)
+        : (voice === 'tranceGate' ? Math.min(dur, 0.22) : Math.max(dur, 0.2)));
     notes.forEach((m, i) => {
       const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       o.type = (voice === 'rhodes' || voice === 'houseOrgan') ? 'triangle' : 'sawtooth';
       o.frequency.setValueAtTime(midiToFreq(m), t);
-      o.detune.value = (i % 2 === 0 ? 1 : -1) * (voice === 'supersaw' ? 16 : (voice === 'tapeBrass' ? 9 : 4));
+      o.detune.value = (i % 2 === 0 ? 1 : -1) * ((voice === 'supersaw' || voice === 'tranceGate' || voice === 'futureSwell') ? 16 : (voice === 'tapeBrass' ? 9 : 4));
       f.type = 'lowpass';
       if (voice === 'dubStab') { f.Q.value = 5.5; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(320, t + d); }
+      else if (voice === 'tranceGate') { f.Q.value = 2.4; f.frequency.setValueAtTime(3600, t); f.frequency.exponentialRampToValueAtTime(620, t + d); }
+      else if (voice === 'futureSwell') {
+        f.Q.value = 2.6;
+        f.frequency.setValueAtTime(340, t);
+        f.frequency.exponentialRampToValueAtTime(3600, t + Math.min(0.28, d * 0.42));
+        f.frequency.exponentialRampToValueAtTime(780, t + d);
+      }
       else if (voice === 'tapeBrass') { f.frequency.setValueAtTime(420, t); f.frequency.linearRampToValueAtTime(1650, t + Math.min(0.45, d * 0.5)); }
       else { f.frequency.setValueAtTime(voice === 'darkDrone' ? 460 : (voice === 'houseOrgan' ? 2100 : 1700), t); }
       const st = t + (voice === 'rhodes' ? i * 0.012 : 0);
-      const atk = (voice === 'supersaw' || voice === 'darkDrone' || voice === 'tapeBrass') ? 0.20 : 0.015;
+      const atk = voice === 'futureSwell' ? Math.min(0.18, d * 0.35)
+        : ((voice === 'supersaw' || voice === 'darkDrone' || voice === 'tapeBrass') ? 0.20 : 0.012);
       g.gain.setValueAtTime(0.0, st); g.gain.linearRampToValueAtTime(amp, st + atk); g.gain.linearRampToValueAtTime(0.0, st + d);
       o.connect(f); f.connect(g); g.connect(bus.synthBus);
       const v = trackVoice(() => o.stop());
@@ -593,6 +765,12 @@ export const AudioEngine = (() => {
   function playLead(midi, t, dur, voice, vol) {
     const bus = trackBus; if (!bus) return;
     const d = Math.max(dur, 0.09), f0 = midiToFreq(midi);
+    if (voice === 'talkboxLead') {
+      const vA = Math.abs(Math.round(midi)) % VOWEL_FORMANTS.length;
+      const vB = (vA + 2) % VOWEL_FORMANTS.length;
+      playFormantVoice(midi, t, d, vol * 0.92, vA, vB, 1.5, bus.autoPanBus);
+      return;
+    }
     if (voice === 'karplusPluck') {
       const len = Math.max(1, Math.floor(ctx.sampleRate * Math.min(d, 0.8)));
       const period = Math.max(2, Math.round(ctx.sampleRate / f0));
@@ -666,6 +844,20 @@ export const AudioEngine = (() => {
 
   function playChoir(notes, t, dur, voice, vol) {
     const bus = trackBus; if (!bus) return;
+    if (voice === 'edmVocalChops') {
+      const m = notes[0] || 60;
+      const vA = Math.abs(Math.round(m + barCount)) % VOWEL_FORMANTS.length;
+      const vB = (vA + 1) % VOWEL_FORMANTS.length;
+      playFormantVoice(m, t, Math.min(dur, 0.30), vol * 1.05, vA, vB, 2.0, bus.autoPanBus);
+      return;
+    }
+    if (voice === 'vocalStabs') {
+      const m = notes[0] || 60;
+      const vA = (barCount % 2 === 0) ? 1 : 4; // Eh->Ah ("Hey!") or Oo->Oh ("Ooh!")
+      const vB = (barCount % 2 === 0) ? 0 : 3;
+      playFormantVoice(m, t, Math.min(dur, 0.22), vol * 1.15, vA, vB, 1.5, bus.synthBus);
+      return;
+    }
     const d = voice === 'vocalChops' ? Math.min(dur, 0.22) : Math.max(dur, 0.3);
     const fm = voice === 'darkOoh' ? [320, 720, 2250] : (voice === 'vocoderDrone' ? [450, 1450, 2800] : (voice === 'vocalChops' ? [750, 1250, 2700] : [600, 1400, 2600]));
     const amp = (vol * 0.105) / Math.sqrt(Math.min(notes.length, 3));
@@ -765,34 +957,95 @@ export const AudioEngine = (() => {
       MidiState.record('atmo', 36, state.atmo.vol, t, stepDur * 15, st, barCount, null, state.atmo.voice.slice(0, 6).toUpperCase());
     }
 
-    if (st === 0 || (state.chords.voice === 'dubStab' && (st === 6 || st === 12)) || (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11))) {
+    if (st === 0
+      || (state.chords.voice === 'dubStab' && (st === 6 || st === 12))
+      || (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11))
+      || (state.chords.voice === 'tranceGate' && (st === 3 || st === 6 || st === 8 || st === 11 || st === 14))
+      || (state.chords.voice === 'futureSwell' && st === 8)) {
       if (isStemActive('chords')) {
-        const cdur = state.chords.voice === 'dubStab' ? stepDur * 1.5 : (state.chords.voice === 'houseOrgan' ? stepDur * 2 : stepDur * 14);
+        const cdur = state.chords.voice === 'dubStab' ? stepDur * 1.5
+          : (state.chords.voice === 'houseOrgan' ? stepDur * 2
+            : (state.chords.voice === 'tranceGate' ? stepDur * 1.35
+              : (state.chords.voice === 'futureSwell' ? stepDur * 7.2 : stepDur * 14)));
         playChord(chord, t, cdur, state.chords.voice, state.chords.vol);
         chord.forEach(m => MidiState.record('chords', m, state.chords.vol, t, cdur, st, barCount, null, chordName));
       }
     }
 
     if (isStemActive('choir')) {
-      if (state.choir.voice === 'vocalChops') {
+      const cv = state.choir.voice;
+      if (cv === 'edmVocalChops') {
+        const chopSteps = barCount % 2 === 0 ? [0, 3, 6, 10, 14] : [0, 3, 6, 11, 14];
+        if (chopSteps.includes(st)) {
+          const idx = (chopSteps.indexOf(st) + barCount * 2) % scale.length;
+          const n = scale[idx] + (barCount % 2 === 1 && st >= 10 ? 12 : 0);
+          playChoir([n], t, stepDur * 2.1, 'edmVocalChops', state.choir.vol);
+          MidiState.record('choir', n, state.choir.vol, t, stepDur * 2.0, st, barCount, null, midiToNoteName(n));
+        }
+      } else if (cv === 'vocalStabs') {
+        if (st === 6 || st === 14 || (barCount % 2 === 1 && st === 12)) {
+          const n = scale[(st === 6 ? 2 : 0)] + (st === 14 ? 12 : 0);
+          playChoir([n], t, stepDur * 1.5, 'vocalStabs', state.choir.vol);
+          MidiState.record('choir', n, state.choir.vol, t, stepDur * 1.4, st, barCount, null, st === 6 ? 'HEY!' : 'OOH!');
+        }
+      } else if (cv === 'vocalChops') {
         if (st === 0 || st === 6 || st === 10 || st === 14) {
           const n = scale[st % scale.length];
           playChoir([n], t, stepDur * 2.2, 'vocalChops', state.choir.vol);
           MidiState.record('choir', n, state.choir.vol, t, stepDur * 2, st, barCount, null, midiToNoteName(n));
         }
       } else if (st === 0) {
-        playChoir(chord, t, stepDur * 15.5, state.choir.voice, state.choir.vol);
+        playChoir(chord, t, stepDur * 15.5, cv, state.choir.vol);
         MidiState.record('choir', chord[0] + 12, state.choir.vol, t, stepDur * 14, st, barCount, null, chordName);
       }
     }
 
     if (isStemActive('drums') && arr.name !== 'BREAKDOWN') {
       const dv = state.drums.voice, v = state.drums.vol;
+      const isFillBar = (barCount % 4 === 3);
       const logDrum = (m, dt, lbl) => MidiState.record('drums', m, v, t, stepDur * 0.75, st, barCount, dt, lbl);
       if (arr.name === 'BUILD') {
         const rate = arr.bar >= 3 ? 1 : (arr.bar >= 2 ? 2 : 4);
         if (st % rate === 0) { playSnare(t, v * (0.35 + arr.progress * 0.55), 1400 + arr.progress * 900, 0.1); logDrum(38, 'snare', 'SNR'); }
         if (st % 4 === 0 && arr.bar < 3) { playKick(t, v * 0.8, 52); logDrum(36, 'kick', 'KICK'); }
+      } else if (dv === 'festivalEDM') {
+        if (st === 0 && (barCount % 4 === 0 || (arr.name === 'DROP' && arr.bar === 0))) { playCrash(t, v * 0.9); logDrum(49, 'perc', 'CRSH'); }
+        if (isFillBar && st >= 12) {
+          playSnare(t, v * (0.55 + (st - 12) * 0.12), 1600 + (st - 12) * 200, 0.11);
+          playTom(t, v * 0.65, 210 - (st - 12) * 26);
+          logDrum(38, 'snare', 'FILL');
+        } else {
+          if (st % 4 === 0) { playKick(t, v * 1.05, 56); logDrum(36, 'kick', 'KICK'); }
+          if (st === 4 || st === 12) { playClap(t, v * 0.95); playSnare(t, v * 0.45, 1900, 0.10); logDrum(39, 'snare', 'CLAP'); }
+          if (st % 4 === 2) { playHat(t, v * 0.58, true, false); logDrum(46, 'hat', 'OHAT'); }
+          else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
+        }
+      } else if (dv === 'berlinRumble') {
+        if (st === 0 && barCount % 8 === 0) { playCrash(t, v * 0.7); logDrum(49, 'perc', 'CRSH'); }
+        if (st % 4 === 0) { playRumbleKick(t, v * 1.05, stepDur); logDrum(36, 'kick', 'RMBL'); }
+        if (st === 4 || st === 12) { playClap(t, v * 0.72); logDrum(39, 'snare', 'CLAP'); }
+        if (st % 4 === 2) { playHat(t, v * 0.52, true, true); logDrum(46, 'hat', 'RIDE'); }
+        else { playHat(t, v * (st % 2 === 1 ? 0.30 : 0.18), false, false); logDrum(42, 'hat', 'HAT'); }
+      } else if (dv === 'melodicHouse') {
+        if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.65); logDrum(49, 'perc', 'CRSH'); }
+        if (st % 4 === 0) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
+        if (st === 4 || st === 12) { playClap(t, v * 0.78); logDrum(39, 'snare', 'CLAP'); }
+        if (st % 4 === 2) { playHat(t, v * 0.42, true, false); logDrum(46, 'hat', 'OHAT'); }
+        else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (st === 11 || (isFillBar && st === 14)) { playTom(t, v * 0.55, st === 11 ? 155 : 120); logDrum(45, 'perc', 'TOM'); }
+      } else if (dv === 'trapFuture') {
+        if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
+        if (st === 0 || st === 10 || (barCount % 2 === 1 && st === 6)) { playKick(t, v * 1.02, 46); logDrum(36, 'kick', 'KICK'); }
+        if (st === 8) { playSnare(t, v * 0.92, 1850, 0.14); playClap(t, v * 0.85); logDrum(38, 'snare', 'SNR'); }
+        if (st >= 12 && isFillBar) {
+          // Rapid 32nd-note trap hi-hat roll!
+          playHat(t, v * 0.36, false, false);
+          playHat(t + stepDur * 0.5, v * 0.28, false, false);
+          logDrum(42, 'hat', 'ROLL');
+        } else if (st % 2 === 0 || st === 15) {
+          playHat(t, v * 0.32, st === 14, false);
+          logDrum(st === 14 ? 46 : 42, 'hat', st === 14 ? 'OHAT' : 'HAT');
+        }
       } else if (dv === 'techno909') {
         if (st % 4 === 0) { playKick(t, v, 54); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.8, 1750, 0.14); logDrum(38, 'snare', 'SNR'); }
@@ -823,14 +1076,27 @@ export const AudioEngine = (() => {
 
     if (isStemActive('bass') && arr.name !== 'BREAKDOWN') {
       const root = chord[0] - 12;
-      if (state.bass.voice === 'acid303' || state.bass.voice === 'synthwavePluck') {
+      const bv = state.bass.voice;
+      if (bv === 'offbeatEDM') {
+        if (st % 4 === 2 || st === 0) {
+          const n = root + ((st === 6 || st === 14) ? 12 : 0);
+          playBass(n, t, stepDur * 1.75, bv, state.bass.vol);
+          MidiState.record('bass', n, state.bass.vol, t, stepDur * 1.7, st, barCount, null, midiToNoteName(n));
+        }
+      } else if (bv === 'rollingTrance') {
+        if (st % 4 !== 0) {
+          const n = root + (st === 15 ? 12 : 0);
+          playBass(n, t, stepDur * 0.92, bv, state.bass.vol);
+          MidiState.record('bass', n, state.bass.vol, t, stepDur * 0.9, st, barCount, null, midiToNoteName(n));
+        }
+      } else if (bv === 'acid303' || bv === 'synthwavePluck') {
         if (st % 2 === 0) {
           const n = root + (st % 4 === 2 ? 12 : 0);
-          playBass(n, t, stepDur * 1.6, state.bass.voice, state.bass.vol);
+          playBass(n, t, stepDur * 1.6, bv, state.bass.vol);
           MidiState.record('bass', n, state.bass.vol, t, stepDur * 1.6, st, barCount, null, midiToNoteName(n));
         }
-      } else if (st === 0 || st === 10 || (state.bass.voice === 'neuroGrowl' && st === 6)) {
-        playBass(root, t, stepDur * 5.2, state.bass.voice, state.bass.vol);
+      } else if (st === 0 || st === 10 || (bv === 'neuroGrowl' && st === 6) || (state.drums.voice === 'trapFuture' && barCount % 2 === 1 && st === 6)) {
+        playBass(root, t, stepDur * 5.2, bv, state.bass.vol);
         MidiState.record('bass', root, state.bass.vol, t, stepDur * 5.0, st, barCount, null, midiToNoteName(root));
       }
     }
@@ -847,10 +1113,13 @@ export const AudioEngine = (() => {
     }
 
     if (isStemActive('lead')) {
-      if (st % 2 === 0 && Math.random() < (0.18 + (state.lead.density || 0.5) * 0.68)) {
-        const note = scale[leadIdx % scale.length];
-        playLead(note, t, stepDur * 2.1, state.lead.voice, state.lead.vol);
-        MidiState.record('lead', note, state.lead.vol, t, stepDur * 2.0, st, barCount, null, midiToNoteName(note));
+      const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55);
+      const cell = motif[(barCount % 2) * 16 + st];
+      if (cell) {
+        const note = scale[cell.deg % scale.length] + cell.oct;
+        const ldur = stepDur * cell.durSteps;
+        playLead(note, t, ldur, state.lead.voice, state.lead.vol * (cell.accent ? 1.0 : 0.84));
+        MidiState.record('lead', note, state.lead.vol, t, ldur, st, barCount, null, midiToNoteName(note));
         leadIdx++;
       }
     }

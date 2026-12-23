@@ -148,13 +148,13 @@ export const AetherRelay = (() => {
         catalog: {
           scales: ['minor', 'dorian', 'phrygian', 'harmonic_minor', 'pentatonic'],
           voices: {
-            drums: ['lofi', 'techno909', 'phonk', 'dnbBreak', 'industrial', 'ukGarage'],
-            bass: ['sub808', 'reese', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808'],
-            chords: ['rhodes', 'darkDrone', 'dubStab', 'supersaw', 'houseOrgan', 'tapeBrass'],
-            lead: ['flute', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar'],
+            drums: ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage'],
+            bass: ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808'],
+            chords: ['rhodes', 'supersaw', 'tranceGate', 'futureSwell', 'darkDrone', 'dubStab', 'houseOrgan', 'tapeBrass'],
+            lead: ['flute', 'talkboxLead', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar'],
             arp: ['trance16th', 'synthwaveArp', 'acidSeq', 'glassArp', 'cyberPulse'],
             bells: ['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox'],
-            choir: ['whisperPad', 'darkOoh', 'vocalChops', 'vocoderDrone'],
+            choir: ['edmVocalChops', 'vocalStabs', 'vocalChops', 'whisperPad', 'darkOoh', 'vocoderDrone'],
             perc: ['shakerRim', 'phonkCowbell', 'glitchClicks', 'tribalConga', 'riserHits'],
             atmo: ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind']
           },
