@@ -54,6 +54,33 @@ Two quick fixes from the expansion brief are ALREADY HANDLED — do not redo:
    he loved it, so it graduated to a permanent preset with the exact live
    settings. Preset count is now 19.
 
+## Queued: Voice Pack 1 (Will approved the list 2026-12-23 — NOT built yet)
+
+New voices, aimed at gaps proven in live sessions. Each voice = one recipe
+in js/audio-engine.js + its name in the catalogs (js/relay.js,
+worker/src/index.js, js/ai-providers.js / js/ui.js prompt strings):
+
+- drums: **metalKit** (double-kick tech-metal — Archspire session had to
+  borrow 'industrial'), **breakcore** (chopped frantic breaks), **boomBap**
+  (dusty 90s punch, harder than lofi)
+- bass: **djentBass** (tight clanky picked metal bass), **slapBass**
+  (funk slap — the mixolydian preset wants it)
+- chords: **nylonPluck** (nylon guitar chords — Polyphia's home texture),
+  **stringSection** (orchestral pad), **trancePiano** (bright driving piano),
+  **grandPiano** (acoustic piano — Avicii-style EDM composes on piano;
+  there is currently NO piano voice anywhere in the app)
+- lead: **nylonLead**, **saxLead** (house/city-pop), **theremin** (cosmos
+  corner), **supersawLead** (festival melody lead — supersaw exists only
+  as a chords voice today)
+- arp: **harpGliss**; bells: **vibraphone**; perc: **taiko**,
+  **orchestraHit**; atmo: **spaceshipHum** (Cosmos Drift asked for it),
+  **forestFloor**; choir: **gregorian**, **formantChoir**
+
+Related gap found the same day: **there is no major (ionian) scale** in
+SCALES — happy EDM (Avicii et al.) is straight major; lydian/mixolydian
+only approximate it. One line in SCALES + catalog strings when someone is
+in there next. A major pentatonic is missing for the same reason.
+
 ## Still open from the expansion brief (Will has the full brief via Muse)
 
 - **Chord progressions (flagship)** — progression data in state, consumed by
