@@ -1,4 +1,4 @@
-import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.5.2';
+import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.6.0';
 
 // =========================================================================
 // 3. REAL-TIME MIDI EVENT RING BUFFER & 16-STEP MATRIX STATE
@@ -184,8 +184,8 @@ export const MidiVisualizer = (() => {
     const g = canvas.getContext('2d');
     g.clearRect(0, 0, w, h);
 
-    const keyW = Math.round(30 * dpr);
-    const drumH = Math.round(42 * dpr);
+    const keyW = Math.round(44 * dpr);
+    const drumH = Math.round(50 * dpr);
     const rollH = h - drumH;
     const rollW = w - keyW;
     const now = hooks.getClockTime();
@@ -193,17 +193,21 @@ export const MidiVisualizer = (() => {
     const windowSec = beatSec * (zoomBars * 4);
     const playheadX = keyW + rollW * 0.72;
 
-    g.fillStyle = 'rgba(5, 8, 16, 0.90)';
+    g.fillStyle = 'rgba(5, 8, 16, 0.92)';
     g.fillRect(0, 0, w, h);
 
     const minMidi = 36, maxMidi = 84, span = maxMidi - minMidi;
     const rowH = rollH / span;
 
-    // Subtle octave highlight rows
+    // Subtle octave & pitch highlight rows
     for (let m = minMidi; m <= maxMidi; m++) {
       const y = rollH - ((m - minMidi + 1) * rowH);
-      if (m % 12 === 0) {
-        g.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      const pc = m % 12;
+      if (pc === 0) {
+        g.fillStyle = 'rgba(56, 189, 248, 0.12)';
+        g.fillRect(keyW, y, rollW, Math.max(1, rowH));
+      } else if (pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10) {
+        g.fillStyle = 'rgba(0, 0, 0, 0.22)';
         g.fillRect(keyW, y, rollW, Math.max(1, rowH));
       }
     }
@@ -283,21 +287,26 @@ export const MidiVisualizer = (() => {
       }
     }
 
-    // Slim piano keys on left edge
+    // Crisp legible piano keys on left edge
     g.fillStyle = '#0b1120';
     g.fillRect(0, 0, keyW, rollH);
-    g.font = `${Math.round(7.5 * dpr)}px "JetBrains Mono", monospace`;
+    const labelFontPx = Math.max(9, Math.round(9.5 * dpr));
+    g.font = `600 ${labelFontPx}px "JetBrains Mono", monospace`;
     for (let m = minMidi; m < maxMidi; m++) {
       const y = rollH - ((m - minMidi + 1) * rowH);
       const pc = m % 12;
       const isBlack = pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10;
-      g.fillStyle = isBlack ? '#1e293b' : '#cbd5e1';
-      g.fillRect(0, y, isBlack ? keyW * 0.62 : keyW - 1, Math.max(1, rowH - 0.5));
+      g.fillStyle = isBlack ? '#1e293b' : (pc === 0 ? '#bae6fd' : '#e2e8f0');
+      g.fillRect(0, y, isBlack ? keyW * 0.58 : keyW - 1, Math.max(1.5, rowH - 0.5));
       if (pc === 0) {
         g.fillStyle = '#0f172a';
-        g.fillText('C' + (Math.floor(m / 12) - 1), 2 * dpr, y + rowH * 0.9);
+        const octLabel = 'C' + (Math.floor(m / 12) - 1);
+        g.fillText(octLabel, 4 * dpr, y + Math.max(rowH * 0.85, labelFontPx * 0.75));
       }
     }
+    g.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    g.lineWidth = dpr;
+    g.beginPath(); g.moveTo(keyW, 0); g.lineTo(keyW, rollH); g.stroke();
 
     // Glowing cyan vertical playhead
     g.strokeStyle = '#22d3ee';

@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-title" content="VibeStudio" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22VibeStudio%22%2C%22short_name%22%3A%22VibeStudio%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%2305060b%22%2C%22theme_color%22%3A%22%2305060b%22%7D" />
-  <title>VibeStudio v2.5.2 — 9-Stem AI Synth &amp; Combo MIDI Visualizer</title>
+  <title>VibeStudio v2.6.0 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./css/styles.css?v=2.5.2" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.6.0" />
 
   <!-- STANDALONE BOOT WATCHDOG -->
   <script>
@@ -87,7 +87,7 @@
         <div class="flex items-center gap-1.5">
           <span id="trackTitle" class="text-xs sm:text-sm font-semibold text-white truncate">Midnight Lo-Fi</span>
           <span id="sectionBadge" class="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">GROOVE</span>
-          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.5.2</span>
+          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.6</span>
         </div>
         <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
           <span id="bpmBadge" class="font-mono text-sky-300">76 BPM</span>
@@ -157,14 +157,14 @@
         <button id="hudCloseBtn" data-tip="Unpin and hide the floating MIDI HUD." class="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-300">✕</button>
       </div>
     </div>
-    <div class="p-2 bg-black/30">
-      <canvas id="hudMidiCanvas" class="w-full h-36 sm:h-40 rounded-xl block bg-slate-950/75"></canvas>
-      <div id="hudMatrixWrap" class="hidden space-y-1 max-h-40 overflow-y-auto no-scrollbar"></div>
+    <div class="p-2.5 bg-black/30">
+      <canvas id="hudMidiCanvas" class="w-full h-48 sm:h-56 rounded-xl block bg-slate-950/75"></canvas>
+      <div id="hudMatrixWrap" class="hidden space-y-1.5"></div>
     </div>
   </aside>
 
   <!-- BOTTOM COLLAPSIBLE CONTROL DOCK -->
-  <section id="controlDock" class="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-2xl glass rounded-3xl overflow-hidden flex flex-col max-h-[72vh]">
+  <section id="controlDock" class="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-2xl glass rounded-3xl overflow-hidden flex flex-col max-h-[78vh]">
     <!-- Dock Handle -->
     <button id="dockToggleBtn" data-tip="Collapse or expand the studio dock." class="w-full py-2 flex items-center justify-center gap-2 hover:bg-white/5 transition" aria-label="Collapse or expand dock">
       <span class="w-10 h-1 rounded-full bg-slate-500/70"></span>
@@ -192,9 +192,24 @@
         <div>
           <div class="flex items-center justify-between mb-1.5">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">15 Curated Starter Presets</span>
-            <span id="swapStatus" class="text-[10px] font-mono text-sky-300">Disposable Bus Swap</span>
+            <span id="swapStatus" class="text-[10px] font-mono text-sky-300"></span>
           </div>
           <div id="presetsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5"></div>
+        </div>
+
+        <!-- My Saved Tracks Library -->
+        <div class="glass-soft rounded-2xl p-2.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">My Saved Tracks</span>
+            <div class="flex items-center gap-1.5">
+              <input id="saveTrackNameInput" type="text" placeholder="Track name..." class="w-32 sm:w-40 bg-black/45 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/70" />
+              <button id="saveTrackBtn" type="button" data-tip="Save the current track (synth voices, FX, visuals, melody hook, and custom DAW notes) to your browser library." class="px-2.5 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold active:scale-95 transition">💾 Save</button>
+              <button id="exportLibBtn" type="button" data-tip="Download all your saved tracks as a backup .json pack to share or move devices." class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] text-slate-200">Export</button>
+              <button id="importLibBtn" type="button" data-tip="Import a previously exported VibeStudio .json track pack into your library." class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] text-slate-200">Import</button>
+              <input id="importLibFile" type="file" accept=".json,application/json" class="hidden" />
+            </div>
+          </div>
+          <div id="savedTracksGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
         </div>
 
         <!-- Performance Pads & Auto-DJ -->
@@ -219,15 +234,15 @@
       <!-- TAB 2: 9-STEM MIXER -->
       <div id="tab-mixer" class="tab-panel hidden space-y-3">
         <div class="glass-soft rounded-2xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-center text-xs">
-          <div>
+          <div data-tip="Tempo in Beats Per Minute (55–180 BPM). Automatically syncs drums, arps, and stereo delay timing.">
             <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>BPM</span><span id="bpmSliderVal" class="font-mono text-sky-300">76</span></div>
             <input id="bpmSlider" type="range" min="55" max="180" step="1" value="76" />
           </div>
-          <div>
+          <div data-tip="Swing: Delays every other 16th note for a bouncy, human groove instead of a rigid robot grid. 0% = straight EDM/techno, 12–18% = lo-fi or UK garage shuffle.">
             <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Swing</span><span id="swingSliderVal" class="font-mono text-sky-300">14%</span></div>
             <input id="swingSlider" type="range" min="0" max="0.35" step="0.01" value="0.14" />
           </div>
-          <div>
+          <div data-tip="Musical Key & Scale: All chords, basslines, melody hooks, vocals, and DIY DAW scale-lock notes stay strictly in key.">
             <label class="block text-[10px] text-slate-400 mb-1">Key &amp; Scale</label>
             <div class="flex gap-1">
               <select id="keySelect" class="w-1/3 bg-black/50 border border-white/15 rounded-lg px-1 py-1 text-[11px] text-white"></select>
@@ -235,8 +250,8 @@
             </div>
           </div>
           <div class="flex items-center justify-end">
-            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="When enabled, preset/vibe switches wait cleanly for the next bar boundary before crossfading.">
-              <input id="barQuantizeToggle" type="checkbox" class="accent-sky-400" />
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="Bar-Quantize (ON by default): Waits cleanly for the next bar beat 1 before crossfading to a new preset or saved track, like a DJ deck.">
+              <input id="barQuantizeToggle" type="checkbox" checked class="accent-sky-400" />
               <span>Bar-Quantize</span>
             </label>
           </div>
@@ -251,7 +266,59 @@
         </div>
       </div>
 
-      <!-- TAB 3: COMBO MIDI VISUALIZER -->
+      <!-- TAB 3: FX RACK -->
+      <div id="tab-fx" class="tab-panel hidden space-y-3">
+        <div class="glass-soft rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Audio FX Rack</span>
+            <span class="text-[10px] font-mono text-emerald-300">Soft-Clip → Limiter → Master Vol</span>
+          </div>
+          <div id="fxRackGrid" class="grid grid-cols-2 gap-x-3.5 gap-y-2.5 text-xs"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: DIY DAW STUDIO -->
+      <div id="tab-daw" class="tab-panel hidden space-y-2.5">
+        <div class="glass-soft rounded-2xl p-2.5 space-y-2 text-xs">
+          <div id="dawStemPills" class="flex flex-wrap items-center gap-1"></div>
+          <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/10">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="dawModeBtn" type="button" data-tip="Switch this stem between Auto (AI/generative engine) and Custom (your hand-edited DIY notes below)." class="px-2.5 py-1 rounded-xl text-[11px] font-semibold border bg-white/10 border-white/15 text-slate-200">Mode: Auto (AI)</button>
+              <button id="dawCaptureBtn" type="button" data-tip="Snapshot the current AI/preset pattern for this stem into editable notes and switch it to Custom mode." class="px-2.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 text-[11px] font-semibold">Capture AI</button>
+              <button id="dawClearBtn" type="button" data-tip="Erase all custom notes on the currently selected stem." class="px-2 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-[11px]">Clear</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="dawBarsBtn" type="button" data-tip="Toggle pattern length between 1 Bar (16 steps) and 2 Bars (32 steps) for this stem." class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-sky-200">1 Bar</button>
+              <div id="dawBarPageWrap" class="hidden flex rounded-lg bg-black/50 p-0.5 border border-white/10 text-[10px] font-mono">
+                <button id="dawPageBar1" type="button" class="px-2 py-0.5 rounded-md bg-sky-500 text-white font-semibold">Bar 1</button>
+                <button id="dawPageBar2" type="button" class="px-2 py-0.5 rounded-md text-slate-300">Bar 2</button>
+              </div>
+              <div id="dawMelodicTools" class="hidden flex items-center gap-1.5">
+                <select id="dawNoteLenSelect" data-tip="Length of each newly placed note (1/16 = short stab, 1/8 = punchy riff, 1/4 = beat, 1/2 = held chord/pad)." class="bg-black/50 border border-white/15 rounded-lg px-1.5 py-1 font-mono text-[10px] text-white">
+                  <option value="1">1/16</option>
+                  <option value="2" selected>1/8</option>
+                  <option value="4">1/4</option>
+                  <option value="8">1/2</option>
+                </select>
+                <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer" data-tip="Scale Only: Hides out-of-key notes so every note you click sounds harmonious with your track.">
+                  <input id="dawScaleOnlyToggle" type="checkbox" checked class="accent-sky-400" />
+                  <span>Scale</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-soft rounded-2xl p-2 space-y-1.5">
+          <div class="flex items-center justify-between px-1">
+            <span id="dawGridHint" class="text-[10px] font-mono text-cyan-300">DRUM SEQUENCER • Click pads to build beats</span>
+            <span class="text-[10px] font-mono text-slate-400">Saves &amp; Exports to .MID</span>
+          </div>
+          <div id="dawGridContainer" class="space-y-1 max-h-64 overflow-y-auto no-scrollbar pr-0.5 bg-slate-950/75 rounded-xl p-2 border border-white/5"></div>
+        </div>
+      </div>
+
+      <!-- TAB 5: COMBO MIDI VISUALIZER -->
       <div id="tab-midi" class="tab-panel hidden space-y-2.5">
         <div class="glass-soft rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-1.5">
@@ -282,7 +349,7 @@
             <span id="midiPianoStatus" class="text-[10px] font-mono text-cyan-300">BAR 01 : 1 : 01 • LIVE ROLLING PIANO ROLL</span>
             <div id="stemFilterPills" class="flex flex-wrap items-center gap-1"></div>
           </div>
-          <canvas id="midiCanvas" class="w-full h-56 rounded-xl block bg-slate-950/85 border border-white/5"></canvas>
+          <canvas id="midiCanvas" class="w-full h-72 sm:h-80 rounded-xl block bg-slate-950/85 border border-white/5"></canvas>
         </div>
 
         <!-- 16-Step Matrix View -->
@@ -292,17 +359,6 @@
             <span id="midiMatrixStatus" class="text-cyan-300">STEP 01 / 16</span>
           </div>
           <div id="midiMatrixGrid" class="space-y-1.5"></div>
-        </div>
-      </div>
-
-      <!-- TAB 4: FX RACK -->
-      <div id="tab-fx" class="tab-panel hidden space-y-3">
-        <div class="glass-soft rounded-2xl p-3 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">11-Channel Audio FX Rack</span>
-            <span class="text-[10px] font-mono text-emerald-300">Soft-Clip → Limiter → Master Vol</span>
-          </div>
-          <div id="fxRackGrid" class="grid grid-cols-2 gap-x-3.5 gap-y-2.5 text-xs"></div>
         </div>
       </div>
 
@@ -318,35 +374,35 @@
           </div>
 
           <div id="procControls" class="grid grid-cols-2 gap-2 text-xs">
-            <div>
+            <div data-tip="Coordinate Warp: Bends the WebGL shader space (Polar Tunnel, Kaleidoscope, Liquid Ripple, etc.).">
               <label class="block text-[10px] text-slate-400 mb-1">Coordinate Warp (6)</label>
               <select id="warpSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white"></select>
             </div>
-            <div>
+            <div data-tip="Pattern Generator: Picks the visual texture drawn inside the warp (Plasma, Rings, Grid, Orbs, Aurora, Fractal).">
               <label class="block text-[10px] text-slate-400 mb-1">Pattern Generator (6)</label>
               <select id="genSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white"></select>
             </div>
           </div>
 
-          <div id="worldControls" class="hidden text-xs">
+          <div id="worldControls" class="hidden text-xs" data-tip="Choose one of 7 curated full-screen shader worlds.">
             <label class="block text-[10px] text-slate-400 mb-1">Curated World (7)</label>
             <select id="worldSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white"></select>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-center text-xs pt-1">
-            <div>
+            <div data-tip="Animation speed of the WebGL visuals.">
               <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Speed</span><span id="speedVal" class="font-mono text-sky-300">0.85</span></div>
               <input id="speedSlider" type="range" min="0.2" max="2.0" step="0.05" value="0.85" />
             </div>
-            <div>
+            <div data-tip="Audio Reactivity: Controls how strongly kick drums, sub-bass, and highs pulse the visuals.">
               <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Reactivity</span><span id="reactVal" class="font-mono text-sky-300">1.0</span></div>
               <input id="reactSlider" type="range" min="0.2" max="2.0" step="0.05" value="1.0" />
             </div>
-            <div>
+            <div data-tip="Maximum visual brightness cap (helps keep frosted UI panels crisp and comfortable on the eyes).">
               <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>Brightness</span><span id="brightVal" class="font-mono text-sky-300">82%</span></div>
               <input id="brightSlider" type="range" min="0.35" max="1.0" step="0.01" value="0.82" />
             </div>
-            <div>
+            <div data-tip="Shader resolution preset: Auto balances sharpness & battery; Mobile Saver caps resolution; Desktop Ultra renders high-DPI.">
               <label class="block text-[10px] text-slate-400 mb-1">Quality</label>
               <select id="qualitySelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2 py-1 text-xs text-white">
                 <option value="auto">Auto</option>
@@ -409,14 +465,15 @@
       </div>
     </div>
 
-    <!-- Bottom 6-Tab Bar -->
-    <nav class="grid grid-cols-6 border-t border-white/10 bg-black/35 text-[11px] font-medium">
-      <button data-tab="vibe" class="tab-btn py-2.5 text-sky-400 font-semibold">Vibe</button>
-      <button data-tab="mixer" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">Mixer</button>
-      <button data-tab="midi" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">MIDI</button>
-      <button data-tab="fx" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">FX</button>
-      <button data-tab="visuals" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">Visuals</button>
-      <button data-tab="json" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">JSON</button>
+    <!-- Bottom 7-Tab Bar -->
+    <nav class="grid grid-cols-7 border-t border-white/10 bg-black/35 text-[11px] font-medium">
+      <button data-tab="vibe" data-tip="AI Conductor, 15 Starter Presets, My Saved Tracks, and Arrangement Pads." class="tab-btn py-2.5 text-sky-400 font-semibold">Vibe</button>
+      <button data-tab="mixer" data-tip="BPM, Swing, Key/Scale, Bar-Quantize, and 9-Stem Mixer." class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">Mixer</button>
+      <button data-tab="fx" data-tip="12-Channel Audio FX Rack (Filter, Reverb, Delay, Sidechain, Overdrive, etc.)." class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">FX</button>
+      <button data-tab="daw" data-tip="DIY DAW Studio: Clickable Drum Sequencer & Piano Roll to craft your own beats and melodies." class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">DAW</button>
+      <button data-tab="midi" data-tip="Live Rolling Piano Roll, 16-Step Matrix, Pinned HUD, and Multi-Track .MID Export." class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">MIDI</button>
+      <button data-tab="visuals" data-tip="6×6 Procedural WebGL Visual Synth, 7 Curated Worlds, and 4-Color Palette Studio." class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">Visuals</button>
+      <button data-tab="json" data-tip="Inspect, copy, share, or live-edit the raw VibeStudio JSON state." class="tab-btn py-2.5 text-slate-400 hover:text-slate-200">JSON</button>
     </nav>
   </section>
 
@@ -424,7 +481,7 @@
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
     <div class="glass rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.5.2 Settings</h2>
+        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.6.0 Settings</h2>
         <button id="closeSettingsBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200">✕</button>
       </div>
 
@@ -628,6 +685,6 @@
   </div>
 
   <!-- MAIN APPLICATION ES MODULE ENTRY -->
-  <script type="module" src="./js/main.js?v=2.5.2"></script>
+  <script type="module" src="./js/main.js?v=2.6.0"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.5.2';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.6.0';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -183,8 +183,31 @@ export function buildMidiBytes(options) {
   const tracks = [buildTrackChunk(conductorEvents)];
   let totalNotes = 0;
 
+  function emitCustomTrack(stem, ch, trackLabel, prog) {
+    const cp = state.customPatterns && state.customPatterns[stem];
+    if (!cp || !cp.enabled) return false;
+    const evs = [metaTrackName(`${trackLabel} [Custom]`)];
+    if (prog !== null && prog !== undefined) evs.push(programChangeEvent(ch, prog));
+    const patBars = cp.bars === 2 ? 2 : 1;
+    let count = 0;
+    for (let bar = 0; bar < bars; bar++) {
+      const pBar = bar % patBars;
+      (cp.notes || []).forEach(n => {
+        if (!n) return;
+        const nBar = Math.floor(n.step / 16);
+        if (nBar !== pBar) return;
+        const st = n.step % 16;
+        const durSteps = (stem === 'drums' || stem === 'perc') ? 0.75 : clamp(n.dur, 0.5, 16, 1.5);
+        addNote(evs, ch, n.midi, stemVel(stem, clamp(n.vel, 0.25, 1.1, 0.85)), stepTick(bar, st), STEP_TICKS * durSteps, totalTicks);
+        count++;
+      });
+    }
+    if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
+    return true;
+  }
+
   // 1. Drums Track (GM Channel 10 -> index 9)
-  if (isIncluded('drums')) {
+  if (isIncluded('drums') && !emitCustomTrack('drums', 9, `Drums (${state.drums.voice})`, null)) {
     const evs = [metaTrackName(`Drums (${state.drums.voice})`)];
     const dv = state.drums.voice;
     const ch = 9;
@@ -265,7 +288,7 @@ export function buildMidiBytes(options) {
   }
 
   // 2. Bass Track (Channel 0)
-  if (isIncluded('bass')) {
+  if (isIncluded('bass') && !emitCustomTrack('bass', 0, `Bass (${state.bass.voice})`, stemProgram('bass', state.bass.voice))) {
     const ch = 0;
     const evs = [metaTrackName(`Bass (${state.bass.voice})`), programChangeEvent(ch, stemProgram('bass', state.bass.voice))];
     let count = 0;
@@ -301,7 +324,7 @@ export function buildMidiBytes(options) {
   }
 
   // 3. Chords Track (Channel 1)
-  if (isIncluded('chords')) {
+  if (isIncluded('chords') && !emitCustomTrack('chords', 1, `Chords (${state.chords.voice})`, stemProgram('chords', state.chords.voice))) {
     const ch = 1;
     const evs = [metaTrackName(`Chords (${state.chords.voice})`), programChangeEvent(ch, stemProgram('chords', state.chords.voice))];
     let count = 0;
@@ -330,7 +353,7 @@ export function buildMidiBytes(options) {
   }
 
   // 4. Lead Track (Channel 2 — matches deterministic 2-bar motif hook)
-  if (isIncluded('lead')) {
+  if (isIncluded('lead') && !emitCustomTrack('lead', 2, `Lead (${state.lead.voice})`, stemProgram('lead', state.lead.voice))) {
     const ch = 2;
     const evs = [metaTrackName(`Lead (${state.lead.voice})`), programChangeEvent(ch, stemProgram('lead', state.lead.voice))];
     let count = 0;
@@ -349,7 +372,7 @@ export function buildMidiBytes(options) {
   }
 
   // 5. Arp Track (Channel 3)
-  if (isIncluded('arp')) {
+  if (isIncluded('arp') && !emitCustomTrack('arp', 3, `Arp (${state.arp.voice})`, stemProgram('arp', state.arp.voice))) {
     const ch = 3;
     const evs = [metaTrackName(`Arp (${state.arp.voice})`), programChangeEvent(ch, stemProgram('arp', state.arp.voice))];
     let count = 0;
@@ -373,7 +396,7 @@ export function buildMidiBytes(options) {
   }
 
   // 6. Bells Track (Channel 4)
-  if (isIncluded('bells')) {
+  if (isIncluded('bells') && !emitCustomTrack('bells', 4, `Bells (${state.bells.voice})`, stemProgram('bells', state.bells.voice))) {
     const ch = 4;
     const evs = [metaTrackName(`Bells (${state.bells.voice})`), programChangeEvent(ch, stemProgram('bells', state.bells.voice))];
     let count = 0;
@@ -390,7 +413,7 @@ export function buildMidiBytes(options) {
   }
 
   // 7. Choir Track (Channel 5)
-  if (isIncluded('choir')) {
+  if (isIncluded('choir') && !emitCustomTrack('choir', 5, `Choir (${state.choir.voice})`, stemProgram('choir', state.choir.voice))) {
     const ch = 5;
     const evs = [metaTrackName(`Choir (${state.choir.voice})`), programChangeEvent(ch, stemProgram('choir', state.choir.voice))];
     let count = 0;
@@ -430,7 +453,7 @@ export function buildMidiBytes(options) {
   }
 
   // 8. Perc / FX Track (Separate named track on GM Channel 10 -> index 9)
-  if (isIncluded('perc')) {
+  if (isIncluded('perc') && !emitCustomTrack('perc', 9, `Perc (${state.perc.voice})`, null)) {
     const ch = 9;
     const pv = state.perc.voice;
     const evs = [metaTrackName(`Perc (${pv})`)];

@@ -1,5 +1,5 @@
-import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.5.2';
-import { AudioEngine } from './audio-engine.js?v=2.5.2';
+import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.6.0';
+import { AudioEngine } from './audio-engine.js?v=2.6.0';
 
 // =========================================================================
 // 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + 2D FALLBACK

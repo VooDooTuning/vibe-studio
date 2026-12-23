@@ -373,10 +373,283 @@ export function generateChaosVibe() {
 
 export const state = JSON.parse(JSON.stringify(PRESETS[0]));
 state.autoArrange = true;
-state.barQuantize = false;
+state.barQuantize = true;
 state.paletteLocked = false;
 state.mutateSeed = 0;
 state.soloStem = null;
+state.customPatterns = {};
+
+export function createEmptyCustomPattern(bars) {
+  return { enabled: false, bars: bars === 2 ? 2 : 1, notes: [] };
+}
+
+export function ensureCustomPattern(stem) {
+  if (!state.customPatterns || typeof state.customPatterns !== 'object') {
+    state.customPatterns = {};
+  }
+  if (!state.customPatterns[stem]) {
+    state.customPatterns[stem] = createEmptyCustomPattern(stem === 'lead' || stem === 'choir' ? 2 : 1);
+  }
+  return state.customPatterns[stem];
+}
+
+// Capture the current generative pattern for any stem into editable DAW notes
+export function captureGenerativePattern(stem, bars) {
+  const bCount = bars === 2 ? 2 : 1;
+  const notes = [];
+  const chords = getChords(state.keyRoot, state.scale, state.mutateSeed);
+  const scale = getScaleNotes(state.keyRoot, state.scale, 4);
+
+  if (stem === 'drums') {
+    const dv = state.drums.voice;
+    for (let bar = 0; bar < bCount; bar++) {
+      for (let st = 0; st < 16; st++) {
+        const gStep = bar * 16 + st;
+        const addD = (midi, drumType, vel) => notes.push({ step: gStep, midi, dur: 1, vel: vel || 0.85, drumType });
+        if (dv === 'festivalEDM') {
+          if (st === 0 && bar === 0) addD(49, 'crash', 0.85);
+          if (st % 4 === 0) addD(36, 'kick', 1.0);
+          if (st === 4 || st === 12) { addD(39, 'clap', 0.92); addD(38, 'snare', 0.65); }
+          if (st % 4 === 2) addD(46, 'ohat', 0.72);
+          else if (st % 2 === 1) addD(42, 'hat', 0.50);
+        } else if (dv === 'berlinRumble') {
+          if (st % 4 === 0) addD(36, 'kick', 1.0);
+          if (st === 4 || st === 12) addD(39, 'clap', 0.76);
+          if (st % 4 === 2) addD(46, 'ohat', 0.68);
+          else addD(42, 'hat', st % 2 === 1 ? 0.54 : 0.36);
+        } else if (dv === 'melodicHouse') {
+          if (st % 4 === 0) addD(36, 'kick', 0.95);
+          if (st === 4 || st === 12) addD(39, 'clap', 0.80);
+          if (st % 4 === 2) addD(46, 'ohat', 0.58);
+          else if (st % 2 === 1) addD(42, 'hat', 0.44);
+          if (st === 11) addD(45, 'tom', 0.65);
+        } else if (dv === 'trapFuture') {
+          if (st === 0 || st === 10 || (bar === 1 && st === 6)) addD(36, 'kick', 1.0);
+          if (st === 8) { addD(38, 'snare', 0.92); addD(39, 'clap', 0.80); }
+          if (st % 2 === 0 || st === 15) addD(st === 14 ? 46 : 42, st === 14 ? 'ohat' : 'hat', 0.55);
+        } else if (dv === 'techno909') {
+          if (st % 4 === 0) addD(36, 'kick', 1.0);
+          if (st === 4 || st === 12) addD(38, 'snare', 0.82);
+          if (st % 4 === 2) addD(46, 'ohat', 0.64);
+          else if (st % 2 === 1) addD(42, 'hat', 0.45);
+        } else if (dv === 'industrial') {
+          if (st % 4 === 0) addD(36, 'kick', 1.0);
+          if (st === 4 || st === 12) addD(38, 'snare', 0.90);
+          if (st % 2 === 1) addD(st % 4 === 3 ? 46 : 42, st % 4 === 3 ? 'ohat' : 'hat', 0.58);
+        } else if (dv === 'dnbBreak') {
+          if (st === 0 || st === 10) addD(36, 'kick', 1.0);
+          if (st === 4 || st === 12 || (bar === 1 && st === 15)) addD(38, 'snare', 0.88);
+          if (st % 2 === 0 || st === 7) addD(st === 6 ? 46 : 42, st === 6 ? 'ohat' : 'hat', 0.56);
+        } else if (dv === 'ukGarage') {
+          if (st === 0 || st === 10) addD(36, 'kick', 0.95);
+          if (st === 4 || st === 12) addD(38, 'snare', 0.82);
+          if (st % 2 === 0 || st === 3 || st === 11) addD(st === 6 ? 46 : 42, st === 6 ? 'ohat' : 'hat', 0.52);
+        } else if (dv === 'phonk') {
+          if (st === 0 || st === 6 || st === 10) addD(36, 'kick', 1.0);
+          if (st === 8) addD(38, 'snare', 0.88);
+          if (st % 2 === 0 || st === 15) addD(42, 'hat', 0.55);
+        } else {
+          if (st === 0 || st === 7 || st === 10) addD(36, 'kick', st === 0 ? 1.0 : 0.74);
+          if (st === 4 || st === 12) addD(38, 'snare', 0.80);
+          if (st % 2 === 0) addD(42, 'hat', 0.45);
+        }
+      }
+    }
+  } else if (stem === 'perc') {
+    const pv = state.perc.voice;
+    for (let bar = 0; bar < bCount; bar++) {
+      for (let st = 0; st < 16; st++) {
+        const gStep = bar * 16 + st;
+        if (pv === 'phonkCowbell' && (st === 0 || st === 3 || st === 6 || st === 10 || st === 14)) {
+          notes.push({ step: gStep, midi: 56, dur: 1, vel: 0.85, drumType: 'cowbell' });
+        } else if (pv === 'tribalConga' && (st === 0 || st === 3 || st === 7 || st === 10 || st === 14)) {
+          notes.push({ step: gStep, midi: 45, dur: 1, vel: 0.80, drumType: 'tom' });
+        } else if (st % 4 === 2 || st === 14) {
+          notes.push({ step: gStep, midi: 56, dur: 1, vel: 0.72, drumType: 'perc' });
+        }
+      }
+    }
+  } else if (stem === 'bass') {
+    const bv = state.bass.voice;
+    for (let bar = 0; bar < bCount; bar++) {
+      const root = chords[bar % chords.length][0] - 12;
+      for (let st = 0; st < 16; st++) {
+        const gStep = bar * 16 + st;
+        if (bv === 'offbeatEDM') {
+          if (st % 4 === 2 || st === 0) notes.push({ step: gStep, midi: root + ((st === 6 || st === 14) ? 12 : 0), dur: 2, vel: 0.88 });
+        } else if (bv === 'rollingTrance') {
+          if (st % 4 !== 0) notes.push({ step: gStep, midi: root + (st === 15 ? 12 : 0), dur: 1, vel: 0.85 });
+        } else if (bv === 'acid303' || bv === 'synthwavePluck') {
+          if (st % 2 === 0) notes.push({ step: gStep, midi: root + (st % 4 === 2 ? 12 : 0), dur: 2, vel: 0.88 });
+        } else if (st === 0 || st === 10 || (bv === 'neuroGrowl' && st === 6)) {
+          notes.push({ step: gStep, midi: root, dur: 4, vel: 0.90 });
+        }
+      }
+    }
+  } else if (stem === 'chords') {
+    const cv = state.chords.voice;
+    for (let bar = 0; bar < bCount; bar++) {
+      const chord = chords[bar % chords.length];
+      const trigSteps = cv === 'tranceGate' ? [0, 3, 6, 8, 11, 14]
+        : (cv === 'dubStab' ? [0, 6, 12]
+          : (cv === 'houseOrgan' ? [0, 3, 6, 11]
+            : (cv === 'futureSwell' ? [0, 8] : [0])));
+      const dur = cv === 'tranceGate' || cv === 'dubStab' ? 2 : (cv === 'futureSwell' ? 6 : 8);
+      trigSteps.forEach(st => {
+        chord.forEach(m => notes.push({ step: bar * 16 + st, midi: m, dur, vel: 0.80 }));
+      });
+    }
+  } else if (stem === 'lead') {
+    const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55);
+    for (let bar = 0; bar < bCount; bar++) {
+      for (let st = 0; st < 16; st++) {
+        const cell = motif[(bar % 2) * 16 + st];
+        if (cell) {
+          notes.push({
+            step: bar * 16 + st,
+            midi: scale[cell.deg % scale.length] + cell.oct,
+            dur: Math.max(1, Math.round(cell.durSteps)),
+            vel: cell.accent ? 0.92 : 0.78
+          });
+        }
+      }
+    }
+  } else if (stem === 'arp') {
+    let idx = 0;
+    for (let bar = 0; bar < bCount; bar++) {
+      const chord = chords[bar % chords.length];
+      for (let st = 0; st < 16; st += 2) {
+        const m = chord[idx % chord.length] + (idx % 8 >= 4 ? 12 : 0);
+        notes.push({ step: bar * 16 + st, midi: m, dur: 1, vel: 0.80 });
+        idx++;
+      }
+    }
+  } else if (stem === 'bells') {
+    for (let bar = 0; bar < bCount; bar++) {
+      [0, 6, 12].forEach((st, i) => {
+        notes.push({ step: bar * 16 + st, midi: scale[(bar * 3 + i * 2) % scale.length] + 12, dur: 4, vel: 0.78 });
+      });
+    }
+  } else if (stem === 'choir') {
+    const cv = state.choir.voice;
+    for (let bar = 0; bar < bCount; bar++) {
+      if (cv === 'edmVocalChops' || cv === 'vocalChops') {
+        const steps = bar % 2 === 0 ? [0, 3, 6, 10, 14] : [0, 3, 6, 11, 14];
+        steps.forEach((st, i) => {
+          const m = scale[(i + bar * 2) % scale.length] + (bar % 2 === 1 && st >= 10 ? 12 : 0);
+          notes.push({ step: bar * 16 + st, midi: m, dur: 2, vel: 0.85 });
+        });
+      } else if (cv === 'vocalStabs') {
+        [6, 14].forEach(st => {
+          notes.push({ step: bar * 16 + st, midi: scale[st === 6 ? 2 : 0] + (st === 14 ? 12 : 0), dur: 2, vel: 0.88 });
+        });
+      } else {
+        chords[bar % chords.length].slice(0, 3).forEach(m => {
+          notes.push({ step: bar * 16, midi: m, dur: 8, vel: 0.76 });
+        });
+      }
+    }
+  }
+
+  return { enabled: true, bars: bCount, notes };
+}
+
+// =========================================================================
+// SAVED TRACKS LIBRARY (localStorage persistence + JSON pack export/import)
+// =========================================================================
+const SAVED_TRACKS_KEY = 'vibestudio_saved_tracks_v1';
+
+export const SavedTracks = (() => {
+  function readAll() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SAVED_TRACKS_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function writeAll(list) {
+    try { localStorage.setItem(SAVED_TRACKS_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+
+  function list() {
+    return readAll();
+  }
+
+  function saveCurrent(customName) {
+    const name = String(customName || state.vibeName || 'Untitled Track').trim().slice(0, 48) || 'Untitled Track';
+    const snap = JSON.parse(JSON.stringify(state));
+    snap.vibeName = name;
+    const items = readAll();
+    const entry = {
+      id: 'trk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      name,
+      bpm: Math.round(clamp(snap.bpm, 55, 180, 100)),
+      key: (KEY_NAMES[snap.keyRoot || 0] || 'C') + ' ' + String(snap.scale || 'minor').replace('_', ' '),
+      savedAt: Date.now(),
+      state: snap
+    };
+    items.unshift(entry);
+    writeAll(items.slice(0, 40));
+    return entry;
+  }
+
+  function rename(id, newName) {
+    const clean = String(newName || '').trim().slice(0, 48);
+    if (!clean) return false;
+    const items = readAll();
+    const item = items.find(t => t.id === id);
+    if (!item) return false;
+    item.name = clean;
+    if (item.state) item.state.vibeName = clean;
+    writeAll(items);
+    return true;
+  }
+
+  function remove(id) {
+    const items = readAll().filter(t => t.id !== id);
+    writeAll(items);
+    return items;
+  }
+
+  function get(id) {
+    return readAll().find(t => t.id === id) || null;
+  }
+
+  function exportPackJson() {
+    return JSON.stringify({ app: 'VibeStudio', version: '2.6.0', tracks: readAll() }, null, 2);
+  }
+
+  function importPackJson(rawJson) {
+    const parsed = JSON.parse(String(rawJson || ''));
+    const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.tracks) ? parsed.tracks : []);
+    if (!incoming.length) throw new Error('No tracks found in JSON file.');
+    const cur = readAll();
+    const existingIds = new Set(cur.map(t => t.id));
+    let added = 0;
+    incoming.forEach(item => {
+      if (!item || !item.state || typeof item.state !== 'object') return;
+      const id = (item.id && !existingIds.has(item.id))
+        ? item.id
+        : ('trk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
+      existingIds.add(id);
+      cur.unshift({
+        id,
+        name: String(item.name || item.state.vibeName || 'Imported Track').slice(0, 48),
+        bpm: Math.round(clamp(item.state.bpm, 55, 180, 100)),
+        key: item.key || ((KEY_NAMES[item.state.keyRoot || 0] || 'C') + ' ' + String(item.state.scale || 'minor').replace('_', ' ')),
+        savedAt: item.savedAt || Date.now(),
+        state: item.state
+      });
+      added++;
+    });
+    writeAll(cur.slice(0, 60));
+    return added;
+  }
+
+  return { list, saveCurrent, rename, remove, get, exportPackJson, importPackJson };
+})();
 
 // #vibe= Hash Codec
 export function encodeVibeHash(obj) {

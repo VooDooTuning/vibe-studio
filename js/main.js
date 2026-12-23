@@ -1,8 +1,9 @@
-import { AudioEngine } from './audio-engine.js?v=2.5.2';
-import { VisualEngine } from './visuals.js?v=2.5.2';
-import { MidiVisualizer } from './midi-viz.js?v=2.5.2';
-import { AetherRelay } from './relay.js?v=2.5.2';
-import { Tooltips, UI } from './ui.js?v=2.5.2';
+import { AudioEngine } from './audio-engine.js?v=2.6.0';
+import { VisualEngine } from './visuals.js?v=2.6.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.6.0';
+import { AetherRelay } from './relay.js?v=2.6.0';
+import { DawEditor } from './daw-editor.js?v=2.6.0';
+import { Tooltips, UI } from './ui.js?v=2.6.0';
 
 // =========================================================================
 // 10. CROSS-MODULE HOOKS & BOOT SEQUENCE
@@ -26,6 +27,17 @@ MidiVisualizer.setHooks({
   getClockTime: () => AudioEngine.getClockTime(),
   syncParams: () => AudioEngine.syncParams(),
   onSyncUI: () => UI.syncUI()
+});
+
+DawEditor.setHooks({
+  onToast: (msg) => UI.toast(msg),
+  onStateMutated: () => {
+    const ed = document.getElementById('jsonEditor');
+    if (ed && document.activeElement !== ed) {
+      // Keep JSON tab synced when DIY notes are edited
+      UI.syncUI();
+    }
+  }
 });
 
 AetherRelay.setHooks({
@@ -62,6 +74,7 @@ function boot() {
   try {
     VisualEngine.init();
     MidiVisualizer.init();
+    DawEditor.init();
     Tooltips.init();
     UI.init();
     AetherRelay.init();

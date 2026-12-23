@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.5.2';
-import { MidiState } from './midi-viz.js?v=2.5.2';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.6.0';
+import { MidiState } from './midi-viz.js?v=2.6.0';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -27,7 +27,7 @@ export const AudioEngine = (() => {
   let ctx = null, isPlaying = false, clockWorker = null, fallbackTimer = null;
   let clockMode = 'idle', activeSchedulers = 0;
   let nextNoteTime = 0, step = 0, barCount = 0, arpIdx = 0, leadIdx = 0, switchId = 0;
-  let isTransitioning = false, pendingSwap = null, quantizeTimer = null, safetyTimer = null, swapTimer = null;
+  let isTransitioning = false, pendingSwap = null, quantizeTimer = null, safetyTimer = null, swapTimer = null, auditionTimer = null;
   let kickImpulse = 0, lastPeakDb = -100;
   const activeVoices = new Set();
   const activeNoise = new Map();
@@ -943,6 +943,132 @@ export const AudioEngine = (() => {
     }
   }
 
+  function triggerCustomDrumHit(drumType, midi, t, vol, stepDur, st) {
+    const dt = drumType || (midi === 36 ? 'kick' : (midi === 38 ? 'snare' : (midi === 39 ? 'clap' : (midi === 46 ? 'ohat' : (midi === 42 ? 'hat' : (midi === 45 ? 'tom' : (midi === 49 ? 'crash' : 'cowbell')))))));
+    if (dt === 'kick') {
+      if (state.drums.voice === 'berlinRumble') playRumbleKick(t, vol, stepDur);
+      else playKick(t, vol, 54);
+      return { midi: 36, vizType: 'kick', label: 'KICK' };
+    }
+    if (dt === 'snare') {
+      if (state.drums.voice === 'industrial') playMetallicClang(t, vol * 0.9);
+      else playSnare(t, vol * 0.85, 1700, 0.14);
+      return { midi: 38, vizType: 'snare', label: 'SNR' };
+    }
+    if (dt === 'clap') {
+      playClap(t, vol * 0.92);
+      return { midi: 39, vizType: 'snare', label: 'CLAP' };
+    }
+    if (dt === 'ohat') {
+      playHat(t, vol * 0.52, true, state.drums.voice === 'industrial' || state.drums.voice === 'berlinRumble');
+      return { midi: 46, vizType: 'hat', label: 'OHAT' };
+    }
+    if (dt === 'hat') {
+      playHat(t, vol * 0.34, false, state.drums.voice === 'industrial');
+      return { midi: 42, vizType: 'hat', label: 'HAT' };
+    }
+    if (dt === 'tom') {
+      playTom(t, vol * 0.72, 165);
+      return { midi: 45, vizType: 'perc', label: 'TOM' };
+    }
+    if (dt === 'crash') {
+      playCrash(t, vol * 0.8);
+      return { midi: 49, vizType: 'perc', label: 'CRSH' };
+    }
+    const pVoice = dt === 'cowbell' ? 'phonkCowbell' : (state.perc.voice || 'phonkCowbell');
+    playPerc(t, st || 0, pVoice, vol, Arrangement.getCurrent());
+    return { midi: midi || 56, vizType: dt === 'cowbell' ? 'cowbell' : 'perc', label: dt === 'cowbell' ? 'CWBL' : 'PERC' };
+  }
+
+  function runCustomPatternStep(stem, st, t, stepDur) {
+    const cp = state.customPatterns && state.customPatterns[stem];
+    if (!cp || !cp.enabled) return false;
+    const bars = cp.bars === 2 ? 2 : 1;
+    const patStep = ((barCount % bars) * 16) + st;
+    const hits = (cp.notes || []).filter(n => n && n.step === patStep);
+    if (!hits.length) return true;
+
+    const baseVol = clamp(state[stem].vol, 0, 1, 0.75);
+    if (stem === 'drums' || stem === 'perc') {
+      hits.forEach(n => {
+        const v = baseVol * clamp(n.vel, 0.2, 1.2, 0.85);
+        const info = triggerCustomDrumHit(n.drumType, n.midi, t, v, stepDur, st);
+        MidiState.record(stem, info.midi, clamp(v, 0.1, 1, 0.8), t, stepDur * 0.75, st, barCount, info.vizType, info.label);
+      });
+      return true;
+    }
+
+    if (stem === 'chords') {
+      const notes = hits.map(n => n.midi);
+      const maxDur = Math.max(...hits.map(n => clamp(n.dur, 0.5, 16, 2)));
+      const avgVel = hits.reduce((a, n) => a + clamp(n.vel, 0.2, 1, 0.8), 0) / hits.length;
+      const d = stepDur * maxDur;
+      playChord(notes, t, d, state.chords.voice, baseVol * avgVel);
+      notes.forEach(m => MidiState.record('chords', m, baseVol * avgVel, t, d, st, barCount, null, midiToNoteName(m)));
+      return true;
+    }
+
+    if (stem === 'choir') {
+      const notes = hits.map(n => n.midi);
+      const maxDur = Math.max(...hits.map(n => clamp(n.dur, 0.5, 16, 2)));
+      const avgVel = hits.reduce((a, n) => a + clamp(n.vel, 0.2, 1, 0.85), 0) / hits.length;
+      const d = stepDur * maxDur;
+      playChoir(notes, t, d, state.choir.voice, baseVol * avgVel);
+      notes.forEach(m => MidiState.record('choir', m, baseVol * avgVel, t, d, st, barCount, null, midiToNoteName(m)));
+      return true;
+    }
+
+    hits.forEach(n => {
+      const v = baseVol * clamp(n.vel, 0.2, 1, 0.85);
+      const d = stepDur * clamp(n.dur, 0.5, 16, 1.5);
+      if (stem === 'bass') playBass(n.midi, t, d, state.bass.voice, v);
+      else if (stem === 'lead') playLead(n.midi, t, d, state.lead.voice, v);
+      else if (stem === 'arp') playArp(n.midi, t, d, state.arp.voice, v);
+      else if (stem === 'bells') playFMBell(n.midi, t, d, state.bells.voice, v);
+      MidiState.record(stem, n.midi, v, t, d, st, barCount, null, midiToNoteName(n.midi));
+    });
+    return true;
+  }
+
+  // Safe live note audition for the DIY DAW tab (obeys zero-hiss & pause-suspend invariants)
+  function auditionNote(stem, midi, drumType) {
+    unlockSync();
+    if (!ctx || !trackBus) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+    const now = ctx.currentTime + 0.01;
+    const stepDur = (60 / clamp(state.bpm, 55, 180, 100)) / 4;
+    if (!isPlaying && masterSilenceGate) {
+      clearTimeout(auditionTimer);
+      linearRamp(masterSilenceGate.gain, 1.0, 0.012, 0.0, 1.0);
+    }
+    const v = Math.max(0.45, clamp(state[stem]?.vol, 0, 1, 0.75));
+    if (stem === 'drums' || stem === 'perc') {
+      triggerCustomDrumHit(drumType, midi, now, v, stepDur, 0);
+    } else if (stem === 'bass') {
+      playBass(midi, now, 0.26, state.bass.voice, v);
+    } else if (stem === 'chords') {
+      playChord([midi], now, 0.32, state.chords.voice, v);
+    } else if (stem === 'lead') {
+      playLead(midi, now, 0.26, state.lead.voice, v);
+    } else if (stem === 'arp') {
+      playArp(midi, now, 0.20, state.arp.voice, v);
+    } else if (stem === 'bells') {
+      playFMBell(midi, now, 0.34, state.bells.voice, v);
+    } else if (stem === 'choir') {
+      playChoir([midi], now, 0.28, state.choir.voice, v);
+    }
+    if (!isPlaying && masterSilenceGate) {
+      auditionTimer = setTimeout(function () {
+        if (!isPlaying && ctx && masterSilenceGate) {
+          linearRamp(masterSilenceGate.gain, 0.0, 0.035, 0.0, 1.0);
+          setTimeout(function () {
+            if (!isPlaying && ctx && ctx.state === 'running') ctx.suspend().catch(function () {});
+          }, 45);
+        }
+      }, 420);
+    }
+  }
+
   function scheduleStep(st, t, mySwitch) {
     if (mySwitch !== switchId || !ctx || !isPlaying) return;
     MidiState.setPlayhead(st, barCount);
@@ -957,12 +1083,12 @@ export const AudioEngine = (() => {
       MidiState.record('atmo', 36, state.atmo.vol, t, stepDur * 15, st, barCount, null, state.atmo.voice.slice(0, 6).toUpperCase());
     }
 
-    if (st === 0
-      || (state.chords.voice === 'dubStab' && (st === 6 || st === 12))
-      || (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11))
-      || (state.chords.voice === 'tranceGate' && (st === 3 || st === 6 || st === 8 || st === 11 || st === 14))
-      || (state.chords.voice === 'futureSwell' && st === 8)) {
-      if (isStemActive('chords')) {
+    if (isStemActive('chords') && !runCustomPatternStep('chords', st, t, stepDur)) {
+      if (st === 0
+        || (state.chords.voice === 'dubStab' && (st === 6 || st === 12))
+        || (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11))
+        || (state.chords.voice === 'tranceGate' && (st === 3 || st === 6 || st === 8 || st === 11 || st === 14))
+        || (state.chords.voice === 'futureSwell' && st === 8)) {
         const cdur = state.chords.voice === 'dubStab' ? stepDur * 1.5
           : (state.chords.voice === 'houseOrgan' ? stepDur * 2
             : (state.chords.voice === 'tranceGate' ? stepDur * 1.35
@@ -972,7 +1098,7 @@ export const AudioEngine = (() => {
       }
     }
 
-    if (isStemActive('choir')) {
+    if (isStemActive('choir') && !runCustomPatternStep('choir', st, t, stepDur)) {
       const cv = state.choir.voice;
       if (cv === 'edmVocalChops') {
         const chopSteps = barCount % 2 === 0 ? [0, 3, 6, 10, 14] : [0, 3, 6, 11, 14];
@@ -1000,7 +1126,7 @@ export const AudioEngine = (() => {
       }
     }
 
-    if (isStemActive('drums') && arr.name !== 'BREAKDOWN') {
+    if (isStemActive('drums') && arr.name !== 'BREAKDOWN' && !runCustomPatternStep('drums', st, t, stepDur)) {
       const dv = state.drums.voice, v = state.drums.vol;
       const isFillBar = (barCount % 4 === 3);
       const logDrum = (m, dt, lbl) => MidiState.record('drums', m, v, t, stepDur * 0.75, st, barCount, dt, lbl);
@@ -1074,7 +1200,7 @@ export const AudioEngine = (() => {
       }
     }
 
-    if (isStemActive('bass') && arr.name !== 'BREAKDOWN') {
+    if (isStemActive('bass') && arr.name !== 'BREAKDOWN' && !runCustomPatternStep('bass', st, t, stepDur)) {
       const root = chord[0] - 12;
       const bv = state.bass.voice;
       if (bv === 'offbeatEDM') {
@@ -1101,7 +1227,7 @@ export const AudioEngine = (() => {
       }
     }
 
-    if (isStemActive('arp')) {
+    if (isStemActive('arp') && !runCustomPatternStep('arp', st, t, stepDur)) {
       const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
       const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq') ? (Math.random() < dens) : (st % 2 === 0 && Math.random() < dens + 0.15);
       if (trig) {
@@ -1112,7 +1238,7 @@ export const AudioEngine = (() => {
       }
     }
 
-    if (isStemActive('lead')) {
+    if (isStemActive('lead') && !runCustomPatternStep('lead', st, t, stepDur)) {
       const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55);
       const cell = motif[(barCount % 2) * 16 + st];
       if (cell) {
@@ -1124,7 +1250,7 @@ export const AudioEngine = (() => {
       }
     }
 
-    if (isStemActive('bells')) {
+    if (isStemActive('bells') && !runCustomPatternStep('bells', st, t, stepDur)) {
       if ((st === 0 || st === 6 || st === 12) && Math.random() < 0.76) {
         const note = scale[(leadIdx + st) % scale.length] + 12;
         playFMBell(note, t, stepDur * 4.5, state.bells.voice, state.bells.vol);
@@ -1132,7 +1258,7 @@ export const AudioEngine = (() => {
       }
     }
 
-    if (isStemActive('perc')) {
+    if (isStemActive('perc') && !runCustomPatternStep('perc', st, t, stepDur)) {
       const pDens = state.perc.density !== undefined ? state.perc.density : 0.55;
       if (state.perc.voice === 'riserHits' || Math.random() < pDens) {
         const hit = playPerc(t, st, state.perc.voice, state.perc.vol, arr);
@@ -1249,7 +1375,7 @@ export const AudioEngine = (() => {
 
   function stop() {
     isPlaying = false; isTransitioning = false; switchId++;
-    clearTimeout(safetyTimer); clearTimeout(quantizeTimer); clearTimeout(swapTimer); pendingSwap = null;
+    clearTimeout(safetyTimer); clearTimeout(quantizeTimer); clearTimeout(swapTimer); clearTimeout(auditionTimer); pendingSwap = null;
     stopClock(); stopAllNoise();
     if (ctx && masterSilenceGate) {
       linearRamp(masterSilenceGate.gain, 0.0, 0.04, 0.0, 1.0);
@@ -1323,7 +1449,7 @@ export const AudioEngine = (() => {
 
   return {
     setHooks,
-    unlockSync, playTestBeep, start, stop, togglePlay, syncParams, requestSwap,
+    unlockSync, playTestBeep, auditionNote, start, stop, togglePlay, syncParams, requestSwap,
     setMasterVolume, toggleMasterMute, getMasterVolumeState,
     getTelemetry, getDiagnostics, isPlaying: () => isPlaying,
     getClockTime: () => (ctx ? ctx.currentTime : 0)

@@ -1,14 +1,15 @@
 import {
   clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
-  encodeVibeHash, decodeVibeHash, Arrangement
-} from './state.js?v=2.5.2';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.5.2';
-import { AudioEngine } from './audio-engine.js?v=2.5.2';
-import { VisualEngine } from './visuals.js?v=2.5.2';
-import { MidiVisualizer } from './midi-viz.js?v=2.5.2';
-import { exportMidiFile } from './midi-export.js?v=2.5.2';
-import { AetherRelay } from './relay.js?v=2.5.2';
+  encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
+} from './state.js?v=2.6.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.6.0';
+import { AudioEngine } from './audio-engine.js?v=2.6.0';
+import { VisualEngine } from './visuals.js?v=2.6.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.6.0';
+import { exportMidiFile } from './midi-export.js?v=2.6.0';
+import { AetherRelay } from './relay.js?v=2.6.0';
+import { DawEditor } from './daw-editor.js?v=2.6.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -66,12 +67,18 @@ export const UI = (() => {
   ];
 
   const FX_META = [
-    ['filter', 'Filter Cutoff', 0.08, 1], ['resonance', 'Resonance', 0, 1],
-    ['reverb', 'Reverb', 0, 1], ['delay', 'Stereo Delay', 0, 0.85],
-    ['chorus', 'Chorus', 0, 1], ['phaser', 'Phaser', 0, 1],
-    ['sidechain', 'Sidechain', 0, 1], ['overdrive', 'Overdrive', 0, 1],
-    ['autoPan', 'Auto-Pan', 0, 1], ['bitcrush', 'Bitcrusher', 0, 1],
-    ['vinyl', 'Vinyl Crackle', 0, 1], ['rain', 'Rain Bed', 0, 1]
+    ['filter', 'Filter Cutoff', 0.08, 1, 'Master Low-Pass Filter: Roll down for warm, submerged muffled tones or open to 100% for crisp brightness.'],
+    ['resonance', 'Resonance', 0, 1, 'Filter Resonance: Boosts frequencies right at the cutoff point for squelchy acid and techno sweeps.'],
+    ['reverb', 'Reverb', 0, 1, 'Stereo Reverb: Adds lush hall/space ambience around synths and vocals.'],
+    ['delay', 'Stereo Delay', 0, 0.85, 'Tempo-Synced Ping-Pong Delay: Creates rhythmic bouncing echoes locked to your BPM.'],
+    ['chorus', 'Chorus', 0, 1, 'Stereo Chorus: Thickens and widens chords, leads, and pads with subtle detuned shimmer.'],
+    ['phaser', 'Phaser', 0, 1, '4-Stage Phaser: Adds swirling psychedelic dub/space motion across the mix.'],
+    ['sidechain', 'Sidechain', 0, 1, 'Kick Sidechain Ducking: Ducks synths & bass every time the kick hits for that signature EDM/house pump.'],
+    ['overdrive', 'Overdrive', 0, 1, 'Analog Drive Saturation: Adds warm grit, punch, and harmonic crunch to drums and bass.'],
+    ['autoPan', 'Auto-Pan', 0, 1, 'Stereo Auto-Pan: Gently sweeps leads, arps, bells, and vocal chops left-to-right in headphones.'],
+    ['bitcrush', 'Bitcrusher', 0, 1, 'Lo-Fi Bitcrusher: Adds retro 8-bit / crunchy digital distortion texture.'],
+    ['vinyl', 'Vinyl Crackle', 0, 1, 'Dusty Vinyl Texture: Adds subtle vintage crackle (strictly off at 0% for zero hiss).'],
+    ['rain', 'Rain Bed', 0, 1, 'Ambient Rain Layer: Soft rainfall texture for lo-fi chill vibes (strictly off at 0% for zero hiss).']
   ];
 
   let toastTimer = null;
@@ -139,6 +146,11 @@ export const UI = (() => {
     if (obj.fx) state.fx = Object.assign({}, state.fx, obj.fx);
     if (obj.palette && !keepPal) state.palette = Object.assign({}, state.palette, obj.palette);
     if (obj.visual) state.visual = Object.assign({}, state.visual, obj.visual);
+    if (obj.customPatterns && typeof obj.customPatterns === 'object') {
+      state.customPatterns = JSON.parse(JSON.stringify(obj.customPatterns));
+    } else {
+      state.customPatterns = {};
+    }
     if (obj.mutateSeed !== undefined) {
       state.mutateSeed = Math.abs(Math.floor(Number(obj.mutateSeed) || 0)) % 100;
     } else if (obj.vibeName) {
@@ -148,6 +160,7 @@ export const UI = (() => {
     }
     state.soloStem = null;
     syncUI();
+    DawEditor.refresh();
   }
 
   function copyShareLink() {
@@ -208,6 +221,36 @@ export const UI = (() => {
     }
   }
 
+  function renderSavedTracks() {
+    const grid = document.getElementById('savedTracksGrid');
+    if (!grid) return;
+    const items = SavedTracks.list();
+    grid.innerHTML = '';
+    if (!items.length) {
+      grid.innerHTML = '<div class="col-span-full text-[11px] text-slate-400 px-1 py-1">No saved tracks yet — click <span class="text-emerald-300 font-semibold">💾 Save</span> to keep any AI vibe, preset tweak, or DIY DAW song.</div>';
+      return;
+    }
+    items.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/10 hover:border-emerald-400/40 transition';
+      const customCount = item.state && item.state.customPatterns
+        ? Object.values(item.state.customPatterns).filter(p => p && p.enabled).length
+        : 0;
+      const badge = customCount > 0 ? ` • ${customCount} DIY` : '';
+      card.innerHTML = `
+        <button type="button" data-load-saved="${item.id}" data-tip="Load saved track '${item.name}' into the live studio." class="min-w-0 flex-1 text-left">
+          <div class="text-[11px] font-semibold text-white truncate">${item.name}</div>
+          <div class="text-[10px] font-mono text-emerald-300 truncate">${item.bpm} BPM • ${item.key}${badge}</div>
+        </button>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" data-share-saved="${item.id}" data-tip="Copy a #vibe= link for this saved track." class="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] text-sky-200 flex items-center justify-center">🔗</button>
+          <button type="button" data-del-saved="${item.id}" data-tip="Delete this saved track from your browser library." class="w-6 h-6 rounded-lg bg-white/10 hover:bg-rose-500/35 text-[10px] text-slate-300 hover:text-rose-200 flex items-center justify-center">✕</button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
   function buildDynamicControls() {
     document.getElementById('keySelect').innerHTML = KEY_NAMES.map((k, i) => `<option value="${i}">${k}</option>`).join('');
     document.getElementById('scaleSelect').innerHTML = Object.keys(SCALES).map(s => `<option value="${s}">${s.replace('_', ' ')}</option>`).join('');
@@ -217,10 +260,11 @@ export const UI = (() => {
     PRESETS.forEach(p => {
       const btn = document.createElement('button');
       btn.className = 'preset-btn text-left p-2 rounded-xl glass-soft hover:bg-white/10 active:scale-95 transition border border-white/10';
+      btn.setAttribute('data-tip', `${p.vibeName}: ${p.conductorNote || ''}`);
       btn.innerHTML = `<div class="text-[11px] font-semibold text-white truncate">${p.vibeName}</div><div class="text-[10px] font-mono text-sky-300">${p.bpm} BPM</div>`;
       btn.addEventListener('click', () => {
         AudioEngine.requestSwap(() => { applyVibeObject(JSON.parse(JSON.stringify(p))); updatePlayBtn(true); },
-          (q) => { document.getElementById('swapStatus').textContent = q ? 'Queued for next bar...' : 'Disposable Bus Swap'; });
+          (q) => { document.getElementById('swapStatus').textContent = q ? 'Queued for next bar...' : ''; });
         updatePlayBtn(true);
       });
       pg.appendChild(btn);
@@ -233,10 +277,10 @@ export const UI = (() => {
       row.className = 'grid grid-cols-12 items-center gap-1.5 text-xs';
       const opts = voices.map(v => `<option value="${v}">${v}</option>`).join('');
       row.innerHTML = `
-        <button data-mute="${key}" class="col-span-3 sm:col-span-2 py-1 rounded-lg bg-white/10 text-[10px] font-semibold text-slate-200 truncate">${label}</button>
-        <button data-solo="${key}" class="col-span-1 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-slate-300">S</button>
-        <select data-voice="${key}" class="col-span-4 bg-black/50 border border-white/15 rounded-lg px-1.5 py-1 text-[11px] text-white">${opts}</select>
-        <input data-vol="${key}" type="range" min="0" max="1" step="0.01" class="col-span-4 sm:col-span-5" />
+        <button data-mute="${key}" data-tip="Mute or unmute the ${label} stem." class="col-span-3 sm:col-span-2 py-1 rounded-lg bg-white/10 text-[10px] font-semibold text-slate-200 truncate">${label}</button>
+        <button data-solo="${key}" data-tip="Solo ${label} (mutes all other stems so you can hear this layer by itself)." class="col-span-1 py-1 rounded-lg bg-white/10 text-[10px] font-bold text-slate-300">S</button>
+        <select data-voice="${key}" data-tip="Choose the synth instrument / sound preset for ${label}." class="col-span-4 bg-black/50 border border-white/15 rounded-lg px-1.5 py-1 text-[11px] text-white">${opts}</select>
+        <input data-vol="${key}" data-tip="Mix volume level for ${label} (0% to 100%)." type="range" min="0" max="1" step="0.01" class="col-span-4 sm:col-span-5" />
       `;
       sc.appendChild(row);
     });
@@ -251,8 +295,9 @@ export const UI = (() => {
 
     const fxGrid = document.getElementById('fxRackGrid');
     fxGrid.innerHTML = '';
-    FX_META.forEach(([key, label, lo, hi]) => {
+    FX_META.forEach(([key, label, lo, hi, tip]) => {
       const wrap = document.createElement('div');
+      if (tip) wrap.setAttribute('data-tip', tip);
       wrap.innerHTML = `
         <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>${label}</span><span id="fxVal-${key}" class="font-mono text-sky-300">0%</span></div>
         <input data-fx="${key}" type="range" min="${lo}" max="${hi}" step="0.01" />
@@ -340,6 +385,8 @@ export const UI = (() => {
     document.getElementById('visAiGlslToggle').checked = !!cfg.aiGlslEnabled;
     document.getElementById('settingsAiGlslToggle').checked = !!cfg.aiGlslEnabled;
     document.getElementById('jsonEditor').value = JSON.stringify(state, null, 2);
+    const saveInp = document.getElementById('saveTrackNameInput');
+    if (saveInp && document.activeElement !== saveInp) saveInp.placeholder = state.vibeName || 'Track name...';
     updateArrangementHUD();
     updateMasterVolUI();
   }
@@ -390,7 +437,73 @@ export const UI = (() => {
           b.className = 'tab-btn py-2.5 ' + (b === btn ? 'text-sky-400 font-semibold' : 'text-slate-400 hover:text-slate-200');
         });
         if (target === 'json') document.getElementById('jsonEditor').value = JSON.stringify(state, null, 2);
+        if (target === 'daw') DawEditor.refresh();
       });
+    });
+
+    // My Saved Tracks Library
+    document.getElementById('saveTrackBtn').addEventListener('click', () => {
+      const inp = document.getElementById('saveTrackNameInput');
+      const name = (inp && inp.value.trim()) || state.vibeName || 'Untitled Track';
+      const saved = SavedTracks.saveCurrent(name);
+      if (inp) inp.value = '';
+      renderSavedTracks();
+      toast(`💾 Saved "${saved.name}"`);
+    });
+    document.getElementById('saveTrackNameInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('saveTrackBtn').click();
+    });
+    document.getElementById('savedTracksGrid').addEventListener('click', e => {
+      const loadBtn = e.target.closest('[data-load-saved]');
+      if (loadBtn) {
+        const entry = SavedTracks.get(loadBtn.dataset.loadSaved);
+        if (!entry) return;
+        AudioEngine.requestSwap(() => { applyVibeObject(JSON.parse(JSON.stringify(entry.state))); updatePlayBtn(true); },
+          (q) => { document.getElementById('swapStatus').textContent = q ? 'Queued for next bar...' : ''; });
+        updatePlayBtn(true);
+        toast(`Loaded "${entry.name}"`);
+        return;
+      }
+      const shareBtn = e.target.closest('[data-share-saved]');
+      if (shareBtn) {
+        const entry = SavedTracks.get(shareBtn.dataset.shareSaved);
+        if (!entry) return;
+        const hash = encodeVibeHash(entry.state);
+        copyText(window.location.href.split('#')[0] + hash, `Copied #vibe= link for "${entry.name}"!`);
+        return;
+      }
+      const delBtn = e.target.closest('[data-del-saved]');
+      if (delBtn) {
+        SavedTracks.remove(delBtn.dataset.delSaved);
+        renderSavedTracks();
+        toast('Deleted saved track');
+      }
+    });
+    document.getElementById('exportLibBtn').addEventListener('click', () => {
+      const list = SavedTracks.list();
+      if (!list.length) { toast('Save at least one track first'); return; }
+      const blob = new Blob([SavedTracks.exportPackJson()], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'VibeStudio_Saved_Tracks.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 1200);
+      toast(`Exported ${list.length} saved track(s)`);
+    });
+    document.getElementById('importLibBtn').addEventListener('click', () => document.getElementById('importLibFile').click());
+    document.getElementById('importLibFile').addEventListener('change', async e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const txt = await f.text();
+        const count = SavedTracks.importPackJson(txt);
+        renderSavedTracks();
+        toast(`Imported ${count} track(s) into My Saved Tracks!`);
+      } catch (err) {
+        window.__showAetherError('Import failed: ' + err.message, 5000);
+      } finally {
+        e.target.value = '';
+      }
     });
 
     // Randomizers & AI
@@ -441,8 +554,8 @@ export const UI = (() => {
     document.getElementById('barQuantizeToggle').addEventListener('change', e => { state.barQuantize = e.target.checked; });
     document.getElementById('bpmSlider').addEventListener('input', e => { state.bpm = parseInt(e.target.value, 10); AudioEngine.syncParams(); syncUI(); });
     document.getElementById('swingSlider').addEventListener('input', e => { state.swing = parseFloat(e.target.value); syncUI(); });
-    document.getElementById('keySelect').addEventListener('change', e => { state.keyRoot = parseInt(e.target.value, 10); syncUI(); });
-    document.getElementById('scaleSelect').addEventListener('change', e => { state.scale = e.target.value; syncUI(); });
+    document.getElementById('keySelect').addEventListener('change', e => { state.keyRoot = parseInt(e.target.value, 10); syncUI(); DawEditor.refresh(); });
+    document.getElementById('scaleSelect').addEventListener('change', e => { state.scale = e.target.value; syncUI(); DawEditor.refresh(); });
 
     // Visuals
     document.getElementById('visModeProc').addEventListener('click', () => { state.visual.mode = 'procedural'; state.visual.customShader = ''; syncUI(); });
@@ -853,6 +966,7 @@ Reply ONLY with a valid JSON object (no extra explanation) using these valid opt
 
   function init() {
     buildDynamicControls();
+    renderSavedTracks();
     bindEvents();
     loadVibeFromHash();
     syncExportControlsUI();
