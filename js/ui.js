@@ -2,14 +2,14 @@ import {
   clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.6.1';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.6.1';
-import { AudioEngine } from './audio-engine.js?v=2.6.1';
-import { VisualEngine } from './visuals.js?v=2.6.1';
-import { MidiVisualizer } from './midi-viz.js?v=2.6.1';
-import { exportMidiFile } from './midi-export.js?v=2.6.1';
-import { AetherRelay } from './relay.js?v=2.6.1';
-import { DawEditor } from './daw-editor.js?v=2.6.1';
+} from './state.js?v=2.6.2';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.6.2';
+import { AudioEngine } from './audio-engine.js?v=2.6.2';
+import { VisualEngine } from './visuals.js?v=2.6.2';
+import { MidiVisualizer } from './midi-viz.js?v=2.6.2';
+import { exportMidiFile } from './midi-export.js?v=2.6.2';
+import { AetherRelay } from './relay.js?v=2.6.2';
+import { DawEditor } from './daw-editor.js?v=2.6.2';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -707,6 +707,25 @@ export const UI = (() => {
       const toggle = document.getElementById('mcpEnableToggle');
       const relayIn = document.getElementById('relayUrlInput');
 
+      const feed = document.getElementById('mcpActivityFeed');
+      if (feed) {
+        const acts = (s.activity || []).slice(0, 10);
+        feed.textContent = '';
+        feed.classList.toggle('hidden', !acts.length);
+        acts.forEach(e => {
+          const row = document.createElement('div');
+          row.className = 'flex justify-between gap-2';
+          const what = document.createElement('span');
+          what.className = 'text-slate-300 truncate';
+          what.textContent = e.text;
+          const when = document.createElement('span');
+          when.className = 'text-slate-500 shrink-0';
+          when.textContent = new Date(e.at).toLocaleTimeString([], { hour12: false });
+          row.appendChild(what); row.appendChild(when);
+          feed.appendChild(row);
+        });
+      }
+
       if (roomEl) roomEl.textContent = s.roomCode;
       if (urlIn) urlIn.value = s.mcpUrl || 'Configure Relay Worker URL below';
       if (toggle) toggle.checked = !!s.mcpEnabled;
@@ -790,7 +809,7 @@ Current live session state:
 ${JSON.stringify(snapshot, null, 2)}
 
 Reply ONLY with a valid JSON object (no extra explanation) using these valid options:
-- bpm: 55-180, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"pentatonic", swing: 0-0.35
+- bpm: 55-180, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic", swing: 0-0.35
 - drums.voice: "lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"
 - bass.voice: "sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"
 - chords.voice: "rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"

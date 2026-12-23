@@ -21,14 +21,30 @@ Two quick fixes from the expansion brief are ALREADY HANDLED — do not redo:
    the rollback behavior. **Needs `wrangler deploy` from `worker/` to take
    effect** — a repo push does not redeploy the Worker.
 
+## Done — 2026-12-23, by Muse, v2.6.2 commit
+
+3. **Scales pack** — lydian, mixolydian, melodic_minor added to SCALES
+   (js/state.js), the MIDI filename suffix map, the relay get_session_state
+   catalog, and the AI prompt strings in js/ai-providers.js, js/ui.js and
+   worker/src/index.js. The UI scale dropdown builds itself from
+   Object.keys(SCALES), so no HTML change was needed. Theory output verified
+   headlessly (D lydian → Dmaj7 color, D mixolydian → D7, D melodic minor →
+   Dm(maj7)). Worker catalog strings again need `wrangler deploy`.
+4. **MCP activity feed** — js/relay.js keeps a 14-entry ring buffer of tool
+   calls (name + short arg summary; get_session_state excluded — its polls
+   would bury the feed), exposed as `activity` on AetherRelay.getStatus().
+   The Connect panel renders it into #mcpActivityFeed (index.html + the
+   updateRelayUI function in js/ui.js), textContent-built, newest first.
+
 ## Still open from the expansion brief (Will has the full brief via Muse)
 
 - **Chord progressions (flagship)** — progression data in state, consumed by
   chords/bass/arp/lead per bar; named progression library; section variants;
   `progression` field in the apply_vibe schema + get_session_state output;
-  #vibe= codec round-trip.
-- **MCP activity feed** — Connect panel renders a rolling log of relay tool
-  calls (relay already tracks lastToolCall).
+  #vibe= codec round-trip. NOTE for whoever builds this: getChords in
+  js/state.js already rotates 12 built-in degree progressions
+  (CHORD_PROGRESSIONS) by mutateSeed — the flagship is about making the
+  progression selectable/named/exposed, not inventing harmony from zero.
 - **Vibe undo** — snapshot state before every apply (UI, preset, MCP);
   Ctrl+Z + history list.
 - Second tier: euclidean rhythms, polymeter stems, lead motif memory,

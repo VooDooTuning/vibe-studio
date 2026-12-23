@@ -1,4 +1,4 @@
-import { AetherRelay } from './relay.js?v=2.6.1';
+import { AetherRelay } from './relay.js?v=2.6.2';
 
 // =========================================================================
 // MULTI-AI CONDUCTOR: AETHER CLOUD (ZERO-KEY DEFAULT) + BYOK PROVIDERS
@@ -95,7 +95,7 @@ function extractJsonObject(rawText) {
 
 function buildSystemPrompt(aiGlslEnabled) {
   return `You are VibeStudio v2.5.2 AI Conductor. Return ONLY valid JSON matching:
-{"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"pentatonic","swing":0-0.25,
+{"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808","vol":0-1,"mute":false},
 "chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass","vol":0-1,"mute":false},

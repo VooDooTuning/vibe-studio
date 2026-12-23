@@ -4,7 +4,7 @@
 // =========================================================================
 
 const SYSTEM_PROMPT = `You are VibeStudio v2.5.2 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
-{"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"pentatonic","swing":0-0.25,
+{"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808","vol":0-1,"mute":false},
 "chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass","vol":0-1,"mute":false},
@@ -19,7 +19,7 @@ const SYSTEM_PROMPT = `You are VibeStudio v2.5.2 AI Conductor. Return ONLY valid
 "visual":{"warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}`;
 
 const VOICE_CATALOG_NOTE =
-  'Valid scales: minor|dorian|phrygian|harmonic_minor|pentatonic. ' +
+  'Valid scales: minor|dorian|phrygian|lydian|mixolydian|harmonic_minor|melodic_minor|pentatonic. ' +
   'Voices by stem — drums: lofi|techno909|festivalEDM|berlinRumble|melodicHouse|trapFuture|phonk|dnbBreak|industrial|ukGarage; ' +
   'bass: sub808|reese|offbeatEDM|rollingTrance|acid303|neuroGrowl|synthwavePluck|clippedPhonk808; ' +
   'chords: rhodes|supersaw|tranceGate|futureSwell|darkDrone|dubStab|houseOrgan|tapeBrass; ' +

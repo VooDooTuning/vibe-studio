@@ -1,7 +1,7 @@
-import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.6.1';
-import { AudioEngine } from './audio-engine.js?v=2.6.1';
-import { VisualEngine } from './visuals.js?v=2.6.1';
-import { exportMidiFile } from './midi-export.js?v=2.6.1';
+import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.6.2';
+import { AudioEngine } from './audio-engine.js?v=2.6.2';
+import { VisualEngine } from './visuals.js?v=2.6.2';
+import { exportMidiFile } from './midi-export.js?v=2.6.2';
 
 // =========================================================================
 // CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.1)
@@ -47,6 +47,20 @@ export const AetherRelay = (() => {
   let status = 'disconnected'; // disconnected | connecting | connected | error
   let lastError = '';
   let lastToolCall = null;
+  const activityLog = []; // newest-first ring buffer of AI tool calls, shown in the Connect panel
+
+  function summarizeToolCall(tool, a) {
+    try {
+      if (tool === 'apply_vibe') { const v = a.vibe || a; return 'apply_vibe → ' + (v.vibeName || 'patch'); }
+      if (tool === 'load_preset') return 'load_preset → ' + (a.preset || '?');
+      if (tool === 'set_stem') return 'set_stem ' + (a.stem || '?') + (a.voice ? ' → ' + a.voice : '') + (a.mute === true ? ' (muted)' : '');
+      if (tool === 'set_fx') return 'set_fx ' + Object.keys(a.fx || a).join(', ');
+      if (tool === 'set_visuals') return 'set_visuals' + (a.visual && a.visual.customShader ? ' (custom shader)' : '') + (a.palette ? ' (palette)' : '');
+      if (tool === 'transport_control') return 'transport ' + (a.action || '?') + (a.section ? ' ' + a.section : '');
+      if (tool === 'export_midi') return 'export_midi ' + (a.bars || 8) + ' bars';
+      return tool;
+    } catch (e) { return tool; }
+  }
 
   function load() {
     try {
@@ -102,7 +116,8 @@ export const AetherRelay = (() => {
       relayUrl: getRelayUrl(),
       mcpUrl: getMcpEndpointUrl(),
       mcpEnabled: cfg.mcpEnabled,
-      lastToolCall
+      lastToolCall,
+      activity: activityLog
     };
   }
 
@@ -137,6 +152,11 @@ export const AetherRelay = (() => {
   function executeTool(tool, args) {
     const a = args || {};
     lastToolCall = { tool, at: Date.now() };
+    // Log changes, not reads — get_session_state polls would bury the feed.
+    if (tool !== 'get_session_state') {
+      activityLog.unshift({ text: summarizeToolCall(tool, a), at: Date.now() });
+      if (activityLog.length > 14) activityLog.length = 14;
+    }
     hooks.onStatusChange(getStatus());
 
     if (tool === 'get_session_state') {
@@ -146,7 +166,7 @@ export const AetherRelay = (() => {
         diagnostics: AudioEngine.getDiagnostics(),
         presets: PRESETS.map(p => ({ id: p.id, vibeName: p.vibeName, bpm: p.bpm })),
         catalog: {
-          scales: ['minor', 'dorian', 'phrygian', 'harmonic_minor', 'pentatonic'],
+          scales: ['minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic_minor', 'melodic_minor', 'pentatonic'],
           voices: {
             drums: ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage'],
             bass: ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808'],
