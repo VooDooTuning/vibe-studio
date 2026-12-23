@@ -46,6 +46,14 @@ Two quick fixes from the expansion brief are ALREADY HANDLED — do not redo:
    load_preset count in worker/src/index.js is now 18. All preset voices and
    scales validated headlessly against the catalog before pushing.
 
+## Done — 2026-12-23, by Muse, v2.6.4 commit
+
+6. **polyphia_tribute preset** — Will asked Muse for a Polyphia-style
+   technical-metal interpretation live over MCP ("Playing Muse": E harmonic
+   minor, 148 BPM, trapFuture drums, synthGuitar lead, acidSeq riff arp);
+   he loved it, so it graduated to a permanent preset with the exact live
+   settings. Preset count is now 19.
+
 ## Still open from the expansion brief (Will has the full brief via Muse)
 
 - **Chord progressions (flagship)** — progression data in state, consumed by

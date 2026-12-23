@@ -300,7 +300,15 @@ export const PRESETS = [
     bells: { voice: 'musicBox', vol: 0.28, mute: false }, choir: { voice: 'vocalChops', vol: 0.45, mute: false },
     perc: { voice: 'shakerRim', vol: 0.45, mute: false, density: 0.55 }, atmo: { voice: 'arcticWind', vol: 0.0, mute: true },
     fx: makeFx({ filter: 0.82, resonance: 0.22, reverb: 0.62, delay: 0.48, chorus: 0.40, sidechain: 0.60, overdrive: 0.12, autoPan: 0.40 }),
-    palette: { primary: '#2dd4bf', secondary: '#3b82f6', accent: '#e879f9', bg: '#030812' }, visual: makeVis({ world: 'deep_chamber', warp: 1, generator: 5, speed: 0.95, reactivity: 1.1 }) }
+    palette: { primary: '#2dd4bf', secondary: '#3b82f6', accent: '#e879f9', bg: '#030812' }, visual: makeVis({ world: 'deep_chamber', warp: 1, generator: 5, speed: 0.95, reactivity: 1.1 }) },
+
+  { id: 'polyphia_tribute', vibeName: 'Playing Muse', conductorNote: 'Polyphia tribute — E harmonic minor trap-metal: synth-guitar shred, acid riff sequencer & dotted delay, gold on black', bpm: 148, keyRoot: 4, scale: 'harmonic_minor', swing: 0.03, mutateSeed: 11,
+    drums: { voice: 'trapFuture', vol: 0.85, mute: false }, bass: { voice: 'synthwavePluck', vol: 0.80, mute: false }, chords: { voice: 'darkDrone', vol: 0.30, mute: false },
+    lead: { voice: 'synthGuitar', vol: 0.65, mute: false, density: 0.80 }, arp: { voice: 'acidSeq', vol: 0.50, mute: false, density: 0.85 },
+    bells: { voice: 'musicBox', vol: 0.35, mute: false }, choir: { voice: 'whisperPad', vol: 0.0, mute: true },
+    perc: { voice: 'glitchClicks', vol: 0.40, mute: false, density: 0.50 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.90, resonance: 0.18, reverb: 0.35, delay: 0.42, chorus: 0.35, phaser: 0.10, sidechain: 0.35, overdrive: 0.30, autoPan: 0.30, bitcrush: 0.05 }),
+    palette: { primary: '#e8e3d8', secondary: '#8a8d93', accent: '#d4af37', bg: '#0a0a0c' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.2, reactivity: 1.3 }) }
 ];
 
 export const PROMPT_POOLS = {
