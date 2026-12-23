@@ -58,3 +58,7 @@ Two quick fixes from the expansion brief are ALREADY HANDLED — do not redo:
   when the version bumps.
 - The Worker (`worker/`) deploys separately with wrangler; the front end
   deploys from `main` via GitHub Pages.
+- Pages builds are automatic on push, but a build occasionally never queues
+  (seen 2026-12-23 with the v2.6.2 commit — no run created for ~7 minutes).
+  A trivial follow-up commit re-triggers the pipeline; this note is that
+  nudge for v2.6.2.
