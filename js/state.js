@@ -254,7 +254,7 @@ export const PRESETS = [
     fx: makeFx({ filter: 0.86, resonance: 0.40, reverb: 0.44, delay: 0.36, sidechain: 0.72, overdrive: 0.44, phaser: 0.18 }),
     palette: { primary: '#ef4444', secondary: '#22d3ee', accent: '#f97316', bg: '#060309' }, visual: makeVis({ world: 'tunnel_pulse', warp: 0, generator: 3, speed: 1.28, reactivity: 1.35 }) },
 
-  { id: 'melodic_afterlife', vibeName: 'Melodic Afterlife', conductorNote: 'Hypnotic melodic house groove, rolling bass, wide chords & emotive vocal chops', bpm: 124, keyRoot: 9, scale: 'minor', swing: 0.04, mutateSeed: 7,
+  { id: 'melodic_afterlife', vibeName: 'Melodic Afterlife', conductorNote: 'Hypnotic melodic house groove, rolling bass, wide chords & emotive vocal chops', bpm: 124, keyRoot: 9, scale: 'melodic_minor', swing: 0.04, mutateSeed: 7,
     drums: { voice: 'melodicHouse', vol: 0.84, mute: false }, bass: { voice: 'rollingTrance', vol: 0.82, mute: false }, chords: { voice: 'supersaw', vol: 0.72, mute: false },
     lead: { voice: 'karplusPluck', vol: 0.56, mute: false, density: 0.55 }, arp: { voice: 'synthwaveArp', vol: 0.54, mute: false, density: 0.72 },
     bells: { voice: 'glassMarimba', vol: 0.36, mute: false }, choir: { voice: 'edmVocalChops', vol: 0.64, mute: false },
@@ -276,7 +276,31 @@ export const PRESETS = [
     bells: { voice: 'cyberChime', vol: 0.38, mute: false }, choir: { voice: 'vocalStabs', vol: 0.56, mute: false },
     perc: { voice: 'riserHits', vol: 0.52, mute: false, density: 0.55 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
     fx: makeFx({ filter: 0.92, resonance: 0.48, reverb: 0.46, delay: 0.48, phaser: 0.36, sidechain: 0.78, overdrive: 0.36, autoPan: 0.62 }),
-    palette: { primary: '#a3e635', secondary: '#22d3ee', accent: '#e879f9', bg: '#040a08' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.32, reactivity: 1.35 }) }
+    palette: { primary: '#a3e635', secondary: '#22d3ee', accent: '#e879f9', bg: '#040a08' }, visual: makeVis({ world: 'fractal_core', warp: 1, generator: 5, speed: 1.32, reactivity: 1.35 }) },
+
+  { id: 'lydian_drift', vibeName: 'Lydian Drift', conductorNote: 'Weightless A-lydian float — Rhodes, glass arp & sonar deep in the astral void', bpm: 76, keyRoot: 9, scale: 'lydian', swing: 0.03, mutateSeed: 3,
+    drums: { voice: 'lofi', vol: 0.32, mute: false }, bass: { voice: 'sub808', vol: 0.55, mute: false }, chords: { voice: 'rhodes', vol: 0.68, mute: false },
+    lead: { voice: 'flute', vol: 0.40, mute: false, density: 0.30 }, arp: { voice: 'glassArp', vol: 0.30, mute: false, density: 0.35 },
+    bells: { voice: 'glassMarimba', vol: 0.35, mute: false }, choir: { voice: 'whisperPad', vol: 0.55, mute: false },
+    perc: { voice: 'glitchClicks', vol: 0.20, mute: false, density: 0.30 }, atmo: { voice: 'underwaterSonar', vol: 0.18, mute: false },
+    fx: makeFx({ filter: 0.65, resonance: 0.10, reverb: 0.80, delay: 0.55, chorus: 0.30, phaser: 0.12, sidechain: 0.05, autoPan: 0.50 }),
+    palette: { primary: '#7c3aed', secondary: '#2563eb', accent: '#a5f3fc', bg: '#02020a' }, visual: makeVis({ world: 'astral_void', warp: 4, generator: 4, speed: 0.45, reactivity: 0.80 }) },
+
+  { id: 'mixolydian_funk', vibeName: 'Mixolydian Funk Jam', conductorNote: 'G mixolydian jam — talkbox lead, house organ & congas riding the flat-7 funk', bpm: 118, keyRoot: 7, scale: 'mixolydian', swing: 0.16, mutateSeed: 4,
+    drums: { voice: 'melodicHouse', vol: 0.80, mute: false }, bass: { voice: 'synthwavePluck', vol: 0.75, mute: false }, chords: { voice: 'houseOrgan', vol: 0.70, mute: false },
+    lead: { voice: 'talkboxLead', vol: 0.55, mute: false, density: 0.55 }, arp: { voice: 'cyberPulse', vol: 0.35, mute: false, density: 0.50 },
+    bells: { voice: 'kalimba', vol: 0.35, mute: false }, choir: { voice: 'vocalStabs', vol: 0.50, mute: false },
+    perc: { voice: 'tribalConga', vol: 0.55, mute: false, density: 0.60 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.85, resonance: 0.15, reverb: 0.35, delay: 0.30, chorus: 0.30, sidechain: 0.45, overdrive: 0.15, autoPan: 0.30 }),
+    palette: { primary: '#f97316', secondary: '#f43f5e', accent: '#facc15', bg: '#0d0503' }, visual: makeVis({ world: 'cyber_grid', warp: 0, generator: 2, speed: 1.0, reactivity: 1.1 }) },
+
+  { id: 'ascending_minor', vibeName: 'Ascending Minor', conductorNote: 'D melodic minor melodic techno — rolling bass, plucked lead & wide reverb tails', bpm: 122, keyRoot: 2, scale: 'melodic_minor', swing: 0.02, mutateSeed: 9,
+    drums: { voice: 'melodicHouse', vol: 0.85, mute: false }, bass: { voice: 'rollingTrance', vol: 0.80, mute: false }, chords: { voice: 'futureSwell', vol: 0.65, mute: false },
+    lead: { voice: 'karplusPluck', vol: 0.55, mute: false, density: 0.55 }, arp: { voice: 'trance16th', vol: 0.50, mute: false, density: 0.70 },
+    bells: { voice: 'musicBox', vol: 0.28, mute: false }, choir: { voice: 'vocalChops', vol: 0.45, mute: false },
+    perc: { voice: 'shakerRim', vol: 0.45, mute: false, density: 0.55 }, atmo: { voice: 'arcticWind', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.82, resonance: 0.22, reverb: 0.62, delay: 0.48, chorus: 0.40, sidechain: 0.60, overdrive: 0.12, autoPan: 0.40 }),
+    palette: { primary: '#2dd4bf', secondary: '#3b82f6', accent: '#e879f9', bg: '#030812' }, visual: makeVis({ world: 'deep_chamber', warp: 1, generator: 5, speed: 0.95, reactivity: 1.1 }) }
 ];
 
 export const PROMPT_POOLS = {

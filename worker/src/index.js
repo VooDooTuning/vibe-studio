@@ -53,7 +53,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'load_preset',
-    description: 'Load one of the 15 built-in curated presets by id or name (midnight_lofi, warehouse_techno, dark_phonk, submerged_dub, neon_hyper_synth, liquid_jungle, acid_dungeon, cybernetic_ambient, ukg_2step, industrial_ebm, festival_edm, berlin_rumble, melodic_afterlife, future_bass_anthem, psytrance_vortex).',
+    description: 'Load one of the 18 built-in curated presets by id or name (midnight_lofi, warehouse_techno, dark_phonk, submerged_dub, neon_hyper_synth, liquid_jungle, acid_dungeon, cybernetic_ambient, ukg_2step, industrial_ebm, festival_edm, berlin_rumble, melodic_afterlife, future_bass_anthem, psytrance_vortex, lydian_drift, mixolydian_funk, ascending_minor).',
     inputSchema: {
       type: 'object',
       properties: {

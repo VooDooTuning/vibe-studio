@@ -1,4 +1,4 @@
-import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.6.2';
+import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.6.3';
 
 // =========================================================================
 // 3. REAL-TIME MIDI EVENT RING BUFFER & 16-STEP MATRIX STATE

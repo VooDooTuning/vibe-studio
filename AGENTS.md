@@ -36,6 +36,16 @@ Two quick fixes from the expansion brief are ALREADY HANDLED — do not redo:
    The Connect panel renders it into #mcpActivityFeed (index.html + the
    updateRelayUI function in js/ui.js), textContent-built, newest first.
 
+## Done — 2026-12-23, by Muse, v2.6.3 commit
+
+5. **Preset coverage for the new scales** — three new presets appended to
+   PRESETS in js/state.js: lydian_drift (A lydian ambient float),
+   mixolydian_funk (G mixolydian funk-house jam), ascending_minor
+   (D melodic minor melodic techno). melodic_afterlife re-voiced from minor
+   to melodic_minor (scale field only — the genre finally matches the name).
+   load_preset count in worker/src/index.js is now 18. All preset voices and
+   scales validated headlessly against the catalog before pushing.
+
 ## Still open from the expansion brief (Will has the full brief via Muse)
 
 - **Chord progressions (flagship)** — progression data in state, consumed by
