@@ -57,6 +57,15 @@ update so you don't redo finished work. Update it when you finish something.
     local gesture can. Version bump pushed EVERY js file (see #10's rule).
     Retest is Milan's ears on his iPhone.
 
+Staged for v2.8.4 (2026-12-24, Will: "So why didn't you think to
+    increase the bpm ceiling on the build?" — same lesson as the
+    rate maps, second verse): the tempo range was clamped 55–180 in
+    TEN places (engine step math x4, state snapshots x2, ui apply +
+    AI prompt, midi export x2, midi-viz, the HTML slider, the
+    worker schema). All widened to 40–300 — tech death lives at
+    220–280 and doom under 55; the in-app AI conductor's prompt
+    range (65–175!) widened to match. NOT yet pushed.
+
 13. **v2.8.3 — LIVE RATE MAPS, built and pushed 2026-12-24 (Will:
     "Go ahead and build it").** (a) state.drums.kickMap — metalKit
     kick rate per section (2|4|8|16|32|64 or a per-bar array), set
@@ -162,6 +171,14 @@ Queued note (Will, 2026-12-24, from a photo of his tab): the version
     working tree: the badge now carries the full version string
     ("v2.8.2"), so the standard sed bump catches it like every other
     version string. Rides the next build.
+
+Queued note (Will, 2026-12-24, hearing Window Rain live): the rain
+    FX "sounds more like static" — it is raw filtered noise, and on a
+    real sound system it reads as hiss, not rain. Future fix: give
+    the rain layer droplet transients (sparse filtered pings/patter
+    over a low-passed wash) or re-voice it as distant thunder-rolled
+    brown noise at lower level. Workaround in use: rain 0, ambiance
+    carried by the forestFloor atmo stem + a little vinyl.
 
 Still queued after v2.8.0: MIDI → DAW round-trip (Gemini's brief),
 smarter lead generator, chord progressions flagship, vibe undo,
