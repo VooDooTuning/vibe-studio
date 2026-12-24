@@ -1,5 +1,5 @@
-import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.8.0';
-import { AudioEngine } from './audio-engine.js?v=2.8.0';
+import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.8.2';
+import { AudioEngine } from './audio-engine.js?v=2.8.2';
 
 // =========================================================================
 // 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + 2D FALLBACK
@@ -31,7 +31,7 @@ export const VisualEngine = (() => {
   const progCache = new Map();
   let quadBuf = null;
 
-  // Lite Visuals (v2.8.0, Will's tablet saver): OFF by default. When ON, the
+  // Lite Visuals (v2.8.2, Will's tablet saver): OFF by default. When ON, the
   // visualizer renders a calm near-static frame at tiny resolution and ~4fps,
   // with audio telemetry zeroed — for devices that can't run the full shader
   // show. Persisted per device in localStorage; audio is never touched.

@@ -3,7 +3,7 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.5.2 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+const SYSTEM_PROMPT = `You are VibeStudio v2.5.3 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
@@ -240,7 +240,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.5.1',
+        version: '2.5.3',
         aiEngine: env.GEMINI_API_KEY ? 'gemini' : (env.AI ? 'workers-ai' : 'none'),
         mcp: true
       }, 200, cors);
@@ -305,7 +305,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.5.1',
+          version: '2.5.3',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -382,6 +382,7 @@ export class AetherRoom {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
+      try { server.serializeAttachment({ lastSeen: Date.now() }); } catch (e) {}
       try {
         server.send(JSON.stringify({ type: 'welcome', connected: true }));
       } catch (e) {}
@@ -413,7 +414,7 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.5.1' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.5.3' },
             instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam. Changes made while playing land on a bar-quantized crossfade swap: wait ~5-10 seconds and re-read get_session_state to verify what actually applied before reporting it.'
           }
         }, 200);
@@ -442,7 +443,7 @@ export class AetherRoom {
         }
 
         try {
-          const reply = await this.dispatchToBrowser(sockets[sockets.length - 1], toolName, args);
+          const reply = await this.dispatchWithFallback(sockets, toolName, args);
           return jsonResponse({
             jsonrpc: '2.0',
             id,
@@ -473,6 +474,35 @@ export class AetherRoom {
     return jsonResponse({ error: 'Not found' }, 404);
   }
 
+  // Pick the freshest live socket: stamp every tab message with lastSeen
+  // (pings arrive every ~25s), prune sockets quiet for >75s, and if the
+  // freshest socket times out, fall through to the next one instead of
+  // failing the call. Dead sockets used to pile up forever and the
+  // last-registered one was trusted blindly — the zombie-bridge bug.
+  async dispatchWithFallback(sockets, tool, args) {
+    const now = Date.now();
+    const fresh = [];
+    for (const ws of sockets) {
+      let lastSeen = 0;
+      try { lastSeen = (ws.deserializeAttachment() || {}).lastSeen || 0; } catch (e) {}
+      if (lastSeen && now - lastSeen > 75000) {
+        try { ws.close(1001, 'stale'); } catch (e) {}
+        continue;
+      }
+      fresh.push(ws);
+    }
+    const candidates = fresh.length ? fresh : sockets;
+    let lastErr = null;
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      try {
+        return await this.dispatchToBrowser(candidates[i], tool, args);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('Timed out waiting for Aether Studio browser tab.');
+  }
+
   dispatchToBrowser(ws, tool, args) {
     const reqId = 'req_' + Math.random().toString(36).slice(2) + '_' + Date.now();
     return new Promise((resolve, reject) => {
@@ -493,6 +523,7 @@ export class AetherRoom {
 
   async webSocketMessage(ws, message) {
     try {
+      try { ws.serializeAttachment({ lastSeen: Date.now() }); } catch (e) {}
       const msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message));
       if (msg.type === 'ping') {
         ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));

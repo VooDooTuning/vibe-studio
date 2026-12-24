@@ -2,14 +2,14 @@ import {
   clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.8.0';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.8.0';
-import { AudioEngine } from './audio-engine.js?v=2.8.0';
-import { VisualEngine } from './visuals.js?v=2.8.0';
-import { MidiVisualizer } from './midi-viz.js?v=2.8.0';
-import { exportMidiFile } from './midi-export.js?v=2.8.0';
-import { AetherRelay } from './relay.js?v=2.8.0';
-import { DawEditor } from './daw-editor.js?v=2.8.0';
+} from './state.js?v=2.8.2';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.8.2';
+import { AudioEngine } from './audio-engine.js?v=2.8.2';
+import { VisualEngine } from './visuals.js?v=2.8.2';
+import { MidiVisualizer } from './midi-viz.js?v=2.8.2';
+import { exportMidiFile } from './midi-export.js?v=2.8.2';
+import { AetherRelay } from './relay.js?v=2.8.2';
+import { DawEditor } from './daw-editor.js?v=2.8.2';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -200,12 +200,28 @@ export const UI = (() => {
     if (b) b.textContent = Arrangement.getCurrent().name;
   }
 
+  let audioUnlockedOnce = false, gateWired = false;
+  function syncAudioGate(d) {
+    const gate = document.getElementById('audioGate');
+    if (!gate) return;
+    if (d.state === 'running') audioUnlockedOnce = true;
+    const show = d.state === 'interrupted' || (!audioUnlockedOnce && d.state !== 'running');
+    gate.classList.toggle('hidden', !show);
+    if (!gateWired) {
+      gateWired = true;
+      gate.addEventListener('click', () => { AudioEngine.unlockSync(); });
+      document.addEventListener('pointerdown', () => { AudioEngine.unlockSync(); }, { once: true, capture: true });
+    }
+  }
+
   function updateDiagnosticsLoop() {
     const d = AudioEngine.getDiagnostics();
+    syncAudioGate(d);
     const dot = document.getElementById('audioMeterDot'), txt = document.getElementById('audioMeterText');
     if (dot && txt) {
       if (d.isPlaying && d.state === 'running') { dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'; txt.textContent = 'LIVE'; }
       else if (d.state === 'suspended') { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; txt.textContent = 'Suspended'; }
+      else if (d.state === 'interrupted') { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; txt.textContent = 'Interrupted'; }
       else { dot.className = 'w-2 h-2 rounded-full bg-slate-500'; txt.textContent = 'Tap Play'; }
     }
     const modal = document.getElementById('settingsModal');

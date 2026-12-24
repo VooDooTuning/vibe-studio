@@ -1,10 +1,10 @@
-import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.8.0';
-import { AudioEngine } from './audio-engine.js?v=2.8.0';
-import { VisualEngine } from './visuals.js?v=2.8.0';
-import { exportMidiFile } from './midi-export.js?v=2.8.0';
+import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.8.2';
+import { AudioEngine } from './audio-engine.js?v=2.8.2';
+import { VisualEngine } from './visuals.js?v=2.8.2';
+import { exportMidiFile } from './midi-export.js?v=2.8.2';
 
 // =========================================================================
-// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.1)
+// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.3)
 // =========================================================================
 
 // Live Cloudflare Worker Relay (Zero-Key Cloud AI + Remote MCP Bridge)
@@ -44,6 +44,8 @@ export const AetherRelay = (() => {
   let ws = null;
   let reconnectTimer = null;
   let pingTimer = null;
+  let lastPongAt = 0;    // last time the relay answered a ping — the socket is only 'connected' while this stays fresh
+  let lastPingTickAt = 0; // last ping-interval tick — a big gap means the tab slept/froze
   let status = 'disconnected'; // disconnected | connecting | connected | error
   let lastError = '';
   let lastToolCall = null;
@@ -117,6 +119,8 @@ export const AetherRelay = (() => {
       mcpUrl: getMcpEndpointUrl(),
       mcpEnabled: cfg.mcpEnabled,
       lastToolCall,
+      lastPongAt,
+      socketAlive: status === 'connected' && !socketStale(),
       activity: activityLog
     };
   }
@@ -298,6 +302,17 @@ export const AetherRelay = (() => {
     setStatus('disconnected', '');
   }
 
+  function forceReconnect() {
+    if (!cfg.mcpEnabled) return;
+    try { if (ws) { ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.close(); } } catch (e) {}
+    ws = null;
+    connect();
+  }
+
+  function socketStale() {
+    return !lastPongAt || (Date.now() - lastPongAt > 60000);
+  }
+
   function connect() {
     disconnect();
     const base = getRelayUrl();
@@ -311,7 +326,19 @@ export const AetherRelay = (() => {
       ws = new WebSocket(wsUrl);
       ws.onopen = () => {
         setStatus('connected', '');
+        lastPongAt = Date.now();
+        lastPingTickAt = Date.now();
         pingTimer = setInterval(() => {
+          const now = Date.now();
+          // Tab slept/froze (timer drift) or the relay stopped answering pongs:
+          // the socket is a zombie — it still reads OPEN but nothing gets through.
+          // Force a fresh connection instead of trusting readyState.
+          if ((lastPingTickAt && now - lastPingTickAt > 45000) || socketStale()) {
+            lastPingTickAt = now;
+            forceReconnect();
+            return;
+          }
+          lastPingTickAt = now;
           if (ws && ws.readyState === WebSocket.OPEN) {
             try { ws.send(JSON.stringify({ type: 'ping' })); } catch (e) {}
           }
@@ -320,6 +347,7 @@ export const AetherRelay = (() => {
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
+          if (msg.type === 'pong') { lastPongAt = Date.now(); return; }
           if (msg.type === 'tool_call' && msg.id) {
             try {
               const data = executeTool(msg.tool, msg.args);
@@ -365,7 +393,7 @@ export const AetherRelay = (() => {
   function init() {
     // Expose clean browser-agent API for Claude-in-Chrome / Gemini / Antigravity
     const api = {
-      version: '2.5.1',
+      version: '2.5.3',
       getState: () => executeTool('get_session_state'),
       applyVibe: (vibe) => executeTool('apply_vibe', { vibe }),
       loadPreset: (preset) => executeTool('load_preset', { preset }),
@@ -378,6 +406,14 @@ export const AetherRelay = (() => {
     };
     window.VibeStudio = api;
     window.AetherStudio = api;
+
+    // Wake recovery: a slept/frozen tab or a dropped network leaves a zombie
+    // socket behind. When the machine wakes or the network returns, reconnect
+    // if the relay has gone quiet — don't wait for the next ping tick.
+    window.addEventListener('online', () => { if (cfg.mcpEnabled && socketStale()) forceReconnect(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && cfg.mcpEnabled && socketStale()) forceReconnect();
+    });
 
     if (cfg.mcpEnabled && getRelayUrl()) {
       connect();

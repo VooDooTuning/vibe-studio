@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.0';
-import { MidiState } from './midi-viz.js?v=2.8.0';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.2';
+import { MidiState } from './midi-viz.js?v=2.8.2';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -148,6 +148,7 @@ export const AudioEngine = (() => {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('Web Audio API unavailable');
     ctx = new AC();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     hardClipCurve = makeCurve('hard');
 
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -329,7 +330,7 @@ export const AudioEngine = (() => {
     try {
       initGraph();
       if (!ctx) return;
-      if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+      if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(function () {});
       const sBuf = ctx.createBuffer(1, 1, ctx.sampleRate);
       const src = ctx.createBufferSource();
       src.buffer = sBuf; src.connect(ctx.destination); src.start(0);
@@ -1246,7 +1247,7 @@ export const AudioEngine = (() => {
   function auditionNote(stem, midi, drumType) {
     unlockSync();
     if (!ctx || !trackBus) return;
-    if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(function () {});
     const now = ctx.currentTime + 0.01;
     const stepDur = (60 / clamp(state.bpm, 55, 180, 100)) / 4;
     if (!isPlaying && masterSilenceGate) {
@@ -1407,7 +1408,8 @@ export const AudioEngine = (() => {
         if (st % 2 === 0 || st === 15) { playHat(t, v * 0.35, false, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'metalKit') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
-        if (st % 2 === 0) { playKick(t, v * 0.95, 58); logDrum(36, 'kick', 'KICK'); }
+        if (arr.name === 'DROP') { playKick(t, v * 0.95, 58); playKick(t + stepDur / 2, v * 0.88, 58); logDrum(36, 'kick', 'KICK'); }
+        else if (arr.name === 'BUILD' || st % 2 === 0) { playKick(t, v * 0.95, 58); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playMetallicClang(t, v * 0.7); playSnare(t, v * 0.6, 2100, 0.1); logDrum(38, 'snare', 'SNR'); }
         if (isFillBar && st >= 12) { playTom(t, v * 0.6, 200 - (st - 12) * 22); logDrum(45, 'perc', 'TOM'); }
         else if (st % 2 === 1) { playHat(t, v * 0.3, st === 14, true); logDrum(42, 'hat', 'HAT'); }
@@ -1481,8 +1483,8 @@ export const AudioEngine = (() => {
       const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
       const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq') ? (Math.random() < dens) : (st % 2 === 0 && Math.random() < dens + 0.15);
       if (trig) {
-        // Ping-pong arp (v2.8.0): climb the chord tones, octave at the peak, walk back down.
-        const seq = chord.concat([chord[0] + 12], chord.slice(1).reverse());
+        // Ping-pong arp (v2.8.2): dip below the root, climb the chord tones, two-octave peak, walk back down.
+        const seq = [chord[0] - 12].concat(chord, [chord[0] + 12, chord[0] + 24], chord.slice(1).reverse(), [chord[0] - 12]);
         const note = seq[arpIdx % seq.length];
         playArp(note, t, stepDur * 1.15, state.arp.voice, state.arp.vol);
         MidiState.record('arp', note, state.arp.vol, t, stepDur * 1.1, st, barCount, null, midiToNoteName(note));
@@ -1614,7 +1616,7 @@ export const AudioEngine = (() => {
     claimAudioLock();
     isPlaying = true; isTransitioning = false; switchId++;
     clearTimeout(safetyTimer); clearTimeout(swapTimer);
-    if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(function () {});
     const now = ctx.currentTime;
     transitionGain.gain.cancelScheduledValues(now); transitionGain.gain.setValueAtTime(1.0, now);
     transitionFilter.frequency.cancelScheduledValues(now); transitionFilter.frequency.setValueAtTime(20000, now);
@@ -1662,7 +1664,7 @@ export const AudioEngine = (() => {
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && ctx && isPlaying && ctx.state === 'suspended') {
+    if (document.visibilityState === 'visible' && ctx && isPlaying && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
       ctx.resume().then(function () { nextNoteTime = ctx.currentTime + 0.04; }).catch(function () {});
     }
   });

@@ -33,6 +33,79 @@ update so you don't redo finished work. Update it when you finish something.
    background. Audio untouched. NOT in the vibe state, so presets/MCP
    can't flip it; it's a per-device comfort setting.
 
+10. **v2.8.0 hotfix (commit 03aa302)** — the first v2.8.0 push included only
+   the 7 edited files, but the `?v=` bump had touched every JS file. The
+   unpushed files stayed at `?v=2.7.2` on the server, so the browser loaded
+   state.js and midi-viz.js TWICE (two module instances): the engine
+   recorded notes into one MidiState, the readout rendered the other —
+   music played, MIDI readout dead. **Rule: a version bump must push EVERY
+   file the sed touched, or the module graph splits.** Fixed by pushing
+   the remaining 6 files; live graph verified uniformly `?v=2.8.0`.
+
+11. **v2.8.1 — iOS audio fixes** (trigger: Milan, first iPhone user, got no
+    sound). Three targeted fixes, nothing else: (a) the engine now claims
+    the playback audio-session category at context creation
+    (`navigator.audioSession.type = 'playback'`, Safari 17+, guarded) so
+    iOS stops treating the app as ambient audio the silent switch may
+    mute; (b) the iOS-only `interrupted` context state is handled
+    everywhere `suspended` was — all resume sites, the visibility-return
+    recovery, and the status dot (now shows "Interrupted"); (c) a
+    tap-to-start gate (`#audioGate`, driven by the diagnostics loop in
+    ui.js): covers the screen until the context first reaches `running`,
+    any tap calls `unlockSync()`, and it reappears if the context is
+    interrupted — remote/MCP starts cannot unlock audio on iOS, only a
+    local gesture can. Version bump pushed EVERY js file (see #10's rule).
+    Retest is Milan's ears on his iPhone.
+
+12. **v2.8.2 — Will's live-session fixes, built 2026-12-24 (the push
+    also carries the v2.8.1 iOS fixes above, which never went live).**
+    Plus the **bridge zombie fix** (Will: "figure out why it keeps
+    dropping" → "go ahead and build it"): relay.js now tracks pong
+    freshness — no pong for >60s, a ping-timer drift >45s (sleep), an
+    'online' event, or a return to visible with a stale socket all
+    force a reconnect; getStatus exposes lastPongAt + socketAlive.
+    Worker (v2.5.3, needs `wrangler deploy`): every tab message stamps
+    the socket's lastSeen; dispatch prunes sockets quiet >75s and
+    falls through to the next socket on timeout instead of failing.
+    Two engine changes in js/audio-engine.js,
+    both from Will grading the live Dark Phonk session by ear:
+    (a) **metalKit double-kick doubles on the fast parts** — the kick was
+    hard-coded to 8th notes (`st % 2 === 0`); it now fires on EVERY step
+    (16ths) during BUILD, stays on 8ths in GROOVE/BREAKDOWN, and in DROP
+    it fires TWICE per step (t and t + stepDur/2 = 32nd-note double-bass;
+    Will, after hearing the live 16th-note custom-pattern workaround:
+    "still need a step faster for real metal drums" — 2026-12-24). (b) **Wider ping-pong arp** —
+    the sequence now dips to root−12, climbs the chord tones, peaks at
+    root+24 (two octaves), walks back down, and lands on root−12 again;
+    was chord tones + a single +12 peak. Version strings bumped to
+    2.8.2 across index.html + all js files per rule #10.
+
+Also logged 2026-12-24 (no fix yet): **the MCP bridge wedges silently** —
+    after some minutes/calls, every tool call times out ("Timed out
+    waiting for VibeStudio browser tab") while the tab plays on and the
+    UI still shows Live/Ready. Seen in rooms VIBE-P79A and VIBE-2563;
+    a laptop sleep kills the socket and it never reconnects on wake.
+    Workaround: change the room code (fresh relay room). Real fix needs
+    the tab-side WebSocket to detect a dead socket and reconnect, and
+    the status UI to show the true socket state.
+
+    **ROOT CAUSE FOUND (Muse, 2026-12-24, from the source + the live
+    /room/:room/status endpoint):** the tab pings every 25s and the
+    Worker pongs, but NOTHING on either side checks that the answers
+    arrive. When the pipe dies silently (sleep, Wi-Fi/NAT idle drop),
+    the tab's socket still reads OPEN, onclose never fires, and the
+    (working) reconnect path never runs — a zombie socket. The Worker
+    side mirrors it: dead sockets are never pruned (VIBE-3MNT reported
+    connectedClients: 3 for one tab; abandoned VIBE-P79A still held 2),
+    and dispatchToBrowser sends only to the LAST socket with no
+    fallback. Fix for the next build: (1) relay.js tracks lastPongAt —
+    no pong for >60s → force close + reconnect; also reconnect on
+    window 'online', on visibilitychange→visible, and on ping-timer
+    drift (sleep detection). (2) Worker stamps each socket's last-seen
+    ping time (serializeAttachment), dispatch skips/closes sockets
+    stale >60s and falls through to the next socket on timeout.
+    (3) The status UI should reflect pong freshness, not readyState.
+
 Still queued after v2.8.0: MIDI → DAW round-trip (Gemini's brief),
 smarter lead generator, chord progressions flagship, vibe undo,
 long-form evolution layer.
