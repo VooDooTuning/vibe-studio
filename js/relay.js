@@ -1,7 +1,7 @@
-import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.8.2';
-import { AudioEngine } from './audio-engine.js?v=2.8.2';
-import { VisualEngine } from './visuals.js?v=2.8.2';
-import { exportMidiFile } from './midi-export.js?v=2.8.2';
+import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.8.3';
+import { AudioEngine } from './audio-engine.js?v=2.8.3';
+import { VisualEngine } from './visuals.js?v=2.8.3';
+import { exportMidiFile } from './midi-export.js?v=2.8.3';
 
 // =========================================================================
 // CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.3)
@@ -225,6 +225,17 @@ export const AetherRelay = (() => {
       if (a.vol !== undefined) state[stem].vol = clamp(a.vol, 0, 1, state[stem].vol);
       if (typeof a.mute === 'boolean') state[stem].mute = a.mute;
       if (a.density !== undefined) state[stem].density = clamp(a.density, 0, 1, state[stem].density || 0.5);
+      const rateMapArg = stem === 'drums' ? a.kickMap : (stem === 'arp' ? a.rateMap : undefined);
+      if (rateMapArg && typeof rateMapArg === 'object') {
+        const okRate = r => [2, 4, 8, 16, 32, 64].includes(r);
+        const clean = {};
+        ['GROOVE', 'BUILD', 'DROP', 'BREAKDOWN'].forEach(sec => {
+          const v = rateMapArg[sec];
+          if (okRate(v)) clean[sec] = v;
+          else if (Array.isArray(v) && v.length && v.every(okRate)) clean[sec] = v.slice(0, 8);
+        });
+        if (stem === 'drums') state.drums.kickMap = clean; else state.arp.rateMap = clean;
+      }
       if (typeof a.solo === 'boolean') state.soloStem = a.solo ? stem : (state.soloStem === stem ? null : state.soloStem);
       AudioEngine.syncParams();
       hooks.onSyncUI();

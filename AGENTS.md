@@ -57,6 +57,21 @@ update so you don't redo finished work. Update it when you finish something.
     local gesture can. Version bump pushed EVERY js file (see #10's rule).
     Retest is Milan's ears on his iPhone.
 
+13. **v2.8.3 — LIVE RATE MAPS, built and pushed 2026-12-24 (Will:
+    "Go ahead and build it").** (a) state.drums.kickMap — metalKit
+    kick rate per section (2|4|8|16|32|64 or a per-bar array), set
+    live via set_stem {stem:'drums', kickMap}; Will's blast pattern
+    (DROP [32,16,32,8], BUILD 16, GROOVE/BREAKDOWN 8) is the built-in
+    default. (b) state.arp.rateMap — same shape for the arp via
+    set_stem {stem:'arp', rateMap}; unset keeps the legacy
+    voice-welded rates. Both validated in relay.js; the worker's
+    set_stem schema documents them (worker v2.5.4, redeployed by
+    Muse through the Cloudflare connector the same day). (c) The
+    top-left version badge now carries the full version string, so
+    the sed bump catches it (was frozen at "v2.6"). Standing rule
+    from this release: musical behavior numbers ship as live data,
+    not engine branches.
+
 12. **v2.8.2 — Will's live-session fixes, built 2026-12-24 (the push
     also carries the v2.8.1 iOS fixes above, which never went live).**
     Plus the **bridge zombie fix** (Will: "figure out why it keeps
@@ -64,7 +79,9 @@ update so you don't redo finished work. Update it when you finish something.
     freshness — no pong for >60s, a ping-timer drift >45s (sleep), an
     'online' event, or a return to visible with a stale socket all
     force a reconnect; getStatus exposes lastPongAt + socketAlive.
-    Worker (v2.5.3, needs `wrangler deploy`): every tab message stamps
+    Worker (v2.5.3, DEPLOYED 2026-12-24 via the Cloudflare API through
+    Muse's connector — all 5 bindings verified preserved by read-back,
+    /health and the MCP handshake both answer 2.5.3): every tab message stamps
     the socket's lastSeen; dispatch prunes sockets quiet >75s and
     falls through to the next socket on timeout instead of failing.
     Two engine changes in js/audio-engine.js,
@@ -74,7 +91,39 @@ update so you don't redo finished work. Update it when you finish something.
     (16ths) during BUILD, stays on 8ths in GROOVE/BREAKDOWN, and in DROP
     it fires TWICE per step (t and t + stepDur/2 = 32nd-note double-bass;
     Will, after hearing the live 16th-note custom-pattern workaround:
-    "still need a step faster for real metal drums" — 2026-12-24). (b) **Wider ping-pong arp** —
+    "still need a step faster for real metal drums" — 2026-12-24).
+    Refinements staged the same day after Will heard v2.8.2 live:
+    first "32nd drum beats are great in blasts, not 30 second long
+    runs", then, on the 2-bar version: "still way too long — short
+    32nd blast, back to 16, then back to 32nd, then back to 8
+    normal". Final staged shape, per DROP: bar 0 = 32nds (blast),
+    bar 1 = 16ths, bar 2 = 32nds (blast), bars 3+ = 8ths.
+    Then Will's sharper point (2026-12-24 ~13:38): "Why isn't this
+    in the current abilities? Think in advance for these things so
+    we don't have to build for a stupid tweak." — CORRECT. The rate
+    is no longer hard-coded at all: the metalKit kick reads
+    state.drums.kickMap, a per-section rate map (2 | 4 | 8 | 16 |
+    32 | 64, or an array of rates per bar) settable LIVE via set_stem
+    {stem:'drums', kickMap:{...}} (validated in relay.js, documented
+    in the worker's set_stem schema). Will's pattern
+    (GROOVE 8, BUILD 16, DROP [32,16,32,8], BREAKDOWN 8) is just the
+    built-in default when no map is set. Same treatment for the
+    ARP (Will, minutes later: "Should that only be limited to
+    drums?"): its rate was welded to the voice (trance16th/acidSeq
+    = 16ths, everything else = 8ths). state.arp.rateMap now takes
+    the same per-section shape via set_stem {stem:'arp',
+    rateMap:{...}}; unset = legacy voice behavior. Deliberately
+    NOT rate-mapped: bass rhythms and the tranceGate chord pattern
+    are step MAPS, not rates (fixed step sets per voice) — those
+    belong to the queued pattern-decoupling work, not this lever;
+    hats stay choreographed inside their kits (custom patterns
+    cover them); the lead generator has its own queued five-point
+    fix. Standing lesson: musical behavior numbers get
+    parameterized as live data, never baked into engine branches —
+    the welded-pattern disease in miniature.
+    NOT yet pushed — rides the next build after v2.8.2 (worker
+    redeploy needed for the schema text; Muse can deploy via the
+    Cloudflare connector). (b) **Wider ping-pong arp** —
     the sequence now dips to root−12, climbs the chord tones, peaks at
     root+24 (two octaves), walks back down, and lands on root−12 again;
     was chord tones + a single +12 peak. Version strings bumped to
@@ -105,6 +154,14 @@ Also logged 2026-12-24 (no fix yet): **the MCP bridge wedges silently** —
     ping time (serializeAttachment), dispatch skips/closes sockets
     stale >60s and falls through to the next socket on timeout.
     (3) The status UI should reflect pong freshness, not readyState.
+
+Queued note (Will, 2026-12-24, from a photo of his tab): the version
+    badge at the top-left of the GUI still reads "v2.6" — it is a
+    hard-coded span in index.html (~line 90) that no version bump has
+    ever touched; Settings shows the right version. Fixed in the
+    working tree: the badge now carries the full version string
+    ("v2.8.2"), so the standard sed bump catches it like every other
+    version string. Rides the next build.
 
 Still queued after v2.8.0: MIDI → DAW round-trip (Gemini's brief),
 smarter lead generator, chord progressions flagship, vibe undo,

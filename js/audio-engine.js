@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.2';
-import { MidiState } from './midi-viz.js?v=2.8.2';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.3';
+import { MidiState } from './midi-viz.js?v=2.8.3';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -1408,8 +1408,10 @@ export const AudioEngine = (() => {
         if (st % 2 === 0 || st === 15) { playHat(t, v * 0.35, false, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'metalKit') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
-        if (arr.name === 'DROP') { playKick(t, v * 0.95, 58); playKick(t + stepDur / 2, v * 0.88, 58); logDrum(36, 'kick', 'KICK'); }
-        else if (arr.name === 'BUILD' || st % 2 === 0) { playKick(t, v * 0.95, 58); logDrum(36, 'kick', 'KICK'); }
+        const kSpec = (state.drums.kickMap && state.drums.kickMap[arr.name]) !== undefined ? state.drums.kickMap[arr.name] : ({ GROOVE: 8, BUILD: 16, DROP: [32, 16, 32, 8], BREAKDOWN: 8 })[arr.name];
+        const kRate = Array.isArray(kSpec) ? kSpec[Math.min(arr.bar, kSpec.length - 1)] : kSpec;
+        if (kRate >= 16) { const hits = kRate / 16; for (let h = 0; h < hits; h++) playKick(t + (stepDur / hits) * h, v * (h ? 0.88 : 0.95), 58); logDrum(36, 'kick', 'KICK'); }
+        else if (kRate && st % (16 / kRate) === 0) { playKick(t, v * 0.95, 58); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playMetallicClang(t, v * 0.7); playSnare(t, v * 0.6, 2100, 0.1); logDrum(38, 'snare', 'SNR'); }
         if (isFillBar && st >= 12) { playTom(t, v * 0.6, 200 - (st - 12) * 22); logDrum(45, 'perc', 'TOM'); }
         else if (st % 2 === 1) { playHat(t, v * 0.3, st === 14, true); logDrum(42, 'hat', 'HAT'); }
@@ -1481,14 +1483,24 @@ export const AudioEngine = (() => {
 
     if (isStemActive('arp') && !runCustomPatternStep('arp', st, t, stepDur)) {
       const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
-      const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq') ? (Math.random() < dens) : (st % 2 === 0 && Math.random() < dens + 0.15);
-      if (trig) {
-        // Ping-pong arp (v2.8.2): dip below the root, climb the chord tones, two-octave peak, walk back down.
-        const seq = [chord[0] - 12].concat(chord, [chord[0] + 12, chord[0] + 24], chord.slice(1).reverse(), [chord[0] - 12]);
+      // Ping-pong arp (v2.8.3): dip below the root, climb the chord tones, two-octave peak, walk back down.
+      const seq = [chord[0] - 12].concat(chord, [chord[0] + 12, chord[0] + 24], chord.slice(1).reverse(), [chord[0] - 12]);
+      const fireArp = (tt) => {
         const note = seq[arpIdx % seq.length];
-        playArp(note, t, stepDur * 1.15, state.arp.voice, state.arp.vol);
-        MidiState.record('arp', note, state.arp.vol, t, stepDur * 1.1, st, barCount, null, midiToNoteName(note));
+        playArp(note, tt, stepDur * 1.15, state.arp.voice, state.arp.vol);
+        MidiState.record('arp', note, state.arp.vol, tt, stepDur * 1.1, st, barCount, null, midiToNoteName(note));
         arpIdx++;
+      };
+      const aSpec = (state.arp.rateMap && state.arp.rateMap[arr.name]) !== undefined ? state.arp.rateMap[arr.name] : undefined;
+      if (aSpec === undefined) {
+        // Legacy behavior: rate welded to the voice (fast voices every step, others every 2nd step).
+        const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq') ? (Math.random() < dens) : (st % 2 === 0 && Math.random() < dens + 0.15);
+        if (trig) fireArp(t);
+      } else {
+        // Live rate map (v2.8.3): state.arp.rateMap per section, rate or per-bar array of rates.
+        const aRate = Array.isArray(aSpec) ? aSpec[Math.min(arr.bar, aSpec.length - 1)] : aSpec;
+        if (aRate >= 16) { const hits = aRate / 16; for (let h = 0; h < hits; h++) { if (Math.random() < dens) fireArp(t + (stepDur / hits) * h); } }
+        else if (aRate && st % (16 / aRate) === 0 && Math.random() < dens) fireArp(t);
       }
     }
 

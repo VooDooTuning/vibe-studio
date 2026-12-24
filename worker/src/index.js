@@ -3,7 +3,7 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.5.3 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+const SYSTEM_PROMPT = `You are VibeStudio v2.5.4 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
@@ -64,7 +64,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'set_stem',
-    description: 'Update voice, volume (0-1), mute, solo, or density on one of the 9 synth stems. ' + VOICE_CATALOG_NOTE,
+    description: 'Update voice, volume (0-1), mute, solo, or density on one of the 9 synth stems. For the drums stem you may also pass kickMap: {GROOVE|BUILD|DROP|BREAKDOWN: 2|4|8|16|32|64 or an array of those rates per bar} — sets the metalKit kick rate per section live (built-in default DROP is [32,16,32,8]: blast, 16ths, blast, then 8ths). For the arp stem you may pass rateMap in the same shape — sets the arpeggio rate per section live, on any arp voice (without it, fast voices run 16ths and the rest 8ths). ' + VOICE_CATALOG_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -240,7 +240,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.5.3',
+        version: '2.5.4',
         aiEngine: env.GEMINI_API_KEY ? 'gemini' : (env.AI ? 'workers-ai' : 'none'),
         mcp: true
       }, 200, cors);
@@ -305,7 +305,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.5.3',
+          version: '2.5.4',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -414,7 +414,7 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.5.3' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.5.4' },
             instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam. Changes made while playing land on a bar-quantized crossfade swap: wait ~5-10 seconds and re-read get_session_state to verify what actually applied before reporting it.'
           }
         }, 200);
