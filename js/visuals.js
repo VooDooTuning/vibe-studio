@@ -1,5 +1,5 @@
-import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.7.2';
-import { AudioEngine } from './audio-engine.js?v=2.7.2';
+import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.8.0';
+import { AudioEngine } from './audio-engine.js?v=2.8.0';
 
 // =========================================================================
 // 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + 2D FALLBACK
@@ -30,6 +30,20 @@ export const VisualEngine = (() => {
   let activeProgram = null, activeKey = '', startTime = performance.now();
   const progCache = new Map();
   let quadBuf = null;
+
+  // Lite Visuals (v2.8.0, Will's tablet saver): OFF by default. When ON, the
+  // visualizer renders a calm near-static frame at tiny resolution and ~4fps,
+  // with audio telemetry zeroed — for devices that can't run the full shader
+  // show. Persisted per device in localStorage; audio is never touched.
+  let liteMode = false;
+  try { liteMode = localStorage.getItem('vibeLiteVisuals') === '1'; } catch (e) {}
+  let lastLiteDraw = 0;
+  function setLiteMode(on) {
+    liteMode = !!on;
+    try { localStorage.setItem('vibeLiteVisuals', liteMode ? '1' : '0'); } catch (e) {}
+    lastLiteDraw = 0;
+    resize();
+  }
 
   const VERT_SRC = 'attribute vec2 a_pos; void main(){ gl_Position = vec4(a_pos, 0.0, 1.0); }';
   const PROC_FRAG = `
@@ -171,6 +185,10 @@ export const VisualEngine = (() => {
       const maxDim = 720;
       if (Math.max(w, h) > maxDim) { const s = maxDim / Math.max(w, h); w = Math.floor(w * s); h = Math.floor(h * s); }
     }
+    if (liteMode) {
+      const maxDim = 360;
+      if (Math.max(w, h) > maxDim) { const s = maxDim / Math.max(w, h); w = Math.floor(w * s); h = Math.floor(h * s); }
+    }
     canvas.width = Math.max(1, w); canvas.height = Math.max(1, h);
     if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
   }
@@ -206,12 +224,18 @@ export const VisualEngine = (() => {
   function render() {
     requestAnimationFrame(render);
     if (document.hidden) return;
+    if (liteMode) {
+      const nowMs = performance.now();
+      if (nowMs - lastLiteDraw < 250) return;
+      lastLiteDraw = nowMs;
+    }
     const v = state.visual, pal = state.palette, tel = AudioEngine.getTelemetry();
-    const t = (performance.now() - startTime) * 0.001;
+    const t = liteMode ? (performance.now() - startTime) * 0.00005 : (performance.now() - startTime) * 0.001;
+    const eTel = liteMode ? { sub: 0, mid: 0, high: 0, kick: 0 } : tel;
     if (gl) {
       try {
         const prog = ensureProgram();
-        if (!prog) { render2D(t, tel); return; }
+        if (!prog) { render2D(t, eTel); return; }
         gl.useProgram(prog);
         gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
         const loc = gl.getAttribLocation(prog, 'a_pos');
@@ -220,7 +244,7 @@ export const VisualEngine = (() => {
         const u = n => gl.getUniformLocation(prog, n);
         gl.uniform2f(u('u_res'), canvas.width, canvas.height);
         gl.uniform1f(u('u_time'), t);
-        gl.uniform1f(u('u_sub'), tel.sub); gl.uniform1f(u('u_mid'), tel.mid); gl.uniform1f(u('u_high'), tel.high); gl.uniform1f(u('u_kick'), tel.kick);
+        gl.uniform1f(u('u_sub'), eTel.sub); gl.uniform1f(u('u_mid'), eTel.mid); gl.uniform1f(u('u_high'), eTel.high); gl.uniform1f(u('u_kick'), eTel.kick);
         gl.uniform1f(u('u_bright'), clamp(v.maxBrightness, 0.35, 1.0, 0.82));
         gl.uniform1f(u('u_speed'), clamp(v.speed, 0.2, 2.0, 0.85));
         gl.uniform1f(u('u_react'), clamp(v.reactivity, 0.2, 2.0, 1.0));
@@ -229,7 +253,7 @@ export const VisualEngine = (() => {
         gl.uniform3f(u('u_c3'), c3[0], c3[1], c3[2]); gl.uniform3f(u('u_bg'), bg[0], bg[1], bg[2]);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } catch (err) { switchTo2DFallback('render error'); }
-    } else { render2D(t, tel); }
+    } else { render2D(t, eTel); }
   }
 
   function mutateProcedural(silent) {
@@ -257,5 +281,5 @@ export const VisualEngine = (() => {
     hooks.onToast('Visuals reset');
   }
 
-  return { setHooks, init, resize, mutateProcedural, resetVisuals, WARPS, GENS, WORLDS, getRendererLabel: () => rendererLabel };
+  return { setHooks, init, resize, mutateProcedural, resetVisuals, setLiteMode, isLiteMode: () => liteMode, WARPS, GENS, WORLDS, getRendererLabel: () => rendererLabel };
 })();

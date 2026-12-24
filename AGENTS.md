@@ -4,6 +4,39 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-24, by Muse, v2.8.0 commit (Will said "compile all the updates and build it")
+
+7. **Preset cull 22 → 10** (js/state.js) — the lineup Will settled in the
+   Dec 23–24 live sessions. KEEP: midnight_lofi, warehouse_techno,
+   dark_phonk (Will-tweaked FINAL spec, mutateSeed 58), liquid_jungle slot
+   → **Telemetry Lullaby** (id kept, everything else replaced),
+   acid_dungeon (**original, untouched** per Will's ruling),
+   cybernetic_ambient (**reinvented spec**), ukg_2step, polyphia_tribute
+   (**original v2.6.4 voicing restored** from commit cdf665c — the nylon
+   rebuild Will graded worse is gone), festival_anthem, sub_cathedral.
+   CUT (12): berlin_rumble, mixolydian_funk, ascending_minor, drill_sermon,
+   future_bass_anthem, neon_hyper_synth, submerged_dub, industrial_ebm,
+   melodic_afterlife, lydian_drift, festival_edm, psytrance_vortex
+   (psytrance was Muse's flagged lean to resolve acid_dungeon's
+   preservation making 11 names for 10 slots — Will confirmed the lineup
+   of 10 without vetoing it; reversible in one edit). Worker load_preset
+   description updated to the 10 (needs `wrangler deploy`).
+8. **Arp up-and-down** (js/audio-engine.js) — the queued ping-pong walk is
+   built: chord tones climb, octave at the peak, walk back down
+   (seq = chord + [root+12] + reversed chord minus root). Custom DAW
+   patterns unaffected.
+9. **Lite Visuals toggle** (js/visuals.js + js/ui.js + index.html) —
+   "Lite Visuals (tablet saver)" checkbox in the Visuals panel, OFF by
+   default, persisted per device (localStorage `vibeLiteVisuals`). When
+   on: canvas capped at 360px max dimension, ~4fps redraw, shader time
+   nearly frozen and audio telemetry zeroed — a calm near-static
+   background. Audio untouched. NOT in the vibe state, so presets/MCP
+   can't flip it; it's a per-device comfort setting.
+
+Still queued after v2.8.0: MIDI → DAW round-trip (Gemini's brief),
+smarter lead generator, chord progressions flagship, vibe undo,
+long-form evolution layer.
+
 ## Done — 2026-12-23, by Muse (Will's Muse), direct repo commit
 
 Two quick fixes from the expansion brief are ALREADY HANDLED — do not redo:
@@ -138,7 +171,56 @@ in there next. A major pentatonic is missing for the same reason.
   voice packs, dedicated sub stem, sampler stem, guest (view-only) room
   codes, audio export via MediaRecorder.
 
+## Vision notes — floated by Will 2026-12-23, explicitly NOT rules yet
+
+- **Possible style fork:** keep the current 8-bit/lofi style as one
+  branch, and fork/mode another for realistic sounds. Undecided whether
+  that's a repo fork or an in-app style mode. Do not treat as decided.
+- **Origin & core purpose:** VibeStudio started as a background lofi
+  generator — ChilledCow/lofi-girl style, music you leave on for hours.
+  **Long listening is a first-class requirement:** the music must
+  automatically morph and evolve over time so long sessions don't
+  loop-fatigue. Today's mutate/Auto-VJ/section machinery works on a
+  bars-to-minutes scale; a slow long-form evolution layer (gradual
+  drift over tens of minutes) is the named gap.
+
+## Queued — NOT built (Will, 2026-12-23: "no more builds, just add them
+to the list until I tell you to build")
+
+- **Arp up-and-down pattern** — the generated arp walk in
+  `js/audio-engine.js` only climbs (chord tones up + octave jump, never
+  descends). Fix designed: ping-pong index (root → top tone, octave at
+  the peak → back down) for all arp voices; custom DAW patterns
+  unaffected. Muse built it once and the push was declined — Will
+  figured it should be doable with existing tools (only route today:
+  hand-drawing in the DAW editor). Code is NOT in the repo; rebuild from
+  this note when he says go.
+- **Smarter lead / solo generator** — `getLeadMotif` (js/state.js) is a
+  seeded random walk: 5 fixed rhythm templates (~6 notes/bar max),
+  scale-degrees only, clamped to one octave (deg 0–6), blind to the
+  chord playing underneath, same 2-bar cell looping forever, every note
+  a fresh exact-pitch attack. Upgrades, in impact order: (1) chord-aware
+  targeting — chord tones on strong beats, scale notes as passing tones;
+  (2) burst runs — fast 16th runs into bar lines (density currently can
+  only remove notes, never add); (3) uncage the range beyond one octave;
+  (4) articulation — glide into notes, vibrato on held notes, varied
+  durations; (5) section-aware motifs instead of one loop everywhere.
+  Supersedes/absorbs the brief's "lead motif memory" second-tier item.
+- **Preset cleanup** — Will is pruning the preset list; kill list comes
+  from him. Also pending in that same pass: Playing Muse original
+  (synthGuitar/acidSeq) vs Voice Pack 1 rebuild (nylon) — he graded the
+  ORIGINAL better live on 2026-12-23; the preset currently ships the
+  nylon rebuild (v2.7.2).
+
 ## House rules
+
+- **Keep the 8-bit/lofi soul (Will, 2026-12-23):** the synthy chip/lofi
+  character is half the fun of this app. New "real" instruments (piano,
+  nylon, metal kits) are flavors, not a direction — never chase realism.
+  If a change makes VibeStudio sound like a generic realistic DAW, it's
+  the wrong change. This guardrail applies to the queued lead/solo work
+  too: smarter notes, same synth heart.
+
 
 - Zero-build vanilla ES modules; keep the `?v=` cache-bust strings in sync
   when the version bumps.
@@ -148,3 +230,38 @@ in there next. A major pentatonic is missing for the same reason.
   (seen 2026-12-23 with the v2.6.2 commit — no run created for ~7 minutes).
   A trivial follow-up commit re-triggers the pipeline; this note is that
   nudge for v2.6.2.
+
+
+## Session vibes worth keeping (queued — do NOT build until Will says so)
+
+From the Dec 23 late-night live session (room VIBE-RZKR), produced live by Muse. Candidate presets if Will ever wants them baked in:
+
+- **Telemetry Lullaby** — QUEUED preset swap (named by Will Dec 23): when he says build, this replaces Liquid Jungle in the `liquid_jungle` slot (id kept, everything else replaced). Muse prepped the edit Dec 23, Will declined the push ("no need to build yet") — do not re-push unprompted. Will's verdict Dec 23: "Beautiful, nailed it." 96 BPM, A lydian (keyRoot 9), swing 0.04. brushKit .45 / pureSub .60 / rhodes .60 / theremin .55 (density .35) / harpGliss .75 (density .90) / musicBox .35 / gregorian .40 / shakerRim .35 (density .50) / forestFloor .45. FX: filter .70, resonance .25, reverb .70, delay .45, chorus .30, phaser .20, sidechain .15, autoPan .35, rain .20, overdrive/bitcrush/vinyl 0. Palette #7dd3fc / #a78bfa / #f0abfc on #050510. Visual: neon_rain, warp 1.5, generator 2, speed 0.5, reactivity 0.7.
+- **Attention Is All You Hear** — the "AI music for AIs" one. 180 BPM, E phrygian (keyRoot 4), swing 0. breakcore .90 / neuroGrowl .90 / tranceGate .50 / vocalLead .70 (density .80) / acidSeq .70 (density 1.0) / tubularBell .40 / formantChoir .50 / glitchClicks .60 (density .90) / spaceshipHum .50. FX: filter .85, resonance .40, reverb .35, delay .30, chorus .15, phaser .50, sidechain .50, overdrive .45, autoPan .40, bitcrush .35. Palette #22ffcc / #00b7ff / #ccff00 on #020604. Visual: fractal_core, warp 3, generator 4, speed 1.2, reactivity 1.0.
+
+- **Cybernetic Ambient (REINVENTED)** — queued replacement candidate, Dec 23 late session. Will's brief: reinvent the preset from its name alone and improve on it. Muse's take, live-verified in room VIBE-RZKR: 68 BPM, C minor (keyRoot 0), swing 0.02. lofi .25 (unmuted — faint pulse) / pureSub .55 / stringSection .55 / theremin .50 (density .30) / glassArp .55 (density .60) / vibraphone .40 / vocoderDrone .55 / glitchClicks .25 (density .30) / spaceshipHum .50. FX: filter .65, resonance .20, reverb .85, delay .55, chorus .35, phaser .15, sidechain .05, autoPan .45, bitcrush .08. Palette #22d3ee / #2dd4bf / #f59e0b on #030608. Visual: fractal_core, warp 2, generator 1, speed 0.35, reactivity 0.6. Key deltas vs the shipped original (78 BPM, D harmonic minor): slower, plain minor, drums unmuted low, strings over tape brass, theremin over pluck, spaceship hum over arctic wind (machine room tone, not weather), chorus/phaser tamed.
+
+- **Festival EDM Drop (REINVENTED)** — queued replacement candidate, Dec 23 late session (same name-as-prompt exercise as Cybernetic Ambient; Will approved saving CA for the next build, this one fired live in VIBE-RZKR and landed in the DROP). Muse's take: 128 BPM, A major (keyRoot 9), swing 0. festivalEDM .95 / offbeatEDM .85 / grandPiano .70 / supersawLead .75 (density .75) / trance16th .55 (density .80) / cyberChime .30 / formantChoir .50 / riserHits .55 (density .50) / cyberCity .25 (unmuted). FX: filter .92, resonance .20, reverb .42, delay .28, chorus .18, sidechain .70, overdrive .18, autoPan .15. Palette #fbbf24 / #f472b6 / #38bdf8 on #0a0618. Visual: cyber_grid, warp 3, generator 2, speed 1.2, reactivity 1.3. Key deltas vs the shipped original (128 BPM, F minor): major key instead of minor (festival euphoria is major), grand piano hook instead of trance-gate chords, supersaw lead instead of talkbox, formant choir instead of vocal chops, chorus/autoPan tamed (.48/.45 → .18/.15), atmo unmuted low, visual warp 0 → 3.
+
+- **VISUALIZER PERFORMANCE TOGGLE — queued feature (Will, Dec 24 00:12).** A toggle switch, **OFF by default**. When switched ON, the visualizer drops to a static background or a much less demanding dynamic one — his Lenovo Tab One can't handle everything at once (full reactive visuals + audio on weak hardware). Full visuals remain the default experience; this is a performance relief valve for weak devices.
+- **PRESET CULL — 22 → 10 (Will's project, Dec 23 late session).** Dec 24 00:12 Will confirmed: "lineup of 10 is what I want" — the 10-keep slate below is the target. **Arithmetic flag:** acid_dungeon's original was later preserved by his ruling, which makes 11 names for 10 slots — one more keep must yield (Muse's lean, UNRULED: psytrance_vortex is the most generic of the ten). Confirmed removals by Will: **berlin_rumble** (Dec 23 23:56), **mixolydian_funk** (Dec 23 23:57, "Mixalodian can go for sure"), **ascending_minor** (Dec 23 23:58), **drill_sermon** (Dec 24 00:06, "Pull drill sermon") and **future_bass_anthem** (Dec 24 00:11, "Pull future bass anthem" — after hearing Muse's Version; the audition did not save it). Also resolved: **acid_dungeon stays in its ORIGINAL form** (Will, Dec 24 00:10) — off the cut list, no reinvention. Muse's proposed slate (presented Dec 23 23:56, awaiting his vetoes): KEEP = midnight_lofi, liquid_jungle slot → Telemetry Lullaby, polyphia_tribute (with ORIGINAL voicing restored — shipped nylon rebuild was graded worse), festival_anthem "For Tim", cybernetic_ambient (reinvented spec above), warehouse_techno, dark_phonk, ukg_2step, sub_cathedral, psytrance_vortex. CUT (proposed) = neon_hyper_synth, submerged_dub, acid_dungeon, industrial_ebm, melodic_afterlife, future_bass_anthem, lydian_drift, ascending_minor, drill_sermon, festival_edm (Muse's reinvented Festival EDM Drop = first alternate). Nothing builds until Will says so.
+- **Berlin Rumble Techno — SLATED FOR REMOVAL (Will, Dec 23 23:56).** He heard Muse's reinvented take live and ruled "slate the Berlin preset for removal" — the preset goes entirely; the reinvention below does NOT proceed. Context: Will is culling the roster from 22 presets down to **10 really good ones**. (Reinvented spec kept for the record only: Dec 23 late session (name-as-prompt exercise; Festival EDM Drop reinvented was saved to this list just before, per Will's "Save it"). Muse's take, live-verified in VIBE-RZKR: 132 BPM, F# phrygian (keyRoot 6), swing 0. berlinRumble .95 / reese .80 / darkDrone .40 / acidLead .45 (density .35) / cyberPulse .50 (density .80) / tubularBell .20 muted / darkOoh .0 muted / glitchClicks .50 (density .55) / subRumble .50 UNMUTED. FX: filter .78, resonance .42, reverb .62, delay .42, chorus .08, phaser .12, sidechain .70, overdrive .50, autoPan .10, bitcrush .06. Palette #ef4444 / #78716c / #f97316 on #050505. Visual: tunnel_pulse, warp 2, generator 3, speed 1.15, reactivity 1.2. Key deltas vs the shipped original (138 BPM): the original MUTED its subRumble — the genre's namesake — now on as a constant bed; 138 → 132 for weight; reese instead of rollingTrance gallop; vocal stabs removed (faceless); acid lead density .62 → .35; reverb .44 → .62 (warehouse); tunnel warp 0 → 2.
+
+- **Dark Phonk Drift (IMPROVED) — ATTEMPT 1 REJECTED by Will (Dec 24 00:00, "this one isn't good").** Superseded by Attempt 2 below. (Attempt 1, for the record: queued upgrade for the dark_phonk keep slot, Dec 23 late session. Will's brief: "Think like the Tokyo drift theme song." Muse's take, live-verified in VIBE-RZKR: 140 BPM, C harmonic minor (keyRoot 0), swing 0.02. phonk .88 / clippedPhonk808 .90 / darkDrone .45 / synthGuitar .50 (density .45) / acidSeq .30 UNMUTED (density .60) / cyberChime .35 / vocalChops .40 / phonkCowbell .80 (density .90) / cyberCity .30. FX: filter .80, resonance .30, reverb .42, delay .34, chorus .12, phaser .08, sidechain .50, overdrive .55, autoPan .25, bitcrush .14, vinyl .08. Palette #ef4444 / #22d3ee / #f59e0b on #07030a. Visual: neon_rain, warp 2, generator 1, speed 1.1, reactivity 1.25. Key deltas vs the shipped original: cowbell promoted from background perc (.55/.62) to the hook (.80/.90) with more delay on it; swing .05 → .02 (tight, mechanical); retroSquare arcade lead → synthGuitar; acid arp unmuted as an engine-roll undercurrent; tubular bell → cyberChime; darkOoh → vocalChops (Memphis roots); subRumble → cyberCity street air; liquid_plasma → neon_rain (Tokyo streets).
+
+- **House rule (Will, Dec 24 00:00): reinterpretations get a title suffix** — when Muse reinterprets/reinvents an existing preset (or song) for testing, the live vibe name carries the suffix **"(Muse's Version)"** so Will can tell Muse's take from the original at a glance. Applies to live test fires; if a reinterpretation is ever baked in as the preset, the shipped preset keeps the clean name.
+- **Dark Phonk Drift (Muse's Version) — ATTEMPT 2**, live-verified in VIBE-RZKR Dec 24 00:01, awaiting Will's grade. Same prompt as attempt 1 (Tokyo Drift theme thinking), opposite execution: stripped and raw instead of busy. 140 BPM, C harmonic minor, swing 0.06. phonk .90 / clippedPhonk808 .85 / darkDrone .30 / lead MUTED / arp MUTED / tubularBell .30 / darkOoh .25 / phonkCowbell .85 (density .95 — the riff, alone in front) / subRumble .30 (engine idle). FX: filter .62 (muffled, car-stereo-at-2am), resonance .30, reverb .38, delay .30, sidechain .40, overdrive .60, bitcrush .28, vinyl .25, chorus/phaser/autoPan 0. Palette #dc2626 / #7c3aed / #f97316 on #050203. Visual: neon_rain, warp 3, generator 1, speed 0.9, reactivity 1.15.
+
+- **Dark Phonk Drift (Muse's Version) — FINAL, WILL-TWEAKED (saved at his word, Dec 24 00:04, "Dope").** This exact live state supersedes the Attempt 2 spec above — if dark_phonk is ever baked in, THIS is the version. Captured verbatim from room VIBE-RZKR: 140 BPM, C harmonic minor (keyRoot 0), swing 0.06, mutateSeed 58. phonk .90 / clippedPhonk808 .85 / darkDrone .30 / retroSquare MUTED (density .50) / **cyberPulse arp 1.00** (density .50 — Will swapped Muse's glassArp for cyberPulse at full volume) / tubularBell .08 / darkOoh .25 / **orchestraHit 1.00** (density .95 — Will replaced the phonkCowbell with orchestra hits at full blast) / subRumble .28. FX: filter .62, resonance .30, reverb .38, delay .30, chorus 0, phaser 0, sidechain .40, overdrive .60, autoPan 0, bitcrush .28, vinyl .25, rain 0. Palette #34d399 / #6366f1 / #38bdf8 on #020814. Visual: neon_rain, warp 4, generator 3, speed 0.9, reactivity 1.15.
+
+- **Acid Dungeon 303 (Muse's Version)** — audition fired live Dec 24 00:08. **Will's ruling Dec 24 00:09–00:10: "Leave this one alone" = the ORIGINAL preset stays exactly as Gemini made it.** Muse first misread this as the reinvention standing; Will corrected it. The Muse's Version below is a set-aside experiment only — acid_dungeon is NOT a reinvention slot and its shipped form does not change. Spec: 130 BPM, C phrygian (keyRoot 0), swing 0. techno909 .88 / acid303 .90 / darkDrone .35 / acidLead .60 (density .55) / acidSeq .60 (density .80) / tubularBell .30 / gregorian .30 / tribalConga .35 (density .40) / subRumble .35. FX: filter .78, resonance .65, reverb .60, delay .50, chorus .10, phaser .20, sidechain .50, overdrive .50, autoPan .15, bitcrush .10. Palette #a3e635 / #78716c / #f97316 on #020604. Visual: fractal_core, warp 3, generator 3, speed 0.9, reactivity 1.1. Deltas vs shipped original (138 BPM): slower, resonance .52 → .65 (the squelch), reverb .38 → .60 (stone walls), house organ + vocal chops + risers (rave) out, gregorian chant + tolling bell + ritual conga (dungeon) in, sub rumble unmuted.
+
+- **Future Bass Anthem (Muse's Version)** — audition fired live Dec 24 00:10 while future_bass_anthem sits on the proposed-cut list (verdict pending). Spec: 150 BPM, D minor (keyRoot 2), swing 0.03. trapFuture .88 / sub808 .85 / supersaw .80 / supersawLead .65 (density .65) / glassArp .50 (density .70) / musicBox .30 / edmVocalChops .60 / riserHits .55 (density .50) / arcticWind .25. FX: filter .90, resonance .20, reverb .58, delay .35, chorus .20, phaser .05, sidechain .76, overdrive .15, autoPan .20. Palette #f472b6 / #a855f7 / #7dd3fc on #090414. Visual: liquid_plasma, warp 2, generator 2, speed 1.0, reactivity 1.3. Deltas vs shipped original: futureSwell chords + chorus .54 + autoPan .48 (the exact seasick combo Will hates) replaced by supersaw chord stacks with chorus .20; talkbox lead → supersawLead; clippedPhonk808 → clean sub808; atmo unmuted (arcticWind).
+
+- **MIDI → DAW ROUND-TRIP — feature brief for Gemini (Will, Dec 24 00:19).** The workflow Will wants: you're live-tweaking a vibe, the generated MIDI is *almost* right and you want to hand-tweak it → **snapshot** the current generated patterns → **push the snapshot to the DAW page** → **edit it there** → **push it back to live play**, where the edited patterns take over. Implementation shape:
+  - **Snapshot** = capture the deterministic generator output for the current vibe + mutateSeed (chords progression, bass pattern, lead motif, arp line — per stem, a defined bar count) and convert it into editable DAW step data (step, pitch, velocity per stem). Label it with source vibe name + seed + timestamp.
+  - **Send to DAW** action in the live view loads the snapshot into the DAW page as custom patterns, one lane per stem. Editing in the DAW must NOT disturb the live session until push-back.
+  - **Push to Live** action in the DAW applies the edited patterns back to the running session as custom patterns overriding the generators for those stems — voices, FX, transport and section state untouched (the existing custom-pattern mechanism is the return path; patterns already override generators).
+  - **Lock semantics (design decision for the builder):** stems fed from a pushed snapshot should read as pattern-locked — a mutate or section change shouldn't silently re-roll them. Releasing the lock (or loading a new vibe) returns the stem to its generator. Surface the lock state in the UI.
+  - **Not the same as export_midi** — no file leaves the app; this is an in-app live → DAW → live loop.
+  - **MCP parity (nice-to-have):** expose the same two moves as MCP tools (snapshot_to_daw / push_daw_to_live) so Muse can run the identical round-trip while live-producing.

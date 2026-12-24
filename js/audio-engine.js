@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.7.2';
-import { MidiState } from './midi-viz.js?v=2.7.2';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.0';
+import { MidiState } from './midi-viz.js?v=2.8.0';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -1481,7 +1481,9 @@ export const AudioEngine = (() => {
       const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
       const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq') ? (Math.random() < dens) : (st % 2 === 0 && Math.random() < dens + 0.15);
       if (trig) {
-        const note = chord[arpIdx % chord.length] + (arpIdx % 8 >= 4 ? 12 : 0);
+        // Ping-pong arp (v2.8.0): climb the chord tones, octave at the peak, walk back down.
+        const seq = chord.concat([chord[0] + 12], chord.slice(1).reverse());
+        const note = seq[arpIdx % seq.length];
         playArp(note, t, stepDur * 1.15, state.arp.voice, state.arp.vol);
         MidiState.record('arp', note, state.arp.vol, t, stepDur * 1.1, st, barCount, null, midiToNoteName(note));
         arpIdx++;

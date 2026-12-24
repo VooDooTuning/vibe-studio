@@ -2,14 +2,14 @@ import {
   clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.7.2';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.7.2';
-import { AudioEngine } from './audio-engine.js?v=2.7.2';
-import { VisualEngine } from './visuals.js?v=2.7.2';
-import { MidiVisualizer } from './midi-viz.js?v=2.7.2';
-import { exportMidiFile } from './midi-export.js?v=2.7.2';
-import { AetherRelay } from './relay.js?v=2.7.2';
-import { DawEditor } from './daw-editor.js?v=2.7.2';
+} from './state.js?v=2.8.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.8.0';
+import { AudioEngine } from './audio-engine.js?v=2.8.0';
+import { VisualEngine } from './visuals.js?v=2.8.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.8.0';
+import { exportMidiFile } from './midi-export.js?v=2.8.0';
+import { AetherRelay } from './relay.js?v=2.8.0';
+import { DawEditor } from './daw-editor.js?v=2.8.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -375,6 +375,7 @@ export const UI = (() => {
     document.getElementById('brightVal').textContent = Math.round(state.visual.maxBrightness * 100) + '%';
     document.getElementById('qualitySelect').value = state.visual.quality || 'auto';
     document.getElementById('autoVjToggle').checked = !!state.visual.autoVj;
+    document.getElementById('liteVisualsToggle').checked = VisualEngine.isLiteMode();
     document.getElementById('lockPaletteToggle').checked = !!state.paletteLocked;
     document.getElementById('palPrimary').value = state.palette.primary;
     document.getElementById('palSecondary').value = state.palette.secondary;
@@ -568,6 +569,7 @@ export const UI = (() => {
     document.getElementById('brightSlider').addEventListener('input', e => { state.visual.maxBrightness = parseFloat(e.target.value); document.getElementById('brightVal').textContent = Math.round(state.visual.maxBrightness * 100) + '%'; });
     document.getElementById('qualitySelect').addEventListener('change', e => { state.visual.quality = e.target.value; VisualEngine.resize(); });
     document.getElementById('autoVjToggle').addEventListener('change', e => { state.visual.autoVj = e.target.checked; });
+    document.getElementById('liteVisualsToggle').addEventListener('change', e => { VisualEngine.setLiteMode(e.target.checked); });
     document.getElementById('resetVisBtn').addEventListener('click', VisualEngine.resetVisuals);
     document.getElementById('diagResetVisBtn').addEventListener('click', VisualEngine.resetVisuals);
 
