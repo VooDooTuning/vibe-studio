@@ -4,6 +4,18 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-24, by Neon (Antigravity), v2.10.0 + Worker v2.7.0
+
+16. **v2.10.0 — Visuals Overhaul (Painted Lo-Fi Synth Room + 2 Procedural Animated Sets + Bespoke WebGL Worlds) & Original Preset Revamp (deployed Pages + Worker v2.7.0):**
+    - **Animated Background Sets (`js/scenes.js`, `assets/lofi-room.jpg`, `js/visuals.js`, `index.html`, `css/styles.css`, `js/ui.js`):**
+      - **`lofi_room` (Painted Late-Night Synth Producer Room):** Original 16:9 anime/lo-fi studio artwork (`assets/lofi-room.jpg`, 1344×756, 168 KB) layered with live 60fps reactive overlays locked to exact artwork coordinates: clipped window rain streaks (`state.fx.rain`) + distant skyline bokeh + DROP lightning flashes, real-time audio-reactive CRT oscilloscope wave, dual analog cassette VU needles, 8 chasing mini-synth step LEDs synced to `MidiState.getPlayhead()`, rising coffee mug steam, kick-pulsing headphone ring aura, breathing amber desk lamp cone + floating dust motes, twinkling bookshelf fairy lights, subtle palette color-grading, and microscopic BPM breathing sway.
+      - **`midnight_drive` (Midnight Highway Drift):** 60fps procedural retro sports car cockpit cruising an endless perspective neon highway toward an audio-reactive synthwave sun, scrolling cyber-grid & passing streetlamps synced to BPM, windshield rain, swaying steering wheel, and a live 16-band center-dash audio EQ.
+      - **`orbital_cabin` (Orbital Synth Cabin):** 60fps procedural starship observation deck with parallax starfield (warp-streaks on DROP), drifting ringed gas giant + aurora nebula, live holographic orbital waveform ring, and 16-step console telemetry LEDs.
+      - Dual-canvas architecture (`#visCanvas` + `#sceneCanvas`) preserves WebGL1 context, Lite Visuals tablet saver, Auto-VJ (never yanks users out of an Animated Set or custom shader), and Atomic Custom AI GLSL Rollback.
+    - **WebGL Shaders & 7 Curated Worlds Overhaul (`js/visuals.js`):** fixed the legacy `buildWorldFrag` `.replace()` bug and replaced all 7 worlds (`neon_rain`, `tunnel_pulse`, `liquid_plasma`, `cyber_grid`, `astral_void`, `fractal_core`, `deep_chamber`) with genuinely distinct bespoke GLSL ES 1.00 shaders; upgraded `PROC_FRAG` with beat-locked kick zoom, crisper neon bloom, vignette, and delicate film grain.
+    - **Original Preset Revamp (`js/state.js`):** revamped Neon's 3 original non-locked presets using Voice Pack 1, named progressions, live `kickMap`/`rateMap`, smarter lead, rain droplets, and Animated Sets/Worlds: `midnight_lofi` (boomBap, uprightBass, Rhodes, saxLead, harpGliss rateMap, vibraphone, `melodic_house`, `lofi_room`), `warehouse_techno` (berlinRumble + DROP `kickMap`, rollingTrance, tranceGate, acidLead, cyberPulse `rateMap`, vocalStabs, `berlin_hypnotic`, `tunnel_pulse`), and `ukg_2step` (ukGarage, slapBass, houseOrgan, vocalLead, edmVocalChops, `euphoric_uplift`, `midnight_drive`). All 6 Muse presets (`dark_phonk`, `liquid_jungle`/Telemetry Lullaby, `cybernetic_ambient`, `polyphia_tribute`, `festival_anthem`, `sub_cathedral`) and `acid_dungeon` left completely untouched.
+    - **MCP Parity (Worker `v2.7.0`):** `get_session_state.catalog.visualScenes` + `set_visuals` / `apply_vibe` support `mode: "scene"` and `scene: "lofi_room" | "midnight_drive" | "orbital_cabin"`.
+
 ## Done — 2026-12-24, by Neon (Antigravity), v2.9.0 + Worker v2.6.0
 
 15. **v2.9.0 — All 5 Queued Flagship Features in One Release (deployed Pages + Worker v2.6.0):**

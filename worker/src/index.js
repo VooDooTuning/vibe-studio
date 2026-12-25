@@ -3,7 +3,7 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.6.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+const SYSTEM_PROMPT = `You are VibeStudio v2.7.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
@@ -16,7 +16,7 @@ const SYSTEM_PROMPT = `You are VibeStudio v2.6.0 AI Conductor. Return ONLY valid
 "atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor","vol":0,"mute":true},
 "fx":{"filter":0.3-0.95,"resonance":0-0.6,"reverb":0.2-0.9,"delay":0.1-0.7,"chorus":0-0.8,"phaser":0-0.8,"sidechain":0-0.85,"overdrive":0-0.7,"autoPan":0-0.7,"bitcrush":0-0.4,"vinyl":0,"rain":0},
 "palette":{"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"},
-"visual":{"warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}`;
+"visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}`;
 
 const VOICE_CATALOG_NOTE =
   'Valid scales: minor|dorian|phrygian|lydian|mixolydian|harmonic_minor|melodic_minor|pentatonic|major. ' +
@@ -30,7 +30,8 @@ const VOICE_CATALOG_NOTE =
   'choir: edmVocalChops|vocalStabs|vocalChops|whisperPad|darkOoh|vocoderDrone|gregorian|formantChoir; ' +
   'perc: shakerRim|phonkCowbell|glitchClicks|tribalConga|riserHits|taiko|orchestraHit|scratchHit; ' +
   'atmo: rain|subRumble|cyberCity|underwaterSonar|arcticWind|spaceshipHum|forestFloor (keep vol 0 / muted for clean electronic tracks). ' +
-  'Visual worlds: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber.';
+  'Visual worlds: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber. ' +
+  'Animated scenes (mode: "scene"): lofi_room|midnight_drive|orbital_cabin.';
 
 const MCP_TOOLS = [
   {
@@ -46,7 +47,7 @@ const MCP_TOOLS = [
       properties: {
         vibe: {
           type: 'object',
-          description: 'Partial or full Aether vibe patch (vibeName, conductorNote, bpm 40-300, keyRoot 0-11, scale, progression, longEvolution boolean, swing 0-0.35, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette {primary,secondary,accent,bg}, visual {mode,warp 0-5,generator 0-5,world,speed,reactivity}).'
+          description: 'Partial or full Aether vibe patch (vibeName, conductorNote, bpm 40-300, keyRoot 0-11, scale, progression, longEvolution boolean, swing 0-0.35, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette {primary,secondary,accent,bg}, visual {mode: scene|procedural|world, scene: lofi_room|midnight_drive|orbital_cabin, warp 0-5, generator 0-5, world, speed, reactivity}).'
         }
       },
       required: ['vibe']
@@ -100,7 +101,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'set_visuals',
-    description: 'Update WebGL visuals (mode: procedural|world, warp: 0-5 [Polar Tunnel, Kaleidoscope, Liquid Ripple, Hyperbolic Fold, Orbital Spiral, Retro Perspective], generator: 0-5 [Plasma Waves, Liquid Rings, Neon Grid, Tunnel Orbs, Aurora Ribbons, Fractal Interference], world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings). Also accepts visual.customShader: a full GLSL ES 1.00 fragment shader (must declare precision and the standard uniforms u_res, u_time, u_sub, u_mid, u_high, u_kick, u_bright, u_speed, u_react, u_c1, u_c2, u_c3, u_bg; write gl_FragColor). A non-empty customShader takes over the visuals; a failed compile rolls back and clears it — verify with get_session_state. Send an empty string to clear it. Note: Auto-VJ no longer clears a live custom shader, but a manual mutate or visuals reset still does.',
+    description: 'Update visuals (mode: scene|procedural|world, scene: lofi_room|midnight_drive|orbital_cabin, warp: 0-5 [Polar Tunnel, Kaleidoscope, Liquid Ripple, Hyperbolic Fold, Orbital Spiral, Retro Perspective], generator: 0-5 [Plasma Waves, Liquid Rings, Neon Grid, Tunnel Orbs, Aurora Ribbons, Fractal Interference], world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings). Also accepts visual.customShader: a full GLSL ES 1.00 fragment shader (must declare precision and the standard uniforms u_res, u_time, u_sub, u_mid, u_high, u_kick, u_bright, u_speed, u_react, u_c1, u_c2, u_c3, u_bg; write gl_FragColor). A non-empty customShader takes over the visuals; a failed compile rolls back and clears it — verify with get_session_state. Send an empty string to clear it. Note: Auto-VJ never clears a live custom shader or exits an Animated Scene.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -281,7 +282,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.6.0',
+        version: '2.7.0',
         aiEngine: env.GEMINI_API_KEY ? 'gemini' : (env.AI ? 'workers-ai' : 'none'),
         mcp: true
       }, 200, cors);
@@ -346,7 +347,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.6.0',
+          version: '2.7.0',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -455,7 +456,7 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.6.0' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.7.0' },
             instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam. Changes made while playing land on a bar-quantized crossfade swap: wait ~5-10 seconds and re-read get_session_state to verify what actually applied before reporting it.'
           }
         }, 200);

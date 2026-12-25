@@ -3,14 +3,14 @@ import {
   getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.9.0';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.9.0';
-import { AudioEngine } from './audio-engine.js?v=2.9.0';
-import { VisualEngine } from './visuals.js?v=2.9.0';
-import { MidiVisualizer } from './midi-viz.js?v=2.9.0';
-import { exportMidiFile } from './midi-export.js?v=2.9.0';
-import { AetherRelay } from './relay.js?v=2.9.0';
-import { DawEditor } from './daw-editor.js?v=2.9.0';
+} from './state.js?v=2.10.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.10.0';
+import { AudioEngine } from './audio-engine.js?v=2.10.0';
+import { VisualEngine } from './visuals.js?v=2.10.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.10.0';
+import { exportMidiFile } from './midi-export.js?v=2.10.0';
+import { AetherRelay } from './relay.js?v=2.10.0';
+import { DawEditor } from './daw-editor.js?v=2.10.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -418,6 +418,10 @@ export const UI = (() => {
     document.getElementById('warpSelect').innerHTML = VisualEngine.WARPS.map((w, i) => `<option value="${i}">${w}</option>`).join('');
     document.getElementById('genSelect').innerHTML = VisualEngine.GENS.map((g, i) => `<option value="${i}">${g}</option>`).join('');
     document.getElementById('worldSelect').innerHTML = VisualEngine.WORLDS.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+    const sceneSel = document.getElementById('sceneSelect');
+    if (sceneSel) {
+      sceneSel.innerHTML = VisualEngine.SCENES.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    }
 
     const pp = document.getElementById('palettePresetsRow');
     pp.innerHTML = '';
@@ -473,11 +477,16 @@ export const UI = (() => {
       if (lbl) lbl.textContent = Math.round((state.fx[k] || 0) * 100) + '%';
     });
 
-    const isWorld = state.visual.mode === 'world';
-    document.getElementById('procControls').classList.toggle('hidden', isWorld);
-    document.getElementById('worldControls').classList.toggle('hidden', !isWorld);
-    document.getElementById('visModeProc').className = 'px-3 py-1 rounded-lg font-semibold ' + (!isWorld ? 'bg-sky-500 text-white' : 'text-slate-300');
-    document.getElementById('visModeWorld').className = 'px-3 py-1 rounded-lg font-semibold ' + (isWorld ? 'bg-sky-500 text-white' : 'text-slate-300');
+    const vMode = state.visual.mode === 'scene' ? 'scene' : (state.visual.mode === 'world' ? 'world' : 'procedural');
+    document.getElementById('sceneControls')?.classList.toggle('hidden', vMode !== 'scene');
+    document.getElementById('procControls').classList.toggle('hidden', vMode !== 'procedural');
+    document.getElementById('worldControls').classList.toggle('hidden', vMode !== 'world');
+    const scBtn = document.getElementById('visModeScene');
+    if (scBtn) scBtn.className = 'px-2.5 py-1 rounded-lg ' + (vMode === 'scene' ? 'bg-sky-500 text-white font-semibold' : 'text-slate-300 hover:text-white');
+    document.getElementById('visModeProc').className = 'px-2.5 py-1 rounded-lg ' + (vMode === 'procedural' ? 'bg-sky-500 text-white font-semibold' : 'text-slate-300 hover:text-white');
+    document.getElementById('visModeWorld').className = 'px-2.5 py-1 rounded-lg ' + (vMode === 'world' ? 'bg-sky-500 text-white font-semibold' : 'text-slate-300 hover:text-white');
+    const sceneSel = document.getElementById('sceneSelect');
+    if (sceneSel) sceneSel.value = state.visual.scene || 'lofi_room';
     document.getElementById('warpSelect').value = state.visual.warp || 0;
     document.getElementById('genSelect').value = state.visual.generator || 0;
     document.getElementById('worldSelect').value = state.visual.world || 'neon_rain';
@@ -690,8 +699,10 @@ export const UI = (() => {
     });
 
     // Visuals
+    document.getElementById('visModeScene')?.addEventListener('click', () => { state.visual.mode = 'scene'; state.visual.customShader = ''; if (!state.visual.scene) state.visual.scene = 'lofi_room'; syncUI(); });
     document.getElementById('visModeProc').addEventListener('click', () => { state.visual.mode = 'procedural'; state.visual.customShader = ''; syncUI(); });
     document.getElementById('visModeWorld').addEventListener('click', () => { state.visual.mode = 'world'; state.visual.customShader = ''; syncUI(); });
+    document.getElementById('sceneSelect')?.addEventListener('change', e => { state.visual.scene = e.target.value; state.visual.mode = 'scene'; syncUI(); });
     document.getElementById('warpSelect').addEventListener('change', e => { state.visual.warp = parseInt(e.target.value, 10); });
     document.getElementById('genSelect').addEventListener('change', e => { state.visual.generator = parseInt(e.target.value, 10); });
     document.getElementById('worldSelect').addEventListener('change', e => { state.visual.world = e.target.value; });
@@ -955,7 +966,7 @@ Reply ONLY with a valid JSON object (no extra explanation) using these valid opt
 - atmo.voice: "rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor" (keep mute:true, vol:0 for clean electronic tracks)
 - fx: filter(0.08-1), resonance(0-1), reverb(0-1), delay(0-0.85), chorus(0-1), phaser(0-1), sidechain(0-1), overdrive(0-1), autoPan(0-1), bitcrush(0-1), vinyl(0 for clean), rain(0 for clean)
 - palette: {"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"}
-- visual: {"mode":"procedural"|"world","warp":0-5,"generator":0-5,"world":"neon_rain"|"tunnel_pulse"|"liquid_plasma"|"cyber_grid"|"astral_void"|"fractal_core"|"deep_chamber","speed":0.3-1.6,"reactivity":0.6-1.5}`;
+- visual: {"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin","warp":0-5,"generator":0-5,"world":"neon_rain"|"tunnel_pulse"|"liquid_plasma"|"cyber_grid"|"astral_void"|"fractal_core"|"deep_chamber","speed":0.3-1.6,"reactivity":0.6-1.5}`;
     }
 
     function extractPastedVibeJson(rawText) {

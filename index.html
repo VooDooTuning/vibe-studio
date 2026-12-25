@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-title" content="VibeStudio" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22VibeStudio%22%2C%22short_name%22%3A%22VibeStudio%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%2305060b%22%2C%22theme_color%22%3A%22%2305060b%22%7D" />
-  <title>VibeStudio v2.9.0 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
+  <title>VibeStudio v2.10.0 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./css/styles.css?v=2.9.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.10.0" />
 
   <!-- STANDALONE BOOT WATCHDOG -->
   <script>
@@ -55,8 +55,9 @@
   </script>
 </head>
 <body>
-  <!-- Fullscreen WebGL / 2D Fallback Canvas -->
+  <!-- Fullscreen WebGL / Animated Scene Canvases -->
   <canvas id="visCanvas"></canvas>
+  <canvas id="sceneCanvas" class="hidden"></canvas>
 
   <!-- Floating Hover Tooltip -->
   <div id="aetherTooltip" role="tooltip"></div>
@@ -87,7 +88,7 @@
         <div class="flex items-center gap-1.5">
           <span id="trackTitle" class="text-xs sm:text-sm font-semibold text-white truncate">Midnight Lo-Fi</span>
           <span id="sectionBadge" class="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">GROOVE</span>
-          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.9.0</span>
+          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.10.0</span>
         </div>
         <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
           <span id="bpmBadge" class="font-mono text-sky-300">76 BPM</span>
@@ -396,10 +397,16 @@
         <div class="glass-soft rounded-2xl p-3 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex rounded-xl bg-black/40 p-1 border border-white/10 text-xs">
-              <button id="visModeProc" data-tip="Mix any of 6 Coordinate Warps with 6 Pattern Generators (36 procedural combos)." class="px-3 py-1 rounded-lg bg-sky-500 text-white font-semibold">Procedural Synth</button>
-              <button id="visModeWorld" data-tip="Choose from 7 curated full-screen shader worlds." class="px-3 py-1 rounded-lg text-slate-300 hover:text-white">7 Curated Worlds</button>
+              <button id="visModeScene" data-tip="Cozy animated music-reactive background sets (Painted Lo-Fi Synth Room, Midnight Highway Drift, Orbital Cabin)." class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white">Animated Sets</button>
+              <button id="visModeProc" data-tip="Mix any of 6 Coordinate Warps with 6 Pattern Generators (36 procedural WebGL combos)." class="px-2.5 py-1 rounded-lg bg-sky-500 text-white font-semibold">Procedural</button>
+              <button id="visModeWorld" data-tip="Choose from 7 bespoke full-screen WebGL shader worlds." class="px-2.5 py-1 rounded-lg text-slate-300 hover:text-white">7 Worlds</button>
             </div>
-            <button id="resetVisBtn" data-tip="Clear any custom AI shader and reset visuals to default procedural mode." class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] text-slate-200">Reset Visuals</button>
+            <button id="resetVisBtn" data-tip="Clear any custom AI shader and reset visuals to the Animated Lo-Fi Synth Room." class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] text-slate-200">Reset Visuals</button>
+          </div>
+
+          <div id="sceneControls" class="hidden text-xs" data-tip="Pick an animated music-reactive background set. All sets react live to audio, BPM, rain FX, and your 4-color palette.">
+            <label class="block text-[10px] text-slate-400 mb-1">Animated Background Set (3)</label>
+            <select id="sceneSelect" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white"></select>
           </div>
 
           <div id="procControls" class="grid grid-cols-2 gap-2 text-xs">
@@ -517,7 +524,7 @@
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
     <div class="glass rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.9.0 Settings</h2>
+        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.10.0 Settings</h2>
         <button id="closeSettingsBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200">✕</button>
       </div>
 
@@ -729,7 +736,7 @@
   </div>
 
   <!-- MAIN APPLICATION ES MODULE ENTRY -->
-  <script type="module" src="./js/main.js?v=2.9.0"></script>
+  <script type="module" src="./js/main.js?v=2.10.0"></script>
 <div id="audioGate" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm cursor-pointer">
   <div class="text-center px-8 py-6 rounded-2xl bg-slate-900/90 border border-cyan-400/40 shadow-2xl">
     <div class="text-xl font-bold text-cyan-300">Tap to enable sound</div>

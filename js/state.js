@@ -256,7 +256,7 @@ export function makeFx(o) {
 
 export function makeVis(o) {
   return Object.assign({
-    mode: 'procedural', world: 'neon_rain', warp: 0, generator: 0,
+    mode: 'procedural', scene: 'lofi_room', world: 'neon_rain', warp: 0, generator: 0,
     speed: 0.85, reactivity: 1.0, maxBrightness: 0.82,
     quality: 'auto', autoVj: true, customShader: ''
   }, o || {});
@@ -279,21 +279,21 @@ export const STEM_COLORS = {
 };
 
 export const PRESETS = [
-  { id: 'midnight_lofi', vibeName: 'Midnight Lo-Fi', conductorNote: 'Warm Rhodes, dusty lofi kit, kalimba & gentle rain', bpm: 76, keyRoot: 2, scale: 'dorian', swing: 0.14,
-    drums: { voice: 'lofi', vol: 0.72, mute: false }, bass: { voice: 'sub808', vol: 0.70, mute: false }, chords: { voice: 'rhodes', vol: 0.78, mute: false },
-    lead: { voice: 'flute', vol: 0.35, mute: false, density: 0.38 }, arp: { voice: 'glassArp', vol: 0.28, mute: true, density: 0.40 },
-    bells: { voice: 'kalimba', vol: 0.44, mute: false }, choir: { voice: 'whisperPad', vol: 0.20, mute: true },
-    perc: { voice: 'shakerRim', vol: 0.38, mute: false, density: 0.45 }, atmo: { voice: 'rain', vol: 0.24, mute: false },
-    fx: makeFx({ filter: 0.64, reverb: 0.52, delay: 0.30, chorus: 0.28, sidechain: 0.15, overdrive: 0.10, vinyl: 0.16, rain: 0.18 }),
-    palette: { primary: '#38bdf8', secondary: '#818cf8', accent: '#f472b6', bg: '#05060b' }, visual: makeVis({ world: 'neon_rain', warp: 0, generator: 0, speed: 0.65, reactivity: 0.85 }) },
+  { id: 'midnight_lofi', vibeName: 'Midnight Lo-Fi', conductorNote: 'Revamped late-night jazz lo-fi — dusty boom-bap, walking upright bass, warm Rhodes, sax lead, harp accents & gentle droplet rain', bpm: 78, keyRoot: 2, scale: 'dorian', progression: 'melodic_house', swing: 0.14, mutateSeed: 12,
+    drums: { voice: 'boomBap', vol: 0.68, mute: false }, bass: { voice: 'uprightBass', vol: 0.72, mute: false }, chords: { voice: 'rhodes', vol: 0.80, mute: false },
+    lead: { voice: 'saxLead', vol: 0.48, mute: false, density: 0.44 }, arp: { voice: 'harpGliss', vol: 0.26, mute: false, density: 0.42, rateMap: { GROOVE: 4, BUILD: 8, DROP: 8, BREAKDOWN: 4 } },
+    bells: { voice: 'vibraphone', vol: 0.38, mute: false }, choir: { voice: 'whisperPad', vol: 0.22, mute: false },
+    perc: { voice: 'shakerRim', vol: 0.34, mute: false, density: 0.45 }, atmo: { voice: 'rain', vol: 0.22, mute: false },
+    fx: makeFx({ filter: 0.68, resonance: 0.16, reverb: 0.56, delay: 0.34, chorus: 0.24, sidechain: 0.14, overdrive: 0.08, autoPan: 0.22, vinyl: 0.14, rain: 0.24 }),
+    palette: { primary: '#38bdf8', secondary: '#818cf8', accent: '#fbbf24', bg: '#05060b' }, visual: makeVis({ mode: 'scene', scene: 'lofi_room', world: 'neon_rain', warp: 0, generator: 0, speed: 0.72, reactivity: 0.95 }) },
 
-  { id: 'warehouse_techno', vibeName: 'Warehouse Techno', conductorNote: 'Punchy 909 kick, Reese sub, cyber pulse arp & sidechain', bpm: 132, keyRoot: 5, scale: 'phrygian', swing: 0,
-    drums: { voice: 'techno909', vol: 0.88, mute: false }, bass: { voice: 'reese', vol: 0.82, mute: false }, chords: { voice: 'darkDrone', vol: 0.48, mute: false },
-    lead: { voice: 'acidLead', vol: 0.54, mute: false, density: 0.62 }, arp: { voice: 'cyberPulse', vol: 0.56, mute: false, density: 0.75 },
-    bells: { voice: 'cyberChime', vol: 0.24, mute: false }, choir: { voice: 'darkOoh', vol: 0.22, mute: true },
-    perc: { voice: 'riserHits', vol: 0.48, mute: false, density: 0.40 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
-    fx: makeFx({ filter: 0.84, resonance: 0.35, reverb: 0.42, delay: 0.38, sidechain: 0.65, overdrive: 0.34, phaser: 0.15 }),
-    palette: { primary: '#22d3ee', secondary: '#a855f7', accent: '#f43f5e', bg: '#05060b' }, visual: makeVis({ world: 'tunnel_pulse', warp: 0, generator: 3, speed: 1.15, reactivity: 1.2 }) },
+  { id: 'warehouse_techno', vibeName: 'Warehouse Techno', conductorNote: 'Revamped peak-time Berlin techno — rumble kick with dynamic DROP rate map, rolling trance bass, trance-gate chords, acid lead & club vocal stabs', bpm: 134, keyRoot: 5, scale: 'phrygian', progression: 'berlin_hypnotic', swing: 0, mutateSeed: 3,
+    drums: { voice: 'berlinRumble', vol: 0.92, mute: false, kickMap: { GROOVE: 4, BUILD: 8, DROP: [4, 4, 8, 4] } }, bass: { voice: 'rollingTrance', vol: 0.84, mute: false }, chords: { voice: 'tranceGate', vol: 0.54, mute: false },
+    lead: { voice: 'acidLead', vol: 0.56, mute: false, density: 0.62 }, arp: { voice: 'cyberPulse', vol: 0.54, mute: false, density: 0.78, rateMap: { GROOVE: 8, BUILD: 16, DROP: 16, BREAKDOWN: 8 } },
+    bells: { voice: 'tubularBell', vol: 0.22, mute: false }, choir: { voice: 'vocalStabs', vol: 0.46, mute: false },
+    perc: { voice: 'glitchClicks', vol: 0.44, mute: false, density: 0.48 }, atmo: { voice: 'subRumble', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.86, resonance: 0.38, reverb: 0.48, delay: 0.40, sidechain: 0.74, overdrive: 0.38, phaser: 0.20, autoPan: 0.22 }),
+    palette: { primary: '#22d3ee', secondary: '#a855f7', accent: '#f43f5e', bg: '#05060b' }, visual: makeVis({ mode: 'world', world: 'tunnel_pulse', warp: 0, generator: 3, speed: 1.15, reactivity: 1.25 }) },
 
   { id: 'dark_phonk', vibeName: 'Dark Phonk Drift', conductorNote: 'Final, Will-tweaked — orchestra-hit stabs where the cowbell lived, cyber pulse arp at full blast, muffled 2am car-stereo grit', bpm: 140, keyRoot: 0, scale: 'harmonic_minor', swing: 0.06, mutateSeed: 58,
     drums: { voice: 'phonk', vol: 0.90, mute: false }, bass: { voice: 'clippedPhonk808', vol: 0.85, mute: false }, chords: { voice: 'darkDrone', vol: 0.30, mute: false },
@@ -327,13 +327,13 @@ export const PRESETS = [
     fx: makeFx({ filter: 0.65, resonance: 0.20, reverb: 0.85, delay: 0.55, chorus: 0.35, phaser: 0.15, sidechain: 0.05, autoPan: 0.45, bitcrush: 0.08 }),
     palette: { primary: '#22d3ee', secondary: '#2dd4bf', accent: '#f59e0b', bg: '#030608' }, visual: makeVis({ world: 'fractal_core', warp: 2, generator: 1, speed: 0.35, reactivity: 0.6 }) },
 
-  { id: 'ukg_2step', vibeName: 'UK Garage 2-Step', conductorNote: 'Shuffled 2-step hats, house organ chords, vocal chops & sub808', bpm: 132, keyRoot: 7, scale: 'dorian', swing: 0.18,
-    drums: { voice: 'ukGarage', vol: 0.86, mute: false }, bass: { voice: 'sub808', vol: 0.84, mute: false }, chords: { voice: 'houseOrgan', vol: 0.72, mute: false },
-    lead: { voice: 'chiptune', vol: 0.36, mute: true, density: 0.45 }, arp: { voice: 'glassArp', vol: 0.42, mute: false, density: 0.55 },
-    bells: { voice: 'kalimba', vol: 0.40, mute: false }, choir: { voice: 'vocalChops', vol: 0.64, mute: false },
-    perc: { voice: 'tribalConga', vol: 0.56, mute: false, density: 0.62 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
-    fx: makeFx({ filter: 0.84, reverb: 0.44, delay: 0.34, chorus: 0.36, sidechain: 0.42, autoPan: 0.35 }),
-    palette: { primary: '#38bdf8', secondary: '#f472b6', accent: '#a7f3d0', bg: '#050812' }, visual: makeVis({ world: 'neon_rain', warp: 2, generator: 3, speed: 0.95, reactivity: 1.1 }) },
+  { id: 'ukg_2step', vibeName: 'UK Garage 2-Step', conductorNote: 'Revamped shuffled London 2-step — slap bass bounce, house organ stabs, formant vocal singer, EDM vocal chops & midnight highway cockpit', bpm: 132, keyRoot: 7, scale: 'dorian', progression: 'euphoric_uplift', swing: 0.18, mutateSeed: 19,
+    drums: { voice: 'ukGarage', vol: 0.88, mute: false }, bass: { voice: 'slapBass', vol: 0.82, mute: false }, chords: { voice: 'houseOrgan', vol: 0.72, mute: false },
+    lead: { voice: 'vocalLead', vol: 0.52, mute: false, density: 0.56 }, arp: { voice: 'glassArp', vol: 0.38, mute: false, density: 0.55, rateMap: { GROOVE: 8, BUILD: 16, DROP: 16, BREAKDOWN: 4 } },
+    bells: { voice: 'vibraphone', vol: 0.36, mute: false }, choir: { voice: 'edmVocalChops', vol: 0.60, mute: false },
+    perc: { voice: 'tribalConga', vol: 0.48, mute: false, density: 0.58 }, atmo: { voice: 'cyberCity', vol: 0.0, mute: true },
+    fx: makeFx({ filter: 0.86, resonance: 0.22, reverb: 0.44, delay: 0.36, chorus: 0.28, sidechain: 0.48, autoPan: 0.26 }),
+    palette: { primary: '#38bdf8', secondary: '#f472b6', accent: '#a7f3d0', bg: '#050812' }, visual: makeVis({ mode: 'scene', scene: 'midnight_drive', world: 'neon_rain', warp: 2, generator: 3, speed: 0.95, reactivity: 1.1 }) },
 
   { id: 'polyphia_tribute', vibeName: 'Playing Muse', conductorNote: 'Polyphia tribute — E harmonic minor trap-metal: synth-guitar shred, acid riff sequencer & dotted delay, gold on black', bpm: 148, keyRoot: 4, scale: 'harmonic_minor', swing: 0.03, mutateSeed: 11,
     drums: { voice: 'trapFuture', vol: 0.85, mute: false }, bass: { voice: 'synthwavePluck', vol: 0.80, mute: false }, chords: { voice: 'darkDrone', vol: 0.30, mute: false },
@@ -768,7 +768,7 @@ export const SavedTracks = (() => {
   }
 
   function exportPackJson() {
-    return JSON.stringify({ app: 'VibeStudio', version: '2.9.0', tracks: readAll() }, null, 2);
+    return JSON.stringify({ app: 'VibeStudio', version: '2.10.0', tracks: readAll() }, null, 2);
   }
 
   function importPackJson(rawJson) {

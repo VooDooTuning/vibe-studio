@@ -1,11 +1,11 @@
-import { clamp, PRESETS, PROGRESSION_LIST, getActiveChords, chordSymbol, generateChaosVibe, state, Arrangement } from './state.js?v=2.9.0';
-import { AudioEngine } from './audio-engine.js?v=2.9.0';
-import { VisualEngine } from './visuals.js?v=2.9.0';
-import { exportMidiFile } from './midi-export.js?v=2.9.0';
-import { DawEditor } from './daw-editor.js?v=2.9.0';
+import { clamp, PRESETS, PROGRESSION_LIST, getActiveChords, chordSymbol, generateChaosVibe, state, Arrangement } from './state.js?v=2.10.0';
+import { AudioEngine } from './audio-engine.js?v=2.10.0';
+import { VisualEngine } from './visuals.js?v=2.10.0';
+import { exportMidiFile } from './midi-export.js?v=2.10.0';
+import { DawEditor } from './daw-editor.js?v=2.10.0';
 
 // =========================================================================
-// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.6.0)
+// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.7.0)
 // =========================================================================
 
 // Live Cloudflare Worker Relay (Zero-Key Cloud AI + Remote MCP Bridge)
@@ -197,7 +197,8 @@ export const AetherRelay = (() => {
           fxKeys: ['filter', 'resonance', 'reverb', 'delay', 'chorus', 'phaser', 'sidechain', 'overdrive', 'autoPan', 'bitcrush', 'vinyl', 'rain'],
           visualWarps: VisualEngine.WARPS,
           visualGenerators: VisualEngine.GENS,
-          visualWorlds: VisualEngine.WORLDS.map(w => w.id)
+          visualWorlds: VisualEngine.WORLDS.map(w => w.id),
+          visualScenes: VisualEngine.SCENES.map(s => s.id)
         }
       };
     }
@@ -432,7 +433,7 @@ export const AetherRelay = (() => {
   function init() {
     // Expose clean browser-agent API for Claude-in-Chrome / Gemini / Antigravity
     const api = {
-      version: '2.6.0',
+      version: '2.7.0',
       getState: () => executeTool('get_session_state'),
       applyVibe: (vibe) => executeTool('apply_vibe', { vibe }),
       loadPreset: (preset) => executeTool('load_preset', { preset }),
