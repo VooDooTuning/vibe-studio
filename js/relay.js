@@ -1,10 +1,10 @@
-import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.8.3';
-import { AudioEngine } from './audio-engine.js?v=2.8.3';
-import { VisualEngine } from './visuals.js?v=2.8.3';
-import { exportMidiFile } from './midi-export.js?v=2.8.3';
+import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.8.4';
+import { AudioEngine } from './audio-engine.js?v=2.8.4';
+import { VisualEngine } from './visuals.js?v=2.8.4';
+import { exportMidiFile } from './midi-export.js?v=2.8.4';
 
 // =========================================================================
-// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.3)
+// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.5)
 // =========================================================================
 
 // Live Cloudflare Worker Relay (Zero-Key Cloud AI + Remote MCP Bridge)
@@ -225,16 +225,22 @@ export const AetherRelay = (() => {
       if (a.vol !== undefined) state[stem].vol = clamp(a.vol, 0, 1, state[stem].vol);
       if (typeof a.mute === 'boolean') state[stem].mute = a.mute;
       if (a.density !== undefined) state[stem].density = clamp(a.density, 0, 1, state[stem].density || 0.5);
-      const rateMapArg = stem === 'drums' ? a.kickMap : (stem === 'arp' ? a.rateMap : undefined);
-      if (rateMapArg && typeof rateMapArg === 'object') {
-        const okRate = r => [2, 4, 8, 16, 32, 64].includes(r);
-        const clean = {};
-        ['GROOVE', 'BUILD', 'DROP', 'BREAKDOWN'].forEach(sec => {
-          const v = rateMapArg[sec];
-          if (okRate(v)) clean[sec] = v;
-          else if (Array.isArray(v) && v.length && v.every(okRate)) clean[sec] = v.slice(0, 8);
-        });
-        if (stem === 'drums') state.drums.kickMap = clean; else state.arp.rateMap = clean;
+      const mapKey = stem === 'drums' ? 'kickMap' : (stem === 'arp' ? 'rateMap' : null);
+      if (mapKey && Object.prototype.hasOwnProperty.call(a, mapKey)) {
+        const rateMapArg = a[mapKey];
+        if (rateMapArg === null) {
+          delete state[stem][mapKey];
+        } else if (rateMapArg && typeof rateMapArg === 'object') {
+          const okRate = r => [2, 4, 8, 16, 32, 64].includes(r);
+          const clean = {};
+          ['GROOVE', 'BUILD', 'DROP', 'BREAKDOWN'].forEach(sec => {
+            const v = rateMapArg[sec];
+            if (okRate(v)) clean[sec] = v;
+            else if (Array.isArray(v) && v.length && v.every(okRate)) clean[sec] = v.slice(0, 8);
+          });
+          if (Object.keys(clean).length) state[stem][mapKey] = clean;
+          else delete state[stem][mapKey];
+        }
       }
       if (typeof a.solo === 'boolean') state.soloStem = a.solo ? stem : (state.soloStem === stem ? null : state.soloStem);
       AudioEngine.syncParams();
@@ -306,6 +312,8 @@ export const AetherRelay = (() => {
 
   function disconnect() {
     clearTimers();
+    lastPongAt = 0;
+    lastPingTickAt = 0;
     if (ws) {
       try { ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.close(); } catch (e) {}
       ws = null;
@@ -336,9 +344,9 @@ export const AetherRelay = (() => {
     try {
       ws = new WebSocket(wsUrl);
       ws.onopen = () => {
-        setStatus('connected', '');
         lastPongAt = Date.now();
         lastPingTickAt = Date.now();
+        setStatus('connected', '');
         pingTimer = setInterval(() => {
           const now = Date.now();
           // Tab slept/froze (timer drift) or the relay stopped answering pongs:
@@ -404,7 +412,7 @@ export const AetherRelay = (() => {
   function init() {
     // Expose clean browser-agent API for Claude-in-Chrome / Gemini / Antigravity
     const api = {
-      version: '2.5.3',
+      version: '2.5.5',
       getState: () => executeTool('get_session_state'),
       applyVibe: (vibe) => executeTool('apply_vibe', { vibe }),
       loadPreset: (preset) => executeTool('load_preset', { preset }),

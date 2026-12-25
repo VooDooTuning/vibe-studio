@@ -3,8 +3,8 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.5.4 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
-{"vibeName":"short title","conductorNote":"1-line note","bpm":65-175,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","swing":0-0.25,
+const SYSTEM_PROMPT = `You are VibeStudio v2.5.5 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+{"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
 "chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar","vol":0-1,"mute":false},
@@ -45,7 +45,7 @@ const MCP_TOOLS = [
       properties: {
         vibe: {
           type: 'object',
-          description: 'Partial or full Aether vibe patch (vibeName, conductorNote, bpm 55-180, keyRoot 0-11, scale, swing 0-0.35, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette {primary,secondary,accent,bg}, visual {mode,warp 0-5,generator 0-5,world,speed,reactivity}).'
+          description: 'Partial or full Aether vibe patch (vibeName, conductorNote, bpm 40-300, keyRoot 0-11, scale, swing 0-0.35, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette {primary,secondary,accent,bg}, visual {mode,warp 0-5,generator 0-5,world,speed,reactivity}).'
         }
       },
       required: ['vibe']
@@ -64,7 +64,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'set_stem',
-    description: 'Update voice, volume (0-1), mute, solo, or density on one of the 9 synth stems. For the drums stem you may also pass kickMap: {GROOVE|BUILD|DROP|BREAKDOWN: 2|4|8|16|32|64 or an array of those rates per bar} — sets the metalKit kick rate per section live (built-in default DROP is [32,16,32,8]: blast, 16ths, blast, then 8ths). For the arp stem you may pass rateMap in the same shape — sets the arpeggio rate per section live, on any arp voice (without it, fast voices run 16ths and the rest 8ths). ' + VOICE_CATALOG_NOTE,
+    description: 'Update voice, volume (0-1), mute, solo, or density on one of the 9 synth stems. For the drums stem you may also pass kickMap: {GROOVE|BUILD|DROP|BREAKDOWN: 2|4|8|16|32|64 or an array of those rates per bar} — sets the kick rate per section live on ANY drum kit (preserving that kit\'s own kick tone; metalKit keeps its built-in default DROP [32,16,32,8] when unset; other kits fall back to built-in kicks for unnamed sections). Pass kickMap: null or {} to clear. For the arp stem you may pass rateMap in the same shape on any arp voice (pass null or {} to clear back to legacy voice rates). ' + VOICE_CATALOG_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -73,7 +73,15 @@ const MCP_TOOLS = [
         vol: { type: 'number', minimum: 0, maximum: 1 },
         mute: { type: 'boolean' },
         solo: { type: 'boolean' },
-        density: { type: 'number', minimum: 0, maximum: 1 }
+        density: { type: 'number', minimum: 0, maximum: 1 },
+        kickMap: {
+          type: ['object', 'null'],
+          description: 'Drums stem only: per-section kick rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array of rates). Pass null or {} to clear.'
+        },
+        rateMap: {
+          type: ['object', 'null'],
+          description: 'Arp stem only: per-section arp rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array of rates). Pass null or {} to clear.'
+        }
       },
       required: ['stem']
     }
@@ -240,7 +248,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.5.4',
+        version: '2.5.5',
         aiEngine: env.GEMINI_API_KEY ? 'gemini' : (env.AI ? 'workers-ai' : 'none'),
         mcp: true
       }, 200, cors);
@@ -305,7 +313,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.5.4',
+          version: '2.5.5',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -414,7 +422,7 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.5.4' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.5.5' },
             instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam. Changes made while playing land on a bar-quantized crossfade swap: wait ~5-10 seconds and re-read get_session_state to verify what actually applied before reporting it.'
           }
         }, 200);
@@ -491,11 +499,13 @@ export class AetherRoom {
       }
       fresh.push(ws);
     }
-    const candidates = fresh.length ? fresh : sockets;
+    if (!fresh.length) {
+      throw new Error('All VibeStudio browser tab connections were stale and pruned. Please ensure the tab is open.');
+    }
     let lastErr = null;
-    for (let i = candidates.length - 1; i >= 0; i--) {
+    for (let i = fresh.length - 1; i >= 0; i--) {
       try {
-        return await this.dispatchToBrowser(candidates[i], tool, args);
+        return await this.dispatchToBrowser(fresh[i], tool, args);
       } catch (err) {
         lastErr = err;
       }

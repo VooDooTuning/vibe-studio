@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.3';
-import { MidiState } from './midi-viz.js?v=2.8.3';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.4';
+import { MidiState } from './midi-viz.js?v=2.8.4';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -390,9 +390,9 @@ export const AudioEngine = (() => {
       trackBus.reverbSend.gain.setTargetAtTime(clamp(fx.reverb * 0.78, 0, 0.85, 0.3), now, 0.025);
       trackBus.delaySend.gain.setTargetAtTime(clamp(fx.delay * 0.55, 0, 0.65, 0.2), now, 0.025);
       trackBus.delayFeedback.gain.setTargetAtTime(clamp(0.15 + fx.delay * 0.57, 0.05, 0.72, 0.35), now, 0.025);
-      const beatSec = 60 / clamp(state.bpm, 55, 180, 100);
-      trackBus.delayNodeL.delayTime.setTargetAtTime(clamp(beatSec * 0.75, 0.08, 0.9, 0.32), now, 0.025);
-      trackBus.delayNodeR.delayTime.setTargetAtTime(clamp(beatSec * 0.5, 0.08, 0.9, 0.24), now, 0.025);
+      const beatSec = 60 / clamp(state.bpm, 40, 300, 100);
+      trackBus.delayNodeL.delayTime.setTargetAtTime(clamp(beatSec * 0.75, 0.06, 1.5, 0.32), now, 0.025);
+      trackBus.delayNodeR.delayTime.setTargetAtTime(clamp(beatSec * 0.5, 0.06, 1.5, 0.24), now, 0.025);
       trackBus.autoPanDepth.gain.setTargetAtTime(clamp(fx.autoPan * 0.75, 0, 0.85, 0.2), now, 0.025);
     }
     bitcrushWet.gain.setTargetAtTime(clamp(fx.bitcrush * 0.65, 0, 0.7, 0), now, 0.025);
@@ -426,10 +426,10 @@ export const AudioEngine = (() => {
   function untrackVoice(v) { activeVoices.delete(v); if (trackBus) trackBus.voices.delete(v); }
 
   function playKick(t, vol, punch) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(punch * 3.1, t); o.frequency.exponentialRampToValueAtTime(punch, t + 0.08);
-    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.76, t + 0.008);
+    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.76), t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); g.gain.linearRampToValueAtTime(0.0, t + 0.28);
     o.connect(g); g.connect(bus.drumBus);
     const v = trackVoice(() => o.stop());
@@ -451,7 +451,7 @@ export const AudioEngine = (() => {
   }
 
   function playHat(t, vol, open, metallic) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     if (metallic) {
       const src = ctx.createBufferSource();
       const bp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), ng = ctx.createGain();
@@ -460,7 +460,7 @@ export const AudioEngine = (() => {
       lp.type = 'lowpass'; lp.frequency.value = 7400; lp.Q.value = 0.707;
       const d = open ? 0.15 : 0.055;
       ng.gain.setValueAtTime(0.0, t);
-      ng.gain.linearRampToValueAtTime(vol * 0.16, t + 0.005);
+      ng.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.16), t + 0.005);
       ng.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.02, d - 0.01));
       ng.gain.linearRampToValueAtTime(0.0, t + d);
 
@@ -517,7 +517,7 @@ export const AudioEngine = (() => {
   }
 
   function playClap(t, vol) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 1450; f.Q.value = 1.4;
     g.gain.setValueAtTime(0.0, t);
@@ -525,7 +525,7 @@ export const AudioEngine = (() => {
     g.gain.linearRampToValueAtTime(vol * 0.06, t + 0.012);
     g.gain.linearRampToValueAtTime(vol * 0.38, t + 0.018);
     g.gain.linearRampToValueAtTime(vol * 0.08, t + 0.028);
-    g.gain.linearRampToValueAtTime(vol * 0.36, t + 0.034);
+    g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.36), t + 0.034);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
     g.gain.linearRampToValueAtTime(0.0, t + 0.16);
     src.connect(f); f.connect(g); g.connect(bus.drumBus);
@@ -535,13 +535,13 @@ export const AudioEngine = (() => {
   }
 
   function playCrash(t, vol) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = noiseBuf;
     hp.type = 'highpass'; hp.frequency.value = 3400; hp.Q.value = 0.7;
     lp.type = 'lowpass'; lp.frequency.value = 10500; lp.Q.value = 0.7;
     g.gain.setValueAtTime(0.0, t);
-    g.gain.linearRampToValueAtTime(vol * 0.19, t + 0.01);
+    g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.19), t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.82);
     g.gain.linearRampToValueAtTime(0.0, t + 0.88);
     src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(bus.drumBus);
@@ -551,13 +551,13 @@ export const AudioEngine = (() => {
   }
 
   function playTom(t, vol, pitch) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'triangle';
     o.frequency.setValueAtTime(pitch * 1.65, t);
     o.frequency.exponentialRampToValueAtTime(pitch, t + 0.09);
     g.gain.setValueAtTime(0.0, t);
-    g.gain.linearRampToValueAtTime(vol * 0.42, t + 0.006);
+    g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.42), t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
     g.gain.linearRampToValueAtTime(0.0, t + 0.19);
     o.connect(g); g.connect(bus.drumBus);
@@ -567,6 +567,7 @@ export const AudioEngine = (() => {
   }
 
   function playRumbleKick(t, vol, stepDur) {
+    if (!(vol > 0.001)) return;
     playKick(t, vol, 56);
     const bus = trackBus; if (!bus) return;
     // Classic Berlin peak-time techno low-end rumble tail between kicks (strictly finite tracked voice)
@@ -576,7 +577,7 @@ export const AudioEngine = (() => {
     src.buffer = noiseBuf;
     lp.type = 'lowpass'; lp.frequency.value = 115; lp.Q.value = 2.6;
     g.gain.setValueAtTime(0.0, rStart);
-    g.gain.linearRampToValueAtTime(vol * 0.34, rStart + rDur * 0.35);
+    g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.34), rStart + rDur * 0.35);
     g.gain.exponentialRampToValueAtTime(0.001, rStart + rDur * 0.92);
     g.gain.linearRampToValueAtTime(0.0, rStart + rDur);
     src.connect(lp); lp.connect(g); g.connect(bus.drumBus);
@@ -654,14 +655,14 @@ export const AudioEngine = (() => {
   }
 
   function playBass(midi, t, dur, voice, vol) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const d = Math.max(dur, 0.08), f0 = midiToFreq(midi);
     const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass';
     if (voice === 'pureSub') {
       const o = ctx.createOscillator();
       o.type = 'sine'; o.frequency.setValueAtTime(f0, t);
       f.frequency.setValueAtTime(160, t);
-      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.44, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.44), t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
       o.connect(f); f.connect(g); g.connect(bus.synthBus);
       const v = trackVoice(() => o.stop());
       o.start(t); o.stop(t + d + 0.04);
@@ -683,9 +684,9 @@ export const AudioEngine = (() => {
     if (voice === 'wobbleBass') {
       const o = ctx.createOscillator(), sub = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain();
       o.type = 'sawtooth'; sub.type = 'sine'; o.frequency.setValueAtTime(f0, t); sub.frequency.setValueAtTime(f0 * 0.5, t);
-      lfo.type = 'square'; lfo.frequency.setValueAtTime(6.5, t);
-      lg.gain.setValueAtTime(1050, t); lg.gain.exponentialRampToValueAtTime(300, t + d);
-      f.frequency.setValueAtTime(340, t); f.Q.value = 7.0;
+      lfo.type = 'sine'; lfo.frequency.setValueAtTime(6.5, t);
+      lg.gain.setValueAtTime(560, t); lg.gain.exponentialRampToValueAtTime(180, t + d);
+      f.frequency.setValueAtTime(720, t); f.Q.value = 6.5;
       g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.26, t + 0.01); g.gain.linearRampToValueAtTime(0.0, t + d);
       lfo.connect(lg); lg.connect(f.frequency);
       o.connect(f); sub.connect(f); f.connect(g); g.connect(bus.synthBus);
@@ -699,11 +700,12 @@ export const AudioEngine = (() => {
       o.type = 'square';
       o.frequency.setValueAtTime(f0 * 1.3, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.03);
       sh.curve = hardClipCurve;
-      f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(300, t + Math.min(d, 0.3)); f.Q.value = 1.2;
-      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.30, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + Math.min(d, 0.42)); g.gain.linearRampToValueAtTime(0.0, t + Math.min(d, 0.45));
+      const dd = Math.min(d, 0.42);
+      f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(300, t + Math.min(dd, 0.3)); f.Q.value = 1.2;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.30), t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
       o.connect(sh); sh.connect(f); f.connect(g); g.connect(bus.synthBus);
       const v = trackVoice(() => o.stop());
-      o.start(t); o.stop(t + d + 0.03);
+      o.start(t); o.stop(t + dd + 0.04);
       o.onended = () => { untrackVoice(v); o.disconnect(); sh.disconnect(); f.disconnect(); g.disconnect(); };
       return;
     }
@@ -725,7 +727,7 @@ export const AudioEngine = (() => {
       o.frequency.setValueAtTime(f0, t); o2.frequency.setValueAtTime(f0 * 2, t);
       f.frequency.setValueAtTime(520, t);
       const dd = Math.min(d, 0.55);
-      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.36, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.36), t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
       o.connect(f); o2.connect(f); f.connect(g); g.connect(bus.synthBus);
       const v = trackVoice(() => { o.stop(); o2.stop(); });
       o.start(t); o2.start(t); o.stop(t + dd + 0.04); o2.stop(t + dd + 0.04);
@@ -850,7 +852,7 @@ export const AudioEngine = (() => {
   }
 
   function playLead(midi, t, dur, voice, vol) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const d = Math.max(dur, 0.09), f0 = midiToFreq(midi);
     if (voice === 'talkboxLead') {
       const vA = Math.abs(Math.round(midi)) % VOWEL_FORMANTS.length;
@@ -907,7 +909,7 @@ export const AudioEngine = (() => {
     if (voice === 'grandPiano') {
       const g = ctx.createGain(), fl = ctx.createBiquadFilter();
       fl.type = 'lowpass'; fl.frequency.setValueAtTime(3600, t); fl.frequency.exponentialRampToValueAtTime(800, t + d);
-      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.24, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.24), t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
       fl.connect(g); g.connect(bus.autoPanBus);
       const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
       o1.type = 'triangle'; o1.frequency.setValueAtTime(f0, t);
@@ -959,7 +961,7 @@ export const AudioEngine = (() => {
   }
 
   function playArp(midi, t, dur, voice, vol) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const d = Math.max(dur, 0.06), f0 = midiToFreq(midi);
     if (voice === 'glassArp') { playFMBell(midi, t, d * 1.4, 'glassMarimba', vol * 0.85); return; }
     if (voice === 'harpGliss') {
@@ -969,7 +971,7 @@ export const AudioEngine = (() => {
       g2.gain.value = 0.3;
       f.type = 'lowpass'; f.frequency.setValueAtTime(3800, t);
       const dd = d * 1.6;
-      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.13, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.13), t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
       o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(bus.autoPanBus);
       const v = trackVoice(() => { o.stop(); o2.stop(); });
       o.start(t); o2.start(t); o.stop(t + dd + 0.04); o2.stop(t + dd + 0.04);
@@ -989,7 +991,7 @@ export const AudioEngine = (() => {
   }
 
   function playFMBell(midi, t, dur, voice, vol) {
-    const bus = trackBus; if (!bus) return;
+    const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const cf = midiToFreq(midi), d = Math.max(dur, 0.12);
     const ratio = voice === 'tubularBell' ? 1.414 : (voice === 'cyberChime' ? 5.0 : (voice === 'glassMarimba' ? 3.5 : (voice === 'musicBox' ? 2.75 : (voice === 'vibraphone' ? 3.9 : 2.0))));
     const modIdx = voice === 'tubularBell' ? 340 : (voice === 'kalimba' ? 130 : (voice === 'musicBox' ? 180 : (voice === 'vibraphone' ? 95 : 240)));
@@ -997,7 +999,7 @@ export const AudioEngine = (() => {
     car.type = 'sine'; mod.type = 'sine'; car.frequency.setValueAtTime(cf, t); mod.frequency.setValueAtTime(cf * ratio, t);
     if (voice === 'musicBox') car.detune.value = (Math.random() - 0.5) * 14;
     mg.gain.setValueAtTime(modIdx, t); mg.gain.exponentialRampToValueAtTime(1.0, t + d * 0.65);
-    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.15, t + 0.008);
+    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.15), t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.04, d - 0.02)); g.gain.linearRampToValueAtTime(0.0, t + d);
     mod.connect(mg); mg.connect(car.frequency); car.connect(g); g.connect(bus.autoPanBus);
     const v = trackVoice(() => { car.stop(); mod.stop(); });
@@ -1099,11 +1101,12 @@ export const AudioEngine = (() => {
       }
       return null;
     } else if (voice === 'taiko') {
+      if (!(vol > 0.001)) return null;
       if (st === 0 || st === 8 || (st === 14 && arr.name === 'DROP')) {
         const o = ctx.createOscillator(), g = ctx.createGain();
         o.type = 'sine';
         o.frequency.setValueAtTime(125, t); o.frequency.exponentialRampToValueAtTime(47, t + 0.16);
-        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.5, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); g.gain.linearRampToValueAtTime(0.0, t + 0.55);
+        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.5), t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); g.gain.linearRampToValueAtTime(0.0, t + 0.55);
         o.connect(g); g.connect(bus.drumBus);
         const v = trackVoice(() => o.stop());
         o.start(t); o.stop(t + 0.6);
@@ -1249,7 +1252,7 @@ export const AudioEngine = (() => {
     if (!ctx || !trackBus) return;
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume().catch(function () {});
     const now = ctx.currentTime + 0.01;
-    const stepDur = (60 / clamp(state.bpm, 55, 180, 100)) / 4;
+    const stepDur = (60 / clamp(state.bpm, 40, 300, 100)) / 4;
     if (!isPlaying && masterSilenceGate) {
       clearTimeout(auditionTimer);
       linearRamp(masterSilenceGate.gain, 1.0, 0.012, 0.0, 1.0);
@@ -1286,7 +1289,7 @@ export const AudioEngine = (() => {
     if (mySwitch !== switchId || !ctx || !isPlaying) return;
     MidiState.setPlayhead(st, barCount);
     const arr = Arrangement.getCurrent();
-    const stepDur = (60 / clamp(state.bpm, 55, 180, 100)) / 4;
+    const stepDur = (60 / clamp(state.bpm, 40, 300, 100)) / 4;
     const chords = getChords(state.keyRoot, state.scale, state.mutateSeed);
     const chord = chords[barCount % chords.length];
     const scale = getScaleNotes(state.keyRoot, state.scale, 4);
@@ -1343,10 +1346,44 @@ export const AudioEngine = (() => {
       const dv = state.drums.voice, v = state.drums.vol;
       const isFillBar = (barCount % 4 === 3);
       const logDrum = (m, dt, lbl) => MidiState.record('drums', m, v, t, stepDur * 0.75, st, barCount, dt, lbl);
+
+      // Universal live kick rate map (v2.8.4): hoisted above kit branches so ANY kit
+      // with state.drums.kickMap set plays rate-driven kicks in its own kick tone.
+      // metalKit keeps its built-in default map for sections not overridden; other kits
+      // fall back to built-in kick patterns for sections the map doesn't name.
+      const defaultKickMap = dv === 'metalKit' ? { GROOVE: 8, BUILD: 16, DROP: [32, 16, 32, 8], BREAKDOWN: 8 } : null;
+      const kSpec = (state.drums.kickMap && state.drums.kickMap[arr.name] !== undefined)
+        ? state.drums.kickMap[arr.name]
+        : (defaultKickMap ? defaultKickMap[arr.name] : undefined);
+      const kickHandled = kSpec !== undefined;
+      if (kickHandled) {
+        const kRate = Array.isArray(kSpec) ? kSpec[Math.min(arr.bar, kSpec.length - 1)] : kSpec;
+        const kitTone = ({
+          festivalEDM: [1.05, 56], melodicHouse: [0.95, 50], trapFuture: [1.02, 46],
+          techno909: [1.0, 54], industrial: [0.82, 60], dnbBreak: [1.0, 56],
+          ukGarage: [0.92, 52], phonk: [1.0, 46], metalKit: [0.95, 58],
+          breakcore: [0.95, 50], boomBap: [1.0, 44], brushKit: [0.55, 42],
+          dembowKit: [0.95, 48]
+        })[dv] || [1.0, 48];
+        const fireKitKick = (tt, mul) => {
+          if (dv === 'berlinRumble') playRumbleKick(tt, v * 1.05 * mul, stepDur);
+          else playKick(tt, v * kitTone[0] * mul, kitTone[1]);
+        };
+        const kLbl = dv === 'berlinRumble' ? 'RMBL' : 'KICK';
+        if (kRate >= 16) {
+          const hits = kRate / 16;
+          for (let h = 0; h < hits; h++) fireKitKick(t + (stepDur / hits) * h, h ? 0.92 : 1.0);
+          logDrum(36, 'kick', kLbl);
+        } else if (kRate && st % (16 / kRate) === 0) {
+          fireKitKick(t, 1.0);
+          logDrum(36, 'kick', kLbl);
+        }
+      }
+
       if (arr.name === 'BUILD') {
         const rate = arr.bar >= 3 ? 1 : (arr.bar >= 2 ? 2 : 4);
         if (st % rate === 0) { playSnare(t, v * (0.35 + arr.progress * 0.55), 1400 + arr.progress * 900, 0.1); logDrum(38, 'snare', 'SNR'); }
-        if (st % 4 === 0 && arr.bar < 3) { playKick(t, v * 0.8, 52); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && st % 4 === 0 && arr.bar < 3) { playKick(t, v * 0.8, 52); logDrum(36, 'kick', 'KICK'); }
       } else if (dv === 'festivalEDM') {
         if (st === 0 && (barCount % 4 === 0 || (arr.name === 'DROP' && arr.bar === 0))) { playCrash(t, v * 0.9); logDrum(49, 'perc', 'CRSH'); }
         if (isFillBar && st >= 12) {
@@ -1354,27 +1391,27 @@ export const AudioEngine = (() => {
           playTom(t, v * 0.65, 210 - (st - 12) * 26);
           logDrum(38, 'snare', 'FILL');
         } else {
-          if (st % 4 === 0) { playKick(t, v * 1.05, 56); logDrum(36, 'kick', 'KICK'); }
+          if (!kickHandled && st % 4 === 0) { playKick(t, v * 1.05, 56); logDrum(36, 'kick', 'KICK'); }
           if (st === 4 || st === 12) { playClap(t, v * 0.95); playSnare(t, v * 0.45, 1900, 0.10); logDrum(39, 'snare', 'CLAP'); }
           if (st % 4 === 2) { playHat(t, v * 0.58, true, false); logDrum(46, 'hat', 'OHAT'); }
           else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
         }
       } else if (dv === 'berlinRumble') {
         if (st === 0 && barCount % 8 === 0) { playCrash(t, v * 0.7); logDrum(49, 'perc', 'CRSH'); }
-        if (st % 4 === 0) { playRumbleKick(t, v * 1.05, stepDur); logDrum(36, 'kick', 'RMBL'); }
+        if (!kickHandled && st % 4 === 0) { playRumbleKick(t, v * 1.05, stepDur); logDrum(36, 'kick', 'RMBL'); }
         if (st === 4 || st === 12) { playClap(t, v * 0.72); logDrum(39, 'snare', 'CLAP'); }
         if (st % 4 === 2) { playHat(t, v * 0.52, true, true); logDrum(46, 'hat', 'RIDE'); }
         else { playHat(t, v * (st % 2 === 1 ? 0.30 : 0.18), false, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'melodicHouse') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.65); logDrum(49, 'perc', 'CRSH'); }
-        if (st % 4 === 0) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && st % 4 === 0) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playClap(t, v * 0.78); logDrum(39, 'snare', 'CLAP'); }
         if (st % 4 === 2) { playHat(t, v * 0.42, true, false); logDrum(46, 'hat', 'OHAT'); }
         else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
         if (st === 11 || (isFillBar && st === 14)) { playTom(t, v * 0.55, st === 11 ? 155 : 120); logDrum(45, 'perc', 'TOM'); }
       } else if (dv === 'trapFuture') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
-        if (st === 0 || st === 10 || (barCount % 2 === 1 && st === 6)) { playKick(t, v * 1.02, 46); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 10 || (barCount % 2 === 1 && st === 6))) { playKick(t, v * 1.02, 46); logDrum(36, 'kick', 'KICK'); }
         if (st === 8) { playSnare(t, v * 0.92, 1850, 0.14); playClap(t, v * 0.85); logDrum(38, 'snare', 'SNR'); }
         if (st >= 12 && isFillBar) {
           // Rapid 32nd-note trap hi-hat roll!
@@ -1386,57 +1423,53 @@ export const AudioEngine = (() => {
           logDrum(st === 14 ? 46 : 42, 'hat', st === 14 ? 'OHAT' : 'HAT');
         }
       } else if (dv === 'techno909') {
-        if (st % 4 === 0) { playKick(t, v, 54); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && st % 4 === 0) { playKick(t, v, 54); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.8, 1750, 0.14); logDrum(38, 'snare', 'SNR'); }
         if (st % 4 === 2) { playHat(t, v * 0.48, true, false); logDrum(46, 'hat', 'OHAT'); }
         else if (st % 2 === 1) { playHat(t, v * 0.25, false, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'industrial') {
-        if (st % 4 === 0) { playKick(t, v * 0.82, 60); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && st % 4 === 0) { playKick(t, v * 0.82, 60); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playMetallicClang(t, v * 0.9); logDrum(38, 'snare', 'CLNG'); }
         if (st % 2 === 1) { playHat(t, v * 0.26, st % 4 === 3, true); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'dnbBreak') {
-        if (st === 0 || st === 10) { playKick(t, v, 56); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 10)) { playKick(t, v, 56); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12 || (st === 15 && barCount % 2 === 1)) { playSnare(t, v * 0.86, 1950, 0.13); logDrum(38, 'snare', 'SNR'); }
         if (st % 2 === 0 || st === 7) { playHat(t, v * 0.4, st === 6, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'ukGarage') {
-        if (st === 0 || st === 10) { playKick(t, v * 0.92, 52); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 10)) { playKick(t, v * 0.92, 52); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.78, 1600, 0.11); logDrum(38, 'snare', 'SNR'); }
         if (st % 2 === 0 || st === 3 || st === 11) { playHat(t, v * 0.34, st === 6, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'phonk') {
-        if (st === 0 || st === 6 || st === 10) { playKick(t, v, 46); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 6 || st === 10)) { playKick(t, v, 46); logDrum(36, 'kick', 'KICK'); }
         if (st === 8) { playSnare(t, v * 0.85, 1650, 0.15); logDrum(38, 'snare', 'SNR'); }
         if (st % 2 === 0 || st === 15) { playHat(t, v * 0.35, false, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'metalKit') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
-        const kSpec = (state.drums.kickMap && state.drums.kickMap[arr.name]) !== undefined ? state.drums.kickMap[arr.name] : ({ GROOVE: 8, BUILD: 16, DROP: [32, 16, 32, 8], BREAKDOWN: 8 })[arr.name];
-        const kRate = Array.isArray(kSpec) ? kSpec[Math.min(arr.bar, kSpec.length - 1)] : kSpec;
-        if (kRate >= 16) { const hits = kRate / 16; for (let h = 0; h < hits; h++) playKick(t + (stepDur / hits) * h, v * (h ? 0.88 : 0.95), 58); logDrum(36, 'kick', 'KICK'); }
-        else if (kRate && st % (16 / kRate) === 0) { playKick(t, v * 0.95, 58); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playMetallicClang(t, v * 0.7); playSnare(t, v * 0.6, 2100, 0.1); logDrum(38, 'snare', 'SNR'); }
         if (isFillBar && st >= 12) { playTom(t, v * 0.6, 200 - (st - 12) * 22); logDrum(45, 'perc', 'TOM'); }
         else if (st % 2 === 1) { playHat(t, v * 0.3, st === 14, true); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'breakcore') {
         const h1 = Math.abs(Math.sin(barCount * 127.1 + st * 311.7) * 43758.5453) % 1;
         const h2 = Math.abs(Math.sin(barCount * 269.5 + st * 183.3) * 28001.8384) % 1;
-        if (st === 0 || h1 < 0.20) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || h1 < 0.20)) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12 || h2 < 0.16) { playSnare(t, v * 0.85, 1750 + h1 * 500, 0.09); logDrum(38, 'snare', 'SNR'); }
         if (h1 > 0.35) { playHat(t, v * 0.3, h2 > 0.8, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'boomBap') {
-        if (st === 0 || st === 7 || st === 10 || (isFillBar && st === 14)) { playKick(t, v * 1.0, 44); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 7 || st === 10 || (isFillBar && st === 14))) { playKick(t, v * 1.0, 44); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.9, 1500, 0.16); logDrum(38, 'snare', 'SNR'); }
         if (st % 2 === 0) { playHat(t, v * 0.3, false, false); logDrum(42, 'hat', 'HAT'); }
         else if (st === 15) { playHat(t, v * 0.34, true, false); logDrum(46, 'hat', 'OHAT'); }
       } else if (dv === 'brushKit') {
-        if (st === 0 || st === 8) { playKick(t, v * 0.55, 42); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 8)) { playKick(t, v * 0.55, 42); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.4, 900, 0.3); logDrum(38, 'snare', 'BRSH'); }
         if (st % 2 === 1) { playHat(t, v * 0.12, false, false); logDrum(42, 'hat', 'HAT'); }
         if (st === 14) { playSnare(t, v * 0.22, 1100, 0.42); logDrum(38, 'snare', 'SWRL'); }
       } else if (dv === 'dembowKit') {
-        if (st === 0 || st === 3 || st === 6 || st === 8 || st === 11 || st === 14) { playKick(t, v * 0.95, 48); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 3 || st === 6 || st === 8 || st === 11 || st === 14)) { playKick(t, v * 0.95, 48); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.55, 1250, 0.09); logDrum(37, 'snare', 'RIM'); }
         if (st % 2 === 0) { playHat(t, v * 0.22, false, false); logDrum(42, 'hat', 'HAT'); }
       } else {
-        if (st === 0 || st === 7 || st === 10) { playKick(t, v * (st === 0 ? 1 : 0.72), 48); logDrum(36, 'kick', 'KICK'); }
+        if (!kickHandled && (st === 0 || st === 7 || st === 10)) { playKick(t, v * (st === 0 ? 1 : 0.72), 48); logDrum(36, 'kick', 'KICK'); }
         if (st === 4 || st === 12) { playSnare(t, v * 0.78, 1250, 0.16); logDrum(38, 'snare', 'SNR'); }
         if (st % 2 === 0) { playHat(t, v * 0.26, false, false); logDrum(42, 'hat', 'HAT'); }
       }
@@ -1483,24 +1516,25 @@ export const AudioEngine = (() => {
 
     if (isStemActive('arp') && !runCustomPatternStep('arp', st, t, stepDur)) {
       const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
-      // Ping-pong arp (v2.8.3): dip below the root, climb the chord tones, two-octave peak, walk back down.
-      const seq = [chord[0] - 12].concat(chord, [chord[0] + 12, chord[0] + 24], chord.slice(1).reverse(), [chord[0] - 12]);
-      const fireArp = (tt) => {
+      // Smooth ping-pong arp (v2.8.4): dip below root, climb chord tones to +24 peak, walk cleanly back down without repeating turnaround notes.
+      const seq = [chord[0] - 12].concat(chord, [chord[0] + 12, chord[0] + 24, chord[0] + 12], chord.slice().reverse());
+      const fireArp = (tt, durMul) => {
         const note = seq[arpIdx % seq.length];
-        playArp(note, tt, stepDur * 1.15, state.arp.voice, state.arp.vol);
-        MidiState.record('arp', note, state.arp.vol, tt, stepDur * 1.1, st, barCount, null, midiToNoteName(note));
+        const aDur = stepDur * (durMul || 1.15);
+        playArp(note, tt, aDur, state.arp.voice, state.arp.vol);
+        MidiState.record('arp', note, state.arp.vol, tt, aDur * 0.95, st, barCount, null, midiToNoteName(note));
         arpIdx++;
       };
       const aSpec = (state.arp.rateMap && state.arp.rateMap[arr.name]) !== undefined ? state.arp.rateMap[arr.name] : undefined;
       if (aSpec === undefined) {
         // Legacy behavior: rate welded to the voice (fast voices every step, others every 2nd step).
         const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq') ? (Math.random() < dens) : (st % 2 === 0 && Math.random() < dens + 0.15);
-        if (trig) fireArp(t);
+        if (trig) fireArp(t, 1.15);
       } else {
-        // Live rate map (v2.8.3): state.arp.rateMap per section, rate or per-bar array of rates.
+        // Live rate map (v2.8.4): state.arp.rateMap per section, rate or per-bar array of rates.
         const aRate = Array.isArray(aSpec) ? aSpec[Math.min(arr.bar, aSpec.length - 1)] : aSpec;
-        if (aRate >= 16) { const hits = aRate / 16; for (let h = 0; h < hits; h++) { if (Math.random() < dens) fireArp(t + (stepDur / hits) * h); } }
-        else if (aRate && st % (16 / aRate) === 0 && Math.random() < dens) fireArp(t);
+        if (aRate >= 16) { const hits = aRate / 16; for (let h = 0; h < hits; h++) { if (Math.random() < dens) fireArp(t + (stepDur / hits) * h, 1.15 / hits); } }
+        else if (aRate && st % (16 / aRate) === 0 && Math.random() < dens) fireArp(t, 1.15);
       }
     }
 
@@ -1539,11 +1573,11 @@ export const AudioEngine = (() => {
     if (nextNoteTime < now - 0.35) nextNoteTime = now + 0.05;
     const mySwitch = switchId;
     let stepsThisTick = 0;
-    while (nextNoteTime < now + 0.15 && stepsThisTick < 4) {
+    while (nextNoteTime < now + 0.15 && stepsThisTick < 6) {
       if (mySwitch !== switchId) break;
       scheduleStep(step, nextNoteTime, mySwitch);
       stepsThisTick++;
-      const stepDur = (60 / clamp(state.bpm, 55, 180, 100)) / 4;
+      const stepDur = (60 / clamp(state.bpm, 40, 300, 100)) / 4;
       nextNoteTime += (step % 2 === 0) ? stepDur * (1 + state.swing) : stepDur * (1 - state.swing);
       step = (step + 1) % 16;
       if (step === 0) {

@@ -4,6 +4,14 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-24, by Neon (Antigravity), v2.8.4 + Worker v2.5.5
+
+14. **v2.8.4 — Tempo widening, universal kickMap, and code-review polish pass (deployed Pages + Worker v2.5.5):**
+    - **Tempo 40–300 BPM everywhere:** widened all clamps & prompts from 55–180 (and 65–175 in AI conductor prompts) to 40–300 across `js/audio-engine.js` (plus delay time 0.06–1.5s and `stepsThisTick < 6` for 300 BPM), `js/state.js`, `js/ui.js`, `js/midi-export.js`, `js/midi-viz.js`, `js/ai-providers.js`, `index.html`, and `worker/src/index.js`.
+    - **Universal `kickMap` hoist:** hoisted `kickMap` scheduling above the drum-kit `if/else` chain in `js/audio-engine.js` so ANY drum kit with `state.drums.kickMap` set plays rate-driven kicks in its own kick tone (`berlinRumble` keeps `playRumbleKick`), keeps its own snare/hat/tom/crash hits, and falls back to built-in kicks for unnamed sections (`metalKit` keeps its built-in default map when unset; BREAKDOWN gate untouched).
+    - **All 9 review fixes:** (1) declared `kickMap` & `rateMap` in `worker/src/index.js` `set_stem.inputSchema.properties` (allowing object or `null`) and updated description for universal kits; (2) `applyVibeObject` clears stale `kickMap`/`rateMap` on preset/vibe loads, and `relay.js` `set_stem` clears them on `null` or `{}`; (3) Telemetry Lullaby `warp: 1.5` → `2` (Liquid Ripple, matching shader output and fixing `#warpSelect`); (4) `#audioGate` only triggers on `interrupted` or `isPlaying && state !== 'running'` (no longer covers desktop boot while idle); (5) guarded `vol <= 0.001` and clamped exponential ramp peaks across `pureSub`, `djentBass` (also fixed same-timestamp ramp collision), `uprightBass`, `grandPiano` lead, `harpGliss`, `taiko`, and drum/bell voices; (6) smooth ping-pong arp turnaround without repeating the low root or skipping descent notes; (7) `relay.js` sets `lastPongAt` before `setStatus('connected')` (and resets on disconnect) and Worker `dispatchWithFallback` rejects cleanly instead of dispatching to pruned sockets; (8) `wobbleBass` LFO switched to `sine` centered at 720 Hz (`±560 → ±180`) so filter frequency never swings negative; (9) Voice Pack 1 coverage added to `captureGenerativePattern`, `.mid` export (`stemProgram`, drum/bass/perc/arp ping-pong + rate maps), and `generateChaosVibe`.
+    - All `?v=2.8.4` module imports and version badges bumped uniformly and pushed together; Worker deployed as `v2.5.5` preserving all 5 bindings.
+
 ## Done — 2026-12-24, by Muse, v2.8.0 commit (Will said "compile all the updates and build it")
 
 7. **Preset cull 22 → 10** (js/state.js) — the lineup Will settled in the

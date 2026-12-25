@@ -1,4 +1,4 @@
-import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.8.3';
+import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.8.4';
 
 // =========================================================================
 // 3. REAL-TIME MIDI EVENT RING BUFFER & 16-STEP MATRIX STATE
@@ -189,7 +189,7 @@ export const MidiVisualizer = (() => {
     const rollH = h - drumH;
     const rollW = w - keyW;
     const now = hooks.getClockTime();
-    const beatSec = 60 / clamp(state.bpm, 55, 180, 100);
+    const beatSec = 60 / clamp(state.bpm, 40, 300, 100);
     const windowSec = beatSec * (zoomBars * 4);
     const playheadX = keyW + rollW * 0.72;
 

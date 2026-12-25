@@ -2,14 +2,14 @@ import {
   clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.8.3';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.8.3';
-import { AudioEngine } from './audio-engine.js?v=2.8.3';
-import { VisualEngine } from './visuals.js?v=2.8.3';
-import { MidiVisualizer } from './midi-viz.js?v=2.8.3';
-import { exportMidiFile } from './midi-export.js?v=2.8.3';
-import { AetherRelay } from './relay.js?v=2.8.3';
-import { DawEditor } from './daw-editor.js?v=2.8.3';
+} from './state.js?v=2.8.4';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.8.4';
+import { AudioEngine } from './audio-engine.js?v=2.8.4';
+import { VisualEngine } from './visuals.js?v=2.8.4';
+import { MidiVisualizer } from './midi-viz.js?v=2.8.4';
+import { exportMidiFile } from './midi-export.js?v=2.8.4';
+import { AetherRelay } from './relay.js?v=2.8.4';
+import { DawEditor } from './daw-editor.js?v=2.8.4';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -136,13 +136,19 @@ export const UI = (() => {
     const keepPal = state.paletteLocked ? Object.assign({}, state.palette) : null;
     if (obj.vibeName) state.vibeName = obj.vibeName;
     if (obj.conductorNote) state.conductorNote = obj.conductorNote;
-    if (obj.bpm) state.bpm = clamp(obj.bpm, 55, 180, state.bpm);
+    if (obj.bpm) state.bpm = clamp(obj.bpm, 40, 300, state.bpm);
     if (obj.keyRoot !== undefined) state.keyRoot = clamp(obj.keyRoot, 0, 11, 0);
     if (obj.scale && SCALES[obj.scale]) state.scale = obj.scale;
     if (obj.swing !== undefined) state.swing = clamp(obj.swing, 0, 0.35, 0);
     ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'].forEach(k => {
-      if (obj[k]) state[k] = Object.assign({}, state[k], obj[k]);
+      if (obj[k]) {
+        state[k] = Object.assign({}, state[k], obj[k]);
+        if (k === 'drums' && !Object.prototype.hasOwnProperty.call(obj[k], 'kickMap')) delete state.drums.kickMap;
+        if (k === 'arp' && !Object.prototype.hasOwnProperty.call(obj[k], 'rateMap')) delete state.arp.rateMap;
+      }
     });
+    if (obj.vibeName && !obj.drums) delete state.drums.kickMap;
+    if (obj.vibeName && !obj.arp) delete state.arp.rateMap;
     if (obj.fx) state.fx = Object.assign({}, state.fx, obj.fx);
     if (obj.palette && !keepPal) state.palette = Object.assign({}, state.palette, obj.palette);
     if (obj.visual) state.visual = Object.assign({}, state.visual, obj.visual);
@@ -200,12 +206,14 @@ export const UI = (() => {
     if (b) b.textContent = Arrangement.getCurrent().name;
   }
 
-  let audioUnlockedOnce = false, gateWired = false;
+  let gateWired = false;
   function syncAudioGate(d) {
     const gate = document.getElementById('audioGate');
     if (!gate) return;
-    if (d.state === 'running') audioUnlockedOnce = true;
-    const show = d.state === 'interrupted' || (!audioUnlockedOnce && d.state !== 'running');
+    // Show the tap-to-enable gate ONLY when audio is genuinely blocked or interrupted
+    // (iOS interruption, or remote/MCP playback started before a local gesture unlocked audio).
+    // Never block desktop/mobile boot while idle.
+    const show = d.state === 'interrupted' || (d.isPlaying && d.state !== 'running');
     gate.classList.toggle('hidden', !show);
     if (!gateWired) {
       gateWired = true;
@@ -827,7 +835,7 @@ Current live session state:
 ${JSON.stringify(snapshot, null, 2)}
 
 Reply ONLY with a valid JSON object (no extra explanation) using these valid options:
-- bpm: 55-180, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major", swing: 0-0.35
+- bpm: 40-300, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major", swing: 0-0.35
 - drums.voice: "lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit"
 - bass.voice: "sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"
 - chords.voice: "rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar"

@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.8.3';
+import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.8.4';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -96,29 +96,44 @@ function addNote(events, channel, midi, velocity, startTick, durTicks, maxTick) 
 }
 
 function stemProgram(stem, voice) {
-  if (stem === 'bass') return 38; // Synth Bass 1
+  if (stem === 'bass') {
+    if (voice === 'uprightBass') return 32; // Acoustic Bass
+    if (voice === 'djentBass') return 34;   // Electric Bass (pick)
+    if (voice === 'slapBass') return 36;    // Slap Bass 1
+    return 38; // Synth Bass 1
+  }
   if (stem === 'chords') {
+    if (voice === 'grandPiano') return 0;   // Acoustic Grand Piano
+    if (voice === 'trancePiano') return 1;  // Bright Acoustic Piano
     if (voice === 'rhodes') return 4;
     if (voice === 'houseOrgan') return 16;
+    if (voice === 'nylonPluck') return 24;  // Acoustic Guitar (nylon)
+    if (voice === 'strumGuitar') return 25; // Acoustic Guitar (steel)
+    if (voice === 'stringSection') return 48; // String Ensemble 1
     if (voice === 'tapeBrass') return 62;
     if (voice === 'dubStab') return 89;
     if (voice === 'darkDrone') return 95;
     return 81; // Sawtooth / Supersaw
   }
   if (stem === 'lead') {
-    if (voice === 'flute') return 73;
-    if (voice === 'retroSquare' || voice === 'chiptune') return 80;
+    if (voice === 'grandPiano') return 0;
+    if (voice === 'nylonLead') return 24;
     if (voice === 'synthGuitar') return 30;
+    if (voice === 'talkboxLead' || voice === 'vocalLead') return 54;
+    if (voice === 'saxLead') return 65;     // Alto Sax
+    if (voice === 'flute') return 73;
+    if (voice === 'retroSquare' || voice === 'chiptune' || voice === 'theremin') return 80;
     if (voice === 'karplusPluck') return 107;
-    if (voice === 'talkboxLead') return 54;
     return 81;
   }
   if (stem === 'arp') {
+    if (voice === 'harpGliss') return 46;   // Orchestral Harp
     if (voice === 'glassArp') return 98;
     if (voice === 'cyberPulse') return 80;
     return 81;
   }
   if (stem === 'bells') {
+    if (voice === 'vibraphone') return 11;  // Vibraphone
     if (voice === 'kalimba') return 108;
     if (voice === 'tubularBell') return 14;
     if (voice === 'glassMarimba') return 12;
@@ -128,7 +143,7 @@ function stemProgram(stem, voice) {
   if (stem === 'choir') {
     if (voice === 'whisperPad') return 91;
     if (voice === 'vocoderDrone') return 54;
-    return 52; // Choir Aahs
+    return 52; // Choir Aahs (covers gregorian, formantChoir, vocalChops)
   }
   return 0;
 }
@@ -138,7 +153,7 @@ export function buildMidiFilename(bars) {
   const sanitized = rawName
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '') || 'Vibe';
-  const bpm = Math.round(clamp(state.bpm, 55, 180, 100));
+  const bpm = Math.round(clamp(state.bpm, 40, 300, 100));
   const key = (KEY_NAMES[clamp(state.keyRoot, 0, 11, 0)] || 'C').replace('#', 's');
   const scaleSuffix = SCALE_SUFFIX[state.scale] || 'm';
   const b = bars === 8 ? 8 : 4;
@@ -149,7 +164,7 @@ export function buildMidiBytes(options) {
   const opts = options || {};
   const bars = opts.bars === 8 ? 8 : 4;
   const scope = opts.scope === 'all' ? 'all' : 'unmuted';
-  const bpm = clamp(state.bpm, 55, 180, 100);
+  const bpm = clamp(state.bpm, 40, 300, 100);
   const swing = clamp(state.swing, 0, 0.35, 0);
   const totalTicks = bars * BAR_TICKS;
 
@@ -221,36 +236,54 @@ export function buildMidiBytes(options) {
       count++;
     };
 
+    const defaultKickMap = dv === 'metalKit' ? { GROOVE: 8 } : null;
+    const kSpec = (state.drums.kickMap && state.drums.kickMap.GROOVE !== undefined)
+      ? state.drums.kickMap.GROOVE
+      : (defaultKickMap ? defaultKickMap.GROOVE : undefined);
+    const kickHandled = kSpec !== undefined;
+
     for (let bar = 0; bar < bars; bar++) {
       const isFillBar = (bar % 4 === 3);
       for (let st = 0; st < 16; st++) {
+        if (kickHandled) {
+          const kRate = Array.isArray(kSpec) ? kSpec[Math.min(bar, kSpec.length - 1)] : kSpec;
+          if (kRate >= 16) {
+            const hits = kRate / 16;
+            for (let h = 0; h < hits; h++) {
+              addNote(evs, ch, 36, stemVel('drums', h ? 0.9 : 1.0), stepTick(bar, st) + Math.round((STEP_TICKS / hits) * h), STEP_TICKS * (0.7 / hits), totalTicks);
+              count++;
+            }
+          } else if (kRate && st % (16 / kRate) === 0) {
+            hit(36, 1.0, bar, st, 0.75);
+          }
+        }
         if (dv === 'festivalEDM') {
           if (st === 0 && bar % 4 === 0) hit(49, 0.85, bar, st, 2.0);
           if (isFillBar && st >= 12) {
             hit(38, 0.72 + (st - 12) * 0.08, bar, st, 0.7);
             hit(45 - (st - 12), 0.65, bar, st, 0.7);
           } else {
-            if (st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
+            if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
             if (st === 4 || st === 12) { hit(39, 0.92, bar, st, 0.65); hit(38, 0.65, bar, st, 0.7); }
             if (st % 4 === 2) hit(46, 0.72, bar, st, 1.3);
             else if (st % 2 === 1) hit(42, 0.45, bar, st, 0.45);
           }
         } else if (dv === 'berlinRumble') {
           if (st === 0 && bar % 8 === 0) hit(49, 0.7, bar, st, 2.0);
-          if (st % 4 === 0) hit(36, 1.0, bar, st, 0.9);
+          if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.9);
           if (st === 4 || st === 12) hit(39, 0.74, bar, st, 0.65);
           if (st % 4 === 2) hit(46, 0.68, bar, st, 1.2);
           else hit(42, st % 2 === 1 ? 0.52 : 0.36, bar, st, 0.45);
         } else if (dv === 'melodicHouse') {
           if (st === 0 && bar % 4 === 0) hit(49, 0.65, bar, st, 2.0);
-          if (st % 4 === 0) hit(36, 0.96, bar, st, 0.75);
+          if (!kickHandled && st % 4 === 0) hit(36, 0.96, bar, st, 0.75);
           if (st === 4 || st === 12) hit(39, 0.78, bar, st, 0.65);
           if (st % 4 === 2) hit(46, 0.58, bar, st, 1.15);
           else if (st % 2 === 1) hit(42, 0.42, bar, st, 0.45);
           if (st === 11 || (isFillBar && st === 14)) hit(45, 0.62, bar, st, 0.75);
         } else if (dv === 'trapFuture') {
           if (st === 0 && bar % 4 === 0) hit(49, 0.8, bar, st, 2.0);
-          if (st === 0 || st === 10 || (bar % 2 === 1 && st === 6)) hit(36, 1.0, bar, st, 0.85);
+          if (!kickHandled && (st === 0 || st === 10 || (bar % 2 === 1 && st === 6))) hit(36, 1.0, bar, st, 0.85);
           if (st === 8) { hit(38, 0.92, bar, st, 0.75); hit(39, 0.82, bar, st, 0.65); }
           if (st >= 12 && isFillBar) {
             addNote(evs, ch, 42, stemVel('drums', 0.58), stepTick(bar, st), STEP_TICKS * 0.4, totalTicks);
@@ -260,29 +293,53 @@ export function buildMidiBytes(options) {
             hit(st === 14 ? 46 : 42, 0.54, bar, st, st === 14 ? 1.1 : 0.45);
           }
         } else if (dv === 'techno909') {
-          if (st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
+          if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
           if (st === 4 || st === 12) { hit(38, 0.85, bar, st, 0.75); hit(39, 0.62, bar, st, 0.6); }
           if (st % 4 === 2) hit(46, 0.68, bar, st, 1.3);
           else if (st % 2 === 1) hit(42, 0.48, bar, st, 0.5);
         } else if (dv === 'industrial') {
-          if (st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
+          if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
           if (st === 4 || st === 12) { hit(38, 0.92, bar, st, 0.8); hit(39, 0.72, bar, st, 0.6); }
           if (st % 2 === 1) hit(st % 4 === 3 ? 46 : 42, 0.58, bar, st, st % 4 === 3 ? 1.15 : 0.45);
         } else if (dv === 'dnbBreak') {
-          if (st === 0 || st === 10) hit(36, 1.0, bar, st, 0.75);
+          if (!kickHandled && (st === 0 || st === 10)) hit(36, 1.0, bar, st, 0.75);
           if (st === 4 || st === 12 || (st === 15 && bar % 2 === 1)) hit(38, 0.9, bar, st, 0.75);
           if (st % 2 === 0 || st === 7) hit(st === 6 ? 46 : 42, 0.58, bar, st, st === 6 ? 1.1 : 0.45);
         } else if (dv === 'ukGarage') {
-          if (st === 0 || st === 10) hit(36, 0.95, bar, st, 0.75);
+          if (!kickHandled && (st === 0 || st === 10)) hit(36, 0.95, bar, st, 0.75);
           if (st === 4 || st === 12) { hit(38, 0.82, bar, st, 0.7); hit(39, 0.58, bar, st, 0.55); }
           if (st % 2 === 0 || st === 3 || st === 11) hit(st === 6 ? 46 : 42, 0.55, bar, st, st === 6 ? 1.1 : 0.45);
         } else if (dv === 'phonk') {
-          if (st === 0 || st === 6 || st === 10) hit(36, 1.0, bar, st, 0.8);
+          if (!kickHandled && (st === 0 || st === 6 || st === 10)) hit(36, 1.0, bar, st, 0.8);
           if (st === 8) { hit(38, 0.88, bar, st, 0.75); hit(39, 0.74, bar, st, 0.65); }
           if (st % 2 === 0 || st === 15) hit(42, 0.56, bar, st, 0.45);
+        } else if (dv === 'metalKit') {
+          if (st === 0 && bar % 4 === 0) hit(49, 0.82, bar, st, 2.0);
+          if (st === 4 || st === 12) hit(38, 0.88, bar, st, 0.7);
+          if (isFillBar && st >= 12) hit(45 - (st - 12), 0.65, bar, st, 0.7);
+          else if (st % 2 === 1) hit(st === 14 ? 46 : 42, 0.48, bar, st, st === 14 ? 1.1 : 0.45);
+        } else if (dv === 'breakcore') {
+          const h1 = Math.abs(Math.sin(bar * 127.1 + st * 311.7) * 43758.5453) % 1;
+          const h2 = Math.abs(Math.sin(bar * 269.5 + st * 183.3) * 28001.8384) % 1;
+          if (!kickHandled && (st === 0 || h1 < 0.20)) hit(36, 0.95, bar, st, 0.7);
+          if (st === 4 || st === 12 || h2 < 0.16) hit(38, 0.86, bar, st, 0.6);
+          if (h1 > 0.35) hit(h2 > 0.8 ? 46 : 42, 0.46, bar, st, h2 > 0.8 ? 1.0 : 0.4);
+        } else if (dv === 'boomBap') {
+          if (!kickHandled && (st === 0 || st === 7 || st === 10 || (isFillBar && st === 14))) hit(36, 1.0, bar, st, 0.8);
+          if (st === 4 || st === 12) hit(38, 0.9, bar, st, 0.75);
+          if (st % 2 === 0) hit(42, 0.48, bar, st, 0.45);
+          else if (st === 15) hit(46, 0.52, bar, st, 1.0);
+        } else if (dv === 'brushKit') {
+          if (!kickHandled && (st === 0 || st === 8)) hit(36, 0.6, bar, st, 0.7);
+          if (st === 4 || st === 12 || st === 14) hit(38, st === 14 ? 0.42 : 0.55, bar, st, 0.9);
+          if (st % 2 === 1) hit(42, 0.3, bar, st, 0.45);
+        } else if (dv === 'dembowKit') {
+          if (!kickHandled && (st === 0 || st === 3 || st === 6 || st === 8 || st === 11 || st === 14)) hit(36, 0.95, bar, st, 0.75);
+          if (st === 4 || st === 12) hit(37, 0.65, bar, st, 0.55);
+          if (st % 2 === 0) hit(42, 0.4, bar, st, 0.45);
         } else {
           // lofi
-          if (st === 0 || st === 7 || st === 10) hit(36, st === 0 ? 1.0 : 0.74, bar, st, 0.75);
+          if (!kickHandled && (st === 0 || st === 7 || st === 10)) hit(36, st === 0 ? 1.0 : 0.74, bar, st, 0.75);
           if (st === 4 || st === 12) hit(38, 0.8, bar, st, 0.75);
           if (st % 2 === 0) hit(42, 0.46, bar, st, 0.45);
         }
@@ -318,6 +375,18 @@ export function buildMidiBytes(options) {
             addNote(evs, ch, n, stemVel('bass', 0.95), stepTick(bar, st), STEP_TICKS * 1.6, totalTicks);
             count++;
           }
+        } else if (bv === 'slapBass') {
+          if (st === 0 || st === 3 || st === 6 || st === 10 || st === 12) {
+            const n = root + ((st === 6 || st === 12) ? 12 : 0);
+            addNote(evs, ch, n, stemVel('bass', 0.92), stepTick(bar, st), STEP_TICKS * 1.3, totalTicks);
+            count++;
+          }
+        } else if (bv === 'uprightBass') {
+          if (st % 4 === 0) {
+            const n = root + (st === 4 ? 7 : (st === 8 ? 12 : (st === 12 ? 7 : 0)));
+            addNote(evs, ch, n, stemVel('bass', 0.88), stepTick(bar, st), STEP_TICKS * 3.2, totalTicks);
+            count++;
+          }
         } else if (st === 0 || st === 10 || (bv === 'neuroGrowl' && st === 6) || (state.drums.voice === 'trapFuture' && bar % 2 === 1 && st === 6)) {
           addNote(evs, ch, root, stemVel('bass', 0.95), stepTick(bar, st), STEP_TICKS * 5.0, totalTicks);
           count++;
@@ -346,7 +415,7 @@ export function buildMidiBytes(options) {
               : (state.chords.voice === 'tranceGate' ? 1.35
                 : (state.chords.voice === 'futureSwell' ? 7.2 : 14.0)));
           chord.forEach((m, idx) => {
-            const strum = state.chords.voice === 'rhodes' ? idx * 8 : 0;
+            const strum = state.chords.voice === 'rhodes' ? idx * 8 : (state.chords.voice === 'strumGuitar' ? idx * 18 : 0);
             addNote(evs, ch, m, stemVel('chords', 0.85), stepTick(bar, st) + strum, STEP_TICKS * durSteps, totalTicks);
             count++;
           });
@@ -382,17 +451,32 @@ export function buildMidiBytes(options) {
     let count = 0;
     let arpIdx = 0;
     const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
+    const aSpec = (state.arp.rateMap && state.arp.rateMap.GROOVE !== undefined) ? state.arp.rateMap.GROOVE : undefined;
     for (let bar = 0; bar < bars; bar++) {
       const chord = chords[bar % chords.length];
+      const seq = [chord[0] - 12].concat(chord, [chord[0] + 12, chord[0] + 24, chord[0] + 12], chord.slice().reverse());
+      const emitArp = (tickPos, durSteps) => {
+        const note = seq[arpIdx % seq.length];
+        addNote(evs, ch, note, stemVel('arp', 0.85), tickPos, STEP_TICKS * durSteps, totalTicks);
+        arpIdx++;
+        count++;
+      };
       for (let st = 0; st < 16; st++) {
-        const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq')
-          ? (rng() < dens)
-          : (st % 2 === 0 && rng() < dens + 0.15);
-        if (trig) {
-          const note = chord[arpIdx % chord.length] + (arpIdx % 8 >= 4 ? 12 : 0);
-          addNote(evs, ch, note, stemVel('arp', 0.85), stepTick(bar, st), STEP_TICKS * 1.1, totalTicks);
-          arpIdx++;
-          count++;
+        if (aSpec === undefined) {
+          const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq')
+            ? (rng() < dens)
+            : (st % 2 === 0 && rng() < dens + 0.15);
+          if (trig) emitArp(stepTick(bar, st), 1.1);
+        } else {
+          const aRate = Array.isArray(aSpec) ? aSpec[Math.min(bar, aSpec.length - 1)] : aSpec;
+          if (aRate >= 16) {
+            const hits = aRate / 16;
+            for (let h = 0; h < hits; h++) {
+              if (rng() < dens) emitArp(stepTick(bar, st) + Math.round((STEP_TICKS / hits) * h), 1.1 / hits);
+            }
+          } else if (aRate && st % (16 / aRate) === 0 && rng() < dens) {
+            emitArp(stepTick(bar, st), 1.1);
+          }
         }
       }
     }
@@ -470,6 +554,9 @@ export function buildMidiBytes(options) {
         if (pv === 'phonkCowbell') { note = 56; durSteps = 0.8; velScale = 0.9; }
         else if (pv === 'tribalConga') { note = st % 4 === 0 ? 64 : 63; durSteps = 0.75; }
         else if (pv === 'glitchClicks') { note = 75; durSteps = 0.4; }
+        else if (pv === 'taiko') { if (st === 0 || st === 8) { note = 35; durSteps = 1.6; velScale = 0.92; } }
+        else if (pv === 'orchestraHit') { if (st === 0) { note = 55; durSteps = 1.4; velScale = 0.92; } }
+        else if (pv === 'scratchHit') { if (st === 0 || st === 8) { note = 74; durSteps = 0.8; velScale = 0.82; } }
         else if (pv === 'riserHits') {
           if (st === 14) { note = 46; durSteps = 1.2; velScale = 0.65; }
           else if (bar === bars - 1 && st === 0) { note = 49; durSteps = 3.0; velScale = 0.75; }
