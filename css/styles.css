@@ -48,6 +48,12 @@ input[type="color"]::-webkit-color-swatch {
 .zen-active #topBar, .zen-active #controlDock { opacity: 0; pointer-events: none; transform: translateY(10px); }
 #topBar, #controlDock, #pinnedMidiHud { transition: opacity 0.25s ease, transform 0.25s ease; }
 
+/* Draggable Dock (v2.10.1) — default bottom-center, click & drag anywhere */
+#dockHandleBar { cursor: grab; touch-action: none; }
+#controlDock.dock-dragging { transition: none !important; box-shadow: 0 18px 55px rgba(56, 189, 248, 0.22), 0 12px 40px rgba(0, 0, 0, 0.7); border-color: rgba(56, 189, 248, 0.45); }
+#controlDock.dock-dragging #dockHandleBar { cursor: grabbing; }
+.zen-active #controlDock.dock-moved { transform: none; }
+
 /* Desktop Hover Tooltip (300ms delay, suppressed on touch) */
 #aetherTooltip {
   position: fixed; z-index: 90; pointer-events: none;
@@ -64,16 +70,60 @@ input[type="color"]::-webkit-color-swatch {
   #aetherTooltip { display: none !important; }
 }
 
-/* Mobile pass (v2.7.1) — phones get a taller dock, preset grids that
-   never squeeze to 5 cramped columns, and no keyboard-only chrome. */
-#controlDock { max-height: 82dvh; }
+/* Mobile Portrait & Landscape Simple GUI Pass (v2.10.1) */
+#controlDock { max-height: 80dvh; }
 @media (max-width: 700px) {
   #shortcutsBtn { display: none !important; }
   #presetsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
-@media (max-height: 500px) {
-  #controlDock { max-height: 94dvh; width: 98%; }
-  #presetsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+/* Portrait phones: de-cluttered top bar, safe-area padding, room to see animated scenes */
+@media (max-width: 640px) and (orientation: portrait) {
+  #topBar {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+  }
+  #topBar > div:first-child { max-width: 64% !important; }
+  #topPinHudBtn, #shareBtn { display: none !important; }
+  #controlDock:not(.dock-moved) {
+    width: calc(100% - 12px);
+    bottom: max(6px, env(safe-area-inset-bottom));
+    max-height: 70dvh;
+    border-radius: 22px;
+  }
+  #controlDock nav {
+    font-size: 10px;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #controlDock nav .tab-btn { padding-top: 0.65rem; padding-bottom: 0.65rem; }
+}
+/* Landscape phones: sleek right-hand side drawer so left half stays open for animated scenes! */
+@media (max-height: 500px) and (orientation: landscape) {
+  #topBar {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+  }
+  #topBar > div:first-child { padding: 4px 8px !important; }
+  #playBtn { width: 2rem !important; height: 2rem !important; }
+  #shortcutsBtn, #topPinHudBtn, #shareBtn, #sectionBadge { display: none !important; }
+  #controlDock:not(.dock-moved) {
+    left: auto !important;
+    transform: none !important;
+    right: max(8px, env(safe-area-inset-right));
+    top: 52px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    width: min(410px, 50vw);
+    max-height: none;
+    border-radius: 20px;
+  }
+  #controlDock.dock-collapsed:not(.dock-moved) {
+    top: auto;
+    width: min(320px, 46vw);
+  }
+  #controlDock nav { font-size: 10px; }
+  #controlDock nav .tab-btn { padding-top: 0.45rem; padding-bottom: 0.45rem; }
+  #presetsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
 
 /* 16-Step Matrix Pads */

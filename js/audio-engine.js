@@ -1,5 +1,5 @@
-import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, state, Arrangement } from './state.js?v=2.10.0';
-import { MidiState } from './midi-viz.js?v=2.10.0';
+import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, state, Arrangement } from './state.js?v=2.10.1';
+import { MidiState } from './midi-viz.js?v=2.10.1';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)

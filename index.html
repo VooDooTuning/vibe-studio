@@ -2,20 +2,20 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#05060b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="VibeStudio" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22VibeStudio%22%2C%22short_name%22%3A%22VibeStudio%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%2305060b%22%2C%22theme_color%22%3A%22%2305060b%22%7D" />
-  <title>VibeStudio v2.10.0 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
+  <title>VibeStudio v2.10.1 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./css/styles.css?v=2.10.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.10.1" />
 
   <!-- STANDALONE BOOT WATCHDOG -->
   <script>
@@ -88,7 +88,7 @@
         <div class="flex items-center gap-1.5">
           <span id="trackTitle" class="text-xs sm:text-sm font-semibold text-white truncate">Midnight Lo-Fi</span>
           <span id="sectionBadge" class="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">GROOVE</span>
-          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.10.0</span>
+          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.10.1</span>
         </div>
         <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
           <span id="bpmBadge" class="font-mono text-sky-300">76 BPM</span>
@@ -166,10 +166,21 @@
 
   <!-- BOTTOM COLLAPSIBLE CONTROL DOCK -->
   <section id="controlDock" class="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 w-[96%] max-w-2xl glass rounded-3xl overflow-hidden flex flex-col max-h-[78vh]">
-    <!-- Dock Handle -->
-    <button id="dockToggleBtn" data-tip="Collapse or expand the studio dock." class="w-full py-2 flex items-center justify-center gap-2 hover:bg-white/5 transition" aria-label="Collapse or expand dock">
-      <span class="w-10 h-1 rounded-full bg-slate-500/70"></span>
-    </button>
+    <!-- Draggable Dock Handle + Quick Preset Cycler + Collapse Toggle -->
+    <div id="dockHandleBar" data-tip="Click &amp; drag to move the studio dock anywhere (left, right, top, bottom). Double-click to snap back to bottom-center." class="w-full px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-white/5 transition select-none">
+      <div class="flex items-center gap-1 shrink-0">
+        <span class="text-slate-500 text-[11px] leading-none pr-0.5" aria-hidden="true">⋮⋮</span>
+        <button id="dockPrevPresetBtn" type="button" data-tip="Previous curated preset" class="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/15 text-[10px] text-slate-300 flex items-center justify-center active:scale-95 transition" aria-label="Previous preset">◀</button>
+        <button id="dockNextPresetBtn" type="button" data-tip="Next curated preset" class="w-6 h-6 rounded-lg bg-white/5 hover:bg-white/15 text-[10px] text-slate-300 flex items-center justify-center active:scale-95 transition" aria-label="Next preset">▶</button>
+      </div>
+      <div class="flex-1 flex items-center justify-center py-1">
+        <span class="w-10 h-1 rounded-full bg-slate-500/70"></span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="dockResetPosBtn" type="button" data-tip="Snap dock back to default bottom-center position." class="hidden px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-sky-500/25 text-[10px] font-mono text-sky-300 active:scale-95 transition" aria-label="Reset dock position">⌖</button>
+        <button id="dockToggleBtn" type="button" data-tip="Collapse or expand the studio dock." class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-mono text-slate-200 active:scale-95 transition" aria-label="Collapse or expand dock">▼ Hide</button>
+      </div>
+    </div>
 
     <!-- Dock Scrollable Content -->
     <div id="dockBody" class="px-3.5 pb-2.5 overflow-y-auto no-scrollbar space-y-3 flex-1">
@@ -524,7 +535,7 @@
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
     <div class="glass rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.10.0 Settings</h2>
+        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.10.1 Settings</h2>
         <button id="closeSettingsBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200">✕</button>
       </div>
 
@@ -736,7 +747,7 @@
   </div>
 
   <!-- MAIN APPLICATION ES MODULE ENTRY -->
-  <script type="module" src="./js/main.js?v=2.10.0"></script>
+  <script type="module" src="./js/main.js?v=2.10.1"></script>
 <div id="audioGate" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm cursor-pointer">
   <div class="text-center px-8 py-6 rounded-2xl bg-slate-900/90 border border-cyan-400/40 shadow-2xl">
     <div class="text-xl font-bold text-cyan-300">Tap to enable sound</div>

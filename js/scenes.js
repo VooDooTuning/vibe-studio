@@ -1,5 +1,5 @@
-import { clamp, state, Arrangement } from './state.js?v=2.10.0';
-import { MidiState } from './midi-viz.js?v=2.10.0';
+import { clamp, state, Arrangement } from './state.js?v=2.10.1';
+import { MidiState } from './midi-viz.js?v=2.10.1';
 
 // =========================================================================
 // ANIMATED SCENES ENGINE v2.10.0 (PAINTED LO-FI ROOM + PROCEDURAL SETS)
@@ -15,7 +15,7 @@ export const SceneEngine = (() => {
   const roomImg = new Image();
   let roomImgReady = false;
   roomImg.onload = () => { roomImgReady = true; };
-  roomImg.src = './assets/lofi-room.jpg?v=2.10.0';
+  roomImg.src = './assets/lofi-room.jpg?v=2.10.1';
 
   // Deterministic particle pools (zero per-frame GC churn)
   const rainDrops = Array.from({ length: 85 }, (_, i) => ({

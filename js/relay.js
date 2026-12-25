@@ -1,8 +1,8 @@
-import { clamp, PRESETS, PROGRESSION_LIST, getActiveChords, chordSymbol, generateChaosVibe, state, Arrangement } from './state.js?v=2.10.0';
-import { AudioEngine } from './audio-engine.js?v=2.10.0';
-import { VisualEngine } from './visuals.js?v=2.10.0';
-import { exportMidiFile } from './midi-export.js?v=2.10.0';
-import { DawEditor } from './daw-editor.js?v=2.10.0';
+import { clamp, PRESETS, PROGRESSION_LIST, getActiveChords, chordSymbol, generateChaosVibe, state, Arrangement } from './state.js?v=2.10.1';
+import { AudioEngine } from './audio-engine.js?v=2.10.1';
+import { VisualEngine } from './visuals.js?v=2.10.1';
+import { exportMidiFile } from './midi-export.js?v=2.10.1';
+import { DawEditor } from './daw-editor.js?v=2.10.1';
 
 // =========================================================================
 // CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.7.0)

@@ -4,6 +4,14 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-25, by Neon (Antigravity), v2.10.1
+
+17. **v2.10.1 — Mobile Portrait & Landscape Simple GUI + Click-and-Drag Movable Dock (deployed Pages):**
+    - **Draggable Studio Dock (`js/ui.js`, `index.html`, `css/styles.css`):** default remains bottom-center; users can click-and-drag `#dockHandleBar` (mouse or touch, 4px threshold) to park `#controlDock` anywhere (left, right, top, bottom) with subtle 20px edge & center magnetic snap, viewport clamping on drag/resize/collapse, `localStorage` persistence (`vibeDockPos_v1`), one-click `⌖` reset button & double-click snap-back to bottom-center.
+    - **Quick Handle Controls (`index.html`, `js/ui.js`):** added `◀`/`▶` quick preset cycler buttons and explicit `▼ Hide` / `▲ Studio` collapse toggle right in the dock handle so collapsed mini-player mode works cleanly on both desktop and mobile.
+    - **Mobile Portrait & Landscape GUI (`css/styles.css`, `index.html`):** added `viewport-fit=cover` + `env(safe-area-inset-*)` support; portrait phones (`max-width: 640px`) de-clutter top bar (hiding `#topPinHudBtn` & `#shareBtn`), cap dock at `70dvh` so animated scenes remain visible above; landscape phones (`max-height: 500px`) dock `#controlDock` cleanly as a sleek right-hand side drawer (`min(410px, 50vw)`) leaving the entire left half open for the Lo-Fi Synth Room / Highway / Orbital Cabin (collapsing to a slim bottom-right pill).
+    - All `?v=2.10.1` module imports and version badges bumped uniformly and pushed together (no Worker change needed; Worker remains `v2.7.0`).
+
 ## Done — 2026-12-24, by Neon (Antigravity), v2.10.0 + Worker v2.7.0
 
 16. **v2.10.0 — Visuals Overhaul (Painted Lo-Fi Synth Room + 2 Procedural Animated Sets + Bespoke WebGL Worlds) & Original Preset Revamp (deployed Pages + Worker v2.7.0):**

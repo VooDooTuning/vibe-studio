@@ -3,14 +3,14 @@ import {
   getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.10.0';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.10.0';
-import { AudioEngine } from './audio-engine.js?v=2.10.0';
-import { VisualEngine } from './visuals.js?v=2.10.0';
-import { MidiVisualizer } from './midi-viz.js?v=2.10.0';
-import { exportMidiFile } from './midi-export.js?v=2.10.0';
-import { AetherRelay } from './relay.js?v=2.10.0';
-import { DawEditor } from './daw-editor.js?v=2.10.0';
+} from './state.js?v=2.10.1';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.10.1';
+import { AudioEngine } from './audio-engine.js?v=2.10.1';
+import { VisualEngine } from './visuals.js?v=2.10.1';
+import { MidiVisualizer } from './midi-viz.js?v=2.10.1';
+import { exportMidiFile } from './midi-export.js?v=2.10.1';
+import { AetherRelay } from './relay.js?v=2.10.1';
+import { DawEditor } from './daw-editor.js?v=2.10.1';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -527,7 +527,173 @@ export const UI = (() => {
     document.getElementById('shareBtn').addEventListener('click', copyShareLink);
     document.getElementById('jsonShareBtn').addEventListener('click', copyShareLink);
     document.getElementById('copyJsonBtn').addEventListener('click', () => copyText(document.getElementById('jsonEditor').value, 'Copied JSON patch!'));
-    document.getElementById('dockToggleBtn').addEventListener('click', () => document.getElementById('controlDock').classList.toggle('dock-collapsed'));
+
+    // Draggable Dock (v2.10.1): default bottom-center, drag anywhere + edge snap + localStorage persistence
+    const DOCK_POS_KEY = 'vibeDockPos_v1';
+    const dockEl = document.getElementById('controlDock');
+    const dockHandle = document.getElementById('dockHandleBar');
+    const dockToggleBtn = document.getElementById('dockToggleBtn');
+    const dockResetBtn = document.getElementById('dockResetPosBtn');
+
+    function syncDockToggleLabel() {
+      if (!dockToggleBtn || !dockEl) return;
+      const collapsed = dockEl.classList.contains('dock-collapsed');
+      dockToggleBtn.textContent = collapsed ? '▲ Studio' : '▼ Hide';
+    }
+
+    function clampDockPosition(left, top) {
+      if (!dockEl) return { left: 8, top: 8 };
+      const rect = dockEl.getBoundingClientRect();
+      const pad = 8;
+      const maxL = Math.max(pad, window.innerWidth - rect.width - pad);
+      const maxT = Math.max(pad, window.innerHeight - rect.height - pad);
+      return {
+        left: clamp(left, pad, maxL, pad),
+        top: clamp(top, pad, maxT, pad)
+      };
+    }
+
+    function applyDockPosition(left, top, persist) {
+      if (!dockEl) return;
+      dockEl.classList.add('dock-moved');
+      dockEl.style.left = Math.round(left) + 'px';
+      dockEl.style.top = Math.round(top) + 'px';
+      dockEl.style.bottom = 'auto';
+      dockEl.style.right = 'auto';
+      dockEl.style.transform = 'none';
+      if (dockResetBtn) dockResetBtn.classList.remove('hidden');
+      if (persist) {
+        const rect = dockEl.getBoundingClientRect();
+        const maxL = Math.max(1, window.innerWidth - rect.width);
+        const maxT = Math.max(1, window.innerHeight - rect.height);
+        try {
+          localStorage.setItem(DOCK_POS_KEY, JSON.stringify({
+            xPct: clamp(left / maxL, 0, 1, 0.5),
+            yPct: clamp(top / maxT, 0, 1, 1)
+          }));
+        } catch (e) {}
+      }
+    }
+
+    function resetDockPosition(silent) {
+      if (!dockEl) return;
+      dockEl.classList.remove('dock-moved', 'dock-dragging');
+      dockEl.style.left = '';
+      dockEl.style.top = '';
+      dockEl.style.bottom = '';
+      dockEl.style.right = '';
+      dockEl.style.transform = '';
+      if (dockResetBtn) dockResetBtn.classList.add('hidden');
+      try { localStorage.removeItem(DOCK_POS_KEY); } catch (e) {}
+      if (!silent) toast('Dock snapped back to bottom-center');
+    }
+
+    function restoreSavedDockPosition() {
+      if (!dockEl) return;
+      // Keep responsive default layout on compact phone viewports unless user drags manually
+      if (window.innerWidth <= 700 || window.innerHeight <= 500) return;
+      try {
+        const raw = JSON.parse(localStorage.getItem(DOCK_POS_KEY) || 'null');
+        if (!raw || typeof raw.xPct !== 'number' || typeof raw.yPct !== 'number') return;
+        const rect = dockEl.getBoundingClientRect();
+        const pad = 8;
+        const maxL = Math.max(pad, window.innerWidth - rect.width - pad);
+        const maxT = Math.max(pad, window.innerHeight - rect.height - pad);
+        const pos = clampDockPosition(raw.xPct * maxL, raw.yPct * maxT);
+        applyDockPosition(pos.left, pos.top, false);
+      } catch (e) {}
+    }
+
+    function reClampMovedDock() {
+      if (!dockEl || !dockEl.classList.contains('dock-moved')) return;
+      const curL = parseFloat(dockEl.style.left) || 8;
+      const curT = parseFloat(dockEl.style.top) || 8;
+      const pos = clampDockPosition(curL, curT);
+      dockEl.style.left = Math.round(pos.left) + 'px';
+      dockEl.style.top = Math.round(pos.top) + 'px';
+    }
+
+    if (dockToggleBtn && dockEl) {
+      dockToggleBtn.addEventListener('click', () => {
+        dockEl.classList.toggle('dock-collapsed');
+        syncDockToggleLabel();
+        requestAnimationFrame(reClampMovedDock);
+      });
+    }
+    if (dockResetBtn) dockResetBtn.addEventListener('click', () => resetDockPosition(false));
+
+    // Quick preset cycler arrows in the dock handle (handy in collapsed mini-player & mobile!)
+    function cyclePreset(delta) {
+      if (!PRESETS.length) return;
+      const curIdx = PRESETS.findIndex(p => p.vibeName === state.vibeName || p.id === state.id);
+      const nextIdx = (curIdx === -1 ? 0 : (curIdx + delta + PRESETS.length) % PRESETS.length);
+      const p = PRESETS[nextIdx];
+      AudioEngine.requestSwap(() => { applyVibeObject(JSON.parse(JSON.stringify(p))); updatePlayBtn(true); },
+        (q) => { const s = document.getElementById('swapStatus'); if (s) s.textContent = q ? 'Queued for next bar...' : ''; });
+      updatePlayBtn(true);
+      toast(`Preset: ${p.vibeName}`);
+    }
+    document.getElementById('dockPrevPresetBtn')?.addEventListener('click', () => cyclePreset(-1));
+    document.getElementById('dockNextPresetBtn')?.addEventListener('click', () => cyclePreset(1));
+
+    if (dockHandle && dockEl) {
+      let dragging = false, moved = false, startX = 0, startY = 0, origL = 0, origT = 0;
+      dockHandle.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        resetDockPosition(false);
+      });
+      dockHandle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (e.target.closest('button')) return;
+        const rect = dockEl.getBoundingClientRect();
+        dragging = true; moved = false;
+        startX = e.clientX; startY = e.clientY;
+        origL = rect.left; origT = rect.top;
+        try { dockHandle.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      dockHandle.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX, dy = e.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) < 4) return;
+        if (!moved) {
+          moved = true;
+          dockEl.classList.add('dock-dragging');
+        }
+        const pos = clampDockPosition(origL + dx, origT + dy);
+        applyDockPosition(pos.left, pos.top, false);
+      });
+      const endDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        dockEl.classList.remove('dock-dragging');
+        try { dockHandle.releasePointerCapture(e.pointerId); } catch (err) {}
+        if (!moved) return;
+        // Subtle 20px magnetic edge & center snap on release
+        const rect = dockEl.getBoundingClientRect();
+        const pad = 10, snap = 20;
+        let finalL = rect.left, finalT = rect.top;
+        const maxL = Math.max(pad, window.innerWidth - rect.width - pad);
+        const maxT = Math.max(pad, window.innerHeight - rect.height - pad);
+        const centerL = (window.innerWidth - rect.width) * 0.5;
+        if (Math.abs(finalL - pad) < snap) finalL = pad;
+        else if (Math.abs(finalL - maxL) < snap) finalL = maxL;
+        else if (Math.abs(finalL - centerL) < snap) finalL = centerL;
+        if (Math.abs(finalT - pad) < snap) finalT = pad;
+        else if (Math.abs(finalT - maxT) < snap) finalT = maxT;
+        // If snapped right back to default bottom-center, restore clean default positioning
+        if (Math.abs(finalL - centerL) <= 4 && Math.abs(finalT - maxT) <= 4) {
+          resetDockPosition(true);
+        } else {
+          const clamped = clampDockPosition(finalL, finalT);
+          applyDockPosition(clamped.left, clamped.top, true);
+        }
+      };
+      dockHandle.addEventListener('pointerup', endDrag);
+      dockHandle.addEventListener('pointercancel', endDrag);
+    }
+
+    window.addEventListener('resize', reClampMovedDock);
+    requestAnimationFrame(() => { restoreSavedDockPosition(); syncDockToggleLabel(); });
 
     // MIDI Tab & Pinned HUD Controls
     document.getElementById('midiModePiano').addEventListener('click', () => MidiVisualizer.setMode('piano'));
