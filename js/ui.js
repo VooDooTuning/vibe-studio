@@ -1,15 +1,16 @@
 import {
-  clamp, pick, KEY_NAMES, SCALES, PALETTE_PRESETS, PRESETS,
+  clamp, pick, KEY_NAMES, SCALES, PROGRESSION_LIST, NAMED_PROGRESSIONS,
+  getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.8.4';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.8.4';
-import { AudioEngine } from './audio-engine.js?v=2.8.4';
-import { VisualEngine } from './visuals.js?v=2.8.4';
-import { MidiVisualizer } from './midi-viz.js?v=2.8.4';
-import { exportMidiFile } from './midi-export.js?v=2.8.4';
-import { AetherRelay } from './relay.js?v=2.8.4';
-import { DawEditor } from './daw-editor.js?v=2.8.4';
+} from './state.js?v=2.9.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.9.0';
+import { AudioEngine } from './audio-engine.js?v=2.9.0';
+import { VisualEngine } from './visuals.js?v=2.9.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.9.0';
+import { exportMidiFile } from './midi-export.js?v=2.9.0';
+import { AetherRelay } from './relay.js?v=2.9.0';
+import { DawEditor } from './daw-editor.js?v=2.9.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -131,14 +132,87 @@ export const UI = (() => {
     document.body.removeChild(ta);
   }
 
-  function applyVibeObject(obj) {
+  // Vibe Undo / Redo history (v2.9.0)
+  const vibeUndoStack = [];
+  const vibeRedoStack = [];
+  const MAX_VIBE_HISTORY = 25;
+
+  function captureVibeSnapshot() {
+    return {
+      label: state.vibeName || 'Untitled',
+      bpm: Math.round(state.bpm || 100),
+      at: Date.now(),
+      snapshot: JSON.parse(JSON.stringify(state))
+    };
+  }
+
+  function syncHistoryUI() {
+    const uBtn = document.getElementById('undoVibeBtn');
+    const rBtn = document.getElementById('redoVibeBtn');
+    const sel = document.getElementById('vibeHistorySelect');
+    if (uBtn) uBtn.disabled = vibeUndoStack.length === 0;
+    if (rBtn) rBtn.disabled = vibeRedoStack.length === 0;
+    if (sel) {
+      sel.classList.toggle('hidden', vibeUndoStack.length === 0);
+      sel.innerHTML = `<option value="">History (${vibeUndoStack.length})</option>` +
+        vibeUndoStack.slice().reverse().map((h, revIdx) => {
+          const idx = vibeUndoStack.length - 1 - revIdx;
+          const t = new Date(h.at).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' });
+          return `<option value="${idx}">${h.label} (${h.bpm}) ${t}</option>`;
+        }).join('');
+    }
+  }
+
+  function pushVibeHistory() {
+    vibeUndoStack.push(captureVibeSnapshot());
+    if (vibeUndoStack.length > MAX_VIBE_HISTORY) vibeUndoStack.shift();
+    vibeRedoStack.length = 0;
+    syncHistoryUI();
+  }
+
+  function undoVibe() {
+    if (!vibeUndoStack.length) return false;
+    vibeRedoStack.push(captureVibeSnapshot());
+    const prev = vibeUndoStack.pop();
+    applyVibeObject(prev.snapshot, { skipHistory: true });
+    AudioEngine.syncParams();
+    syncHistoryUI();
+    toast(`↶ Undo: ${prev.label}`);
+    return true;
+  }
+
+  function redoVibe() {
+    if (!vibeRedoStack.length) return false;
+    vibeUndoStack.push(captureVibeSnapshot());
+    const next = vibeRedoStack.pop();
+    applyVibeObject(next.snapshot, { skipHistory: true });
+    AudioEngine.syncParams();
+    syncHistoryUI();
+    toast(`↷ Redo: ${next.label}`);
+    return true;
+  }
+
+  function applyVibeObject(obj, opts) {
     if (!obj || typeof obj !== 'object') return;
+    if (!opts || !opts.skipHistory) pushVibeHistory();
     const keepPal = state.paletteLocked ? Object.assign({}, state.palette) : null;
     if (obj.vibeName) state.vibeName = obj.vibeName;
     if (obj.conductorNote) state.conductorNote = obj.conductorNote;
     if (obj.bpm) state.bpm = clamp(obj.bpm, 40, 300, state.bpm);
     if (obj.keyRoot !== undefined) state.keyRoot = clamp(obj.keyRoot, 0, 11, 0);
     if (obj.scale && SCALES[obj.scale]) state.scale = obj.scale;
+    if (obj.progression !== undefined) {
+      if (Array.isArray(obj.progression) && obj.progression.length >= 2) {
+        state.progression = obj.progression.slice(0, 8).map(d => Math.abs(Math.floor(Number(d) || 0)) % 7);
+      } else if (typeof obj.progression === 'string' && NAMED_PROGRESSIONS[obj.progression]) {
+        state.progression = obj.progression;
+      } else {
+        state.progression = 'auto';
+      }
+    } else if (obj.vibeName) {
+      state.progression = 'auto';
+    }
+    if (typeof obj.longEvolution === 'boolean') state.longEvolution = obj.longEvolution;
     if (obj.swing !== undefined) state.swing = clamp(obj.swing, 0, 0.35, 0);
     ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'].forEach(k => {
       if (obj[k]) {
@@ -278,6 +352,10 @@ export const UI = (() => {
   function buildDynamicControls() {
     document.getElementById('keySelect').innerHTML = KEY_NAMES.map((k, i) => `<option value="${i}">${k}</option>`).join('');
     document.getElementById('scaleSelect').innerHTML = Object.keys(SCALES).map(s => `<option value="${s}">${s.replace('_', ' ')}</option>`).join('');
+    const progSel = document.getElementById('progressionSelect');
+    if (progSel) {
+      progSel.innerHTML = PROGRESSION_LIST.map(p => `<option value="${p.id}">${p.label}${p.degrees ? ' (' + p.roman + ')' : ''}</option>`).join('');
+    }
 
     const pg = document.getElementById('presetsGrid');
     pg.innerHTML = '';
@@ -362,7 +440,19 @@ export const UI = (() => {
     document.getElementById('swingSliderVal').textContent = Math.round(state.swing * 100) + '%';
     document.getElementById('keySelect').value = state.keyRoot || 0;
     document.getElementById('scaleSelect').value = state.scale || 'minor';
+    const progSel = document.getElementById('progressionSelect');
+    if (progSel) {
+      progSel.value = (typeof state.progression === 'string' && NAMED_PROGRESSIONS[state.progression]) ? state.progression : 'auto';
+    }
+    const progOut = document.getElementById('progressionReadout');
+    if (progOut) {
+      const sec = Arrangement.getCurrent().name;
+      const chords = getActiveChords(state.keyRoot, state.scale, state.mutateSeed, state.progression, sec);
+      progOut.textContent = chords.map(c => chordSymbol(c, state.scale)).join(' → ') + (sec === 'BREAKDOWN' ? ' (half-loop)' : '');
+    }
     document.getElementById('autoArrangeToggle').checked = !!state.autoArrange;
+    const evoEl = document.getElementById('longEvolutionToggle');
+    if (evoEl) evoEl.checked = !!state.longEvolution;
     document.getElementById('barQuantizeToggle').checked = !!state.barQuantize;
 
     STEMS_META.forEach(([k]) => {
@@ -576,11 +666,28 @@ export const UI = (() => {
     });
     document.getElementById('mutateVisBtn').addEventListener('click', () => { VisualEngine.mutateProcedural(false); toast('Mutated pattern & chord seed'); });
     document.getElementById('autoArrangeToggle').addEventListener('change', e => { state.autoArrange = e.target.checked; });
+    document.getElementById('longEvolutionToggle')?.addEventListener('change', e => { state.longEvolution = e.target.checked; toast(e.target.checked ? 'Long-Form Evolution ON' : 'Long-Form Evolution OFF'); });
     document.getElementById('barQuantizeToggle').addEventListener('change', e => { state.barQuantize = e.target.checked; });
     document.getElementById('bpmSlider').addEventListener('input', e => { state.bpm = parseInt(e.target.value, 10); AudioEngine.syncParams(); syncUI(); });
     document.getElementById('swingSlider').addEventListener('input', e => { state.swing = parseFloat(e.target.value); syncUI(); });
     document.getElementById('keySelect').addEventListener('change', e => { state.keyRoot = parseInt(e.target.value, 10); syncUI(); DawEditor.refresh(); });
     document.getElementById('scaleSelect').addEventListener('change', e => { state.scale = e.target.value; syncUI(); DawEditor.refresh(); });
+    document.getElementById('progressionSelect')?.addEventListener('change', e => { state.progression = e.target.value; syncUI(); DawEditor.refresh(); });
+    document.getElementById('undoVibeBtn')?.addEventListener('click', () => { undoVibe(); });
+    document.getElementById('redoVibeBtn')?.addEventListener('click', () => { redoVibe(); });
+    document.getElementById('vibeHistorySelect')?.addEventListener('change', e => {
+      const idx = parseInt(e.target.value, 10);
+      if (Number.isNaN(idx) || !vibeUndoStack[idx]) return;
+      const target = vibeUndoStack[idx];
+      vibeRedoStack.push(captureVibeSnapshot());
+      applyVibeObject(target.snapshot, { skipHistory: true });
+      AudioEngine.syncParams();
+      syncHistoryUI();
+      toast(`Restored: ${target.label}`);
+    });
+    document.getElementById('midiSendToDawBtn')?.addEventListener('click', () => {
+      DawEditor.snapshotToDaw({ openTab: true });
+    });
 
     // Visuals
     document.getElementById('visModeProc').addEventListener('click', () => { state.visual.mode = 'procedural'; state.visual.customShader = ''; syncUI(); });
@@ -819,6 +926,7 @@ export const UI = (() => {
         bpm: state.bpm,
         keyRoot: state.keyRoot,
         scale: state.scale,
+        progression: state.progression || 'auto',
         swing: state.swing,
         section: Arrangement.getCurrent().name,
         drums: state.drums, bass: state.bass, chords: state.chords,
@@ -835,7 +943,7 @@ Current live session state:
 ${JSON.stringify(snapshot, null, 2)}
 
 Reply ONLY with a valid JSON object (no extra explanation) using these valid options:
-- bpm: 40-300, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major", swing: 0-0.35
+- bpm: 40-300, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major", progression: "auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive" or degree array [0,5,3,4], swing: 0-0.35
 - drums.voice: "lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit"
 - bass.voice: "sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"
 - chords.voice: "rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar"
@@ -954,8 +1062,21 @@ Reply ONLY with a valid JSON object (no extra explanation) using these valid opt
     }
 
     document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = (e.key || '').toLowerCase();
+        if (key === 'z' && !e.shiftKey) {
+          if (undoVibe()) e.preventDefault();
+          return;
+        }
+        if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          if (redoVibe()) e.preventDefault();
+          return;
+        }
+        return;
+      }
+      if (e.altKey) return;
 
       if (e.key === 'Escape') {
         if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) { toggleShortcutsModal(false); return; }
@@ -1018,5 +1139,16 @@ Reply ONLY with a valid JSON object (no extra explanation) using these valid opt
     syncUI();
   }
 
-  return { init, syncUI, toast, updatePlayBtn, updateArrangementHUD, applyVibeObject };
+  function openTab(tabName) {
+    document.querySelectorAll('.tab-btn').forEach(x => {
+      const on = x.dataset.tab === tabName;
+      x.classList.toggle('text-sky-400', on);
+      x.classList.toggle('font-semibold', on);
+      x.classList.toggle('text-slate-400', !on);
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + tabName));
+    if (tabName === 'daw') DawEditor.refresh();
+  }
+
+  return { init, syncUI, toast, updatePlayBtn, updateArrangementHUD, applyVibeObject, undoVibe, redoVibe, openTab };
 })();

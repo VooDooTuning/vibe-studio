@@ -1,5 +1,5 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, midiToNoteName, state, Arrangement } from './state.js?v=2.8.4';
-import { MidiState } from './midi-viz.js?v=2.8.4';
+import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, state, Arrangement } from './state.js?v=2.9.0';
+import { MidiState } from './midi-viz.js?v=2.9.0';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
@@ -8,6 +8,7 @@ export const AudioEngine = (() => {
   let hooks = {
     onAutoVj: () => {},
     onBarChange: () => {},
+    onEvolution: () => {},
     onRemotePause: () => {}
   };
 
@@ -404,11 +405,13 @@ export const AudioEngine = (() => {
     phaserWet.gain.setTargetAtTime(clamp(fx.phaser * 0.72, 0, 0.8, 0), now, 0.025);
     phaserDry.gain.setTargetAtTime(clamp(1 - fx.phaser * 0.35, 0.4, 1, 1), now, 0.025);
 
-    syncNoiseChannel('rain', fx.rain * 0.14, 'bandpass', 1250, 0.8);
+    // Window Rain FX overhaul (v2.9.0): soft low-passed wash instead of harsh static hiss;
+    // droplet transients fire on-demand in scheduleStep only while playing and rain > 0.005.
+    syncNoiseChannel('rain', fx.rain * 0.085, 'lowpass', 540, 0.65, 0.09, 90);
     syncNoiseChannel('vinyl', fx.vinyl * 0.09, 'highpass', 3200, 0.7);
     const av = state.atmo.voice;
     const aLvl = isStemActive('atmo') ? state.atmo.vol * 0.13 : 0.0;
-    if (av === 'rain') syncNoiseChannel('atmo', aLvl, 'bandpass', 1200, 0.9);
+    if (av === 'rain') syncNoiseChannel('atmo', aLvl * 0.72, 'lowpass', 560, 0.7, 0.11, 110);
     else if (av === 'subRumble') syncNoiseChannel('atmo', aLvl, 'lowpass', 95, 0.9);
     else if (av === 'cyberCity') syncNoiseChannel('atmo', aLvl, 'bandpass', 520, 4.5, 0.18, 220);
     else if (av === 'underwaterSonar') syncNoiseChannel('atmo', aLvl * 0.85, 'bandpass', 320, 6.0, 0.25, 120);
@@ -424,6 +427,29 @@ export const AudioEngine = (() => {
     return v;
   }
   function untrackVoice(v) { activeVoices.delete(v); if (trackBus) trackBus.voices.delete(v); }
+
+  function playRainDroplet(t, level) {
+    const bus = trackBus; if (!bus || !noiseBuf || !(level > 0.005)) return;
+    const isLowPatter = Math.random() < 0.28;
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = noiseBuf;
+    f.type = 'bandpass';
+    const baseFreq = isLowPatter ? (380 + Math.random() * 280) : (1750 + Math.random() * 2500);
+    f.frequency.setValueAtTime(baseFreq, t);
+    f.frequency.exponentialRampToValueAtTime(baseFreq * (isLowPatter ? 0.75 : 1.28), t + 0.022);
+    f.Q.value = isLowPatter ? 3.2 : (5.5 + Math.random() * 3.0);
+    const dur = isLowPatter ? (0.024 + Math.random() * 0.02) : (0.012 + Math.random() * 0.018);
+    const peak = Math.max(0.0015, clamp(level, 0, 1, 0.2) * (isLowPatter ? 0.065 : 0.048) * (0.55 + Math.random() * 0.55));
+    g.gain.setValueAtTime(0.0, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    g.gain.linearRampToValueAtTime(0.0, t + dur + 0.006);
+    src.connect(f); f.connect(g); g.connect(preFxBus);
+    const offset = Math.random() * Math.max(0.1, noiseBuf.duration - 0.15);
+    const v = trackVoice(() => src.stop());
+    src.start(t, offset, dur + 0.015);
+    src.onended = () => { untrackVoice(v); src.disconnect(); f.disconnect(); g.disconnect(); };
+  }
 
   function playKick(t, vol, punch) {
     const bus = trackBus; if (!bus || !(vol > 0.001)) return;
@@ -851,19 +877,23 @@ export const AudioEngine = (() => {
     });
   }
 
-  function playLead(midi, t, dur, voice, vol) {
+  function playLead(midi, t, dur, voice, vol, art) {
     const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const d = Math.max(dur, 0.09), f0 = midiToFreq(midi);
+    const glideSemis = (art && art.glide) ? clamp(art.glide, -4, 4, 0) : 0;
+    const vibCents = (art && art.vib) ? clamp(art.vib, 0, 18, 0) : 0;
+    const fStart = glideSemis ? midiToFreq(midi + glideSemis) : f0;
+    const glideDur = Math.min(0.06, d * 0.28);
     if (voice === 'talkboxLead') {
       const vA = Math.abs(Math.round(midi)) % VOWEL_FORMANTS.length;
       const vB = (vA + 2) % VOWEL_FORMANTS.length;
-      playFormantVoice(midi, t, d, vol * 0.92, vA, vB, 1.5, bus.autoPanBus);
+      playFormantVoice(midi, t, d, vol * 0.92, vA, vB, glideSemis ? Math.abs(glideSemis) : 1.5, bus.autoPanBus);
       return;
     }
     if (voice === 'vocalLead') {
       const vA = Math.abs(Math.round(midi)) % VOWEL_FORMANTS.length;
       const vB = (vA + 3) % VOWEL_FORMANTS.length;
-      playFormantVoice(midi, t, d, vol * 1.0, vA, vB, 0, bus.synthBus);
+      playFormantVoice(midi, t, d, vol * 1.0, vA, vB, glideSemis ? Math.abs(glideSemis) : 0, bus.synthBus);
       return;
     }
     if (voice === 'supersawLead') {
@@ -872,7 +902,10 @@ export const AudioEngine = (() => {
       g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.13, t + 0.012); g.gain.linearRampToValueAtTime(0.0, t + d);
       fl.connect(g); g.connect(bus.autoPanBus);
       const oscs = [-14, 0, 14].map(det => {
-        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.detune.value = det;
+        const o = ctx.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(fStart, t);
+        if (glideSemis) o.frequency.exponentialRampToValueAtTime(f0, t + glideDur);
+        o.detune.value = det;
         o.connect(fl); return o;
       });
       const v = trackVoice(() => oscs.forEach(o => o.stop()));
@@ -939,7 +972,15 @@ export const AudioEngine = (() => {
     }
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     o.type = (voice === 'retroSquare' || voice === 'chiptune') ? 'square' : ((voice === 'acidLead' || voice === 'synthGuitar') ? 'sawtooth' : 'sine');
-    o.frequency.setValueAtTime(f0, t);
+    o.frequency.setValueAtTime(voice === 'chiptune' ? f0 : fStart, t);
+    if (glideSemis && voice !== 'chiptune') o.frequency.exponentialRampToValueAtTime(f0, t + glideDur);
+    let vib = null, vg = null;
+    if (vibCents > 0 && d >= 0.25 && voice !== 'chiptune') {
+      vib = ctx.createOscillator(); vg = ctx.createGain();
+      vib.type = 'sine'; vib.frequency.setValueAtTime(5.2, t);
+      vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(vibCents, t + Math.min(0.22, d * 0.5));
+      vib.connect(vg); vg.connect(o.detune);
+    }
     if (voice === 'chiptune') { o.frequency.setValueAtTime(f0 * 1.25, t + d * 0.33); o.frequency.setValueAtTime(f0 * 1.5, t + d * 0.66); }
     f.type = voice === 'synthGuitar' ? 'bandpass' : 'lowpass';
     f.frequency.setValueAtTime(voice === 'flute' ? 1400 : (voice === 'synthGuitar' ? 1650 : 2800), t);
@@ -948,16 +989,16 @@ export const AudioEngine = (() => {
       f.Q.value = 1.6; const sh = ctx.createWaveShaper(); sh.curve = hardClipCurve;
       g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.14, t + 0.01); g.gain.linearRampToValueAtTime(0.0, t + d);
       o.connect(sh); sh.connect(f); f.connect(g); g.connect(bus.autoPanBus);
-      const v = trackVoice(() => o.stop());
-      o.start(t); o.stop(t + d + 0.025);
-      o.onended = () => { untrackVoice(v); o.disconnect(); sh.disconnect(); f.disconnect(); g.disconnect(); };
+      const v = trackVoice(() => { o.stop(); if (vib) vib.stop(); });
+      o.start(t); if (vib) vib.start(t); o.stop(t + d + 0.025); if (vib) vib.stop(t + d + 0.025);
+      o.onended = () => { untrackVoice(v); o.disconnect(); if (vib) { vib.disconnect(); vg.disconnect(); } sh.disconnect(); f.disconnect(); g.disconnect(); };
       return;
     }
     g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.15, t + (voice === 'flute' ? 0.04 : 0.01)); g.gain.linearRampToValueAtTime(0.0, t + d);
     o.connect(f); f.connect(g); g.connect(bus.autoPanBus);
-    const v = trackVoice(() => o.stop());
-    o.start(t); o.stop(t + d + 0.025);
-    o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
+    const v = trackVoice(() => { o.stop(); if (vib) vib.stop(); });
+    o.start(t); if (vib) vib.start(t); o.stop(t + d + 0.025); if (vib) vib.stop(t + d + 0.025);
+    o.onended = () => { untrackVoice(v); o.disconnect(); if (vib) { vib.disconnect(); vg.disconnect(); } f.disconnect(); g.disconnect(); };
   }
 
   function playArp(midi, t, dur, voice, vol) {
@@ -1290,10 +1331,18 @@ export const AudioEngine = (() => {
     MidiState.setPlayhead(st, barCount);
     const arr = Arrangement.getCurrent();
     const stepDur = (60 / clamp(state.bpm, 40, 300, 100)) / 4;
-    const chords = getChords(state.keyRoot, state.scale, state.mutateSeed);
+    const chords = getActiveChords(state.keyRoot, state.scale, state.mutateSeed, state.progression, arr.name);
     const chord = chords[barCount % chords.length];
     const scale = getScaleNotes(state.keyRoot, state.scale, 4);
-    const chordName = KEY_NAMES[chord[0] % 12] + (state.scale === 'pentatonic' ? '5' : 'm9');
+    const chordName = chordSymbol(chord, state.scale);
+
+    // Sparse rain droplet transients (strictly on-demand while playing & rain > 0.005)
+    const rainLvl = Math.max(state.fx.rain || 0, (isStemActive('atmo') && state.atmo.voice === 'rain') ? state.atmo.vol : 0);
+    if (rainLvl > 0.005) {
+      const dropProb = clamp(0.18 + rainLvl * 0.55, 0.15, 0.78, 0.3);
+      if (Math.random() < dropProb) playRainDroplet(t + Math.random() * stepDur * 0.85, rainLvl);
+      if (rainLvl > 0.45 && Math.random() < dropProb * 0.5) playRainDroplet(t + Math.random() * stepDur * 0.9, rainLvl * 0.8);
+    }
 
     if (st === 0 && isStemActive('atmo')) {
       MidiState.record('atmo', 36, state.atmo.vol, t, stepDur * 15, st, barCount, null, state.atmo.voice.slice(0, 6).toUpperCase());
@@ -1539,12 +1588,12 @@ export const AudioEngine = (() => {
     }
 
     if (isStemActive('lead') && !runCustomPatternStep('lead', st, t, stepDur)) {
-      const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55);
+      const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55, arr.name);
       const cell = motif[(barCount % 2) * 16 + st];
       if (cell) {
-        const note = scale[cell.deg % scale.length] + cell.oct;
+        const note = leadNoteForCell(cell, chord, scale);
         const ldur = stepDur * cell.durSteps;
-        playLead(note, t, ldur, state.lead.voice, state.lead.vol * (cell.accent ? 1.0 : 0.84));
+        playLead(note, t, ldur, state.lead.voice, state.lead.vol * (cell.accent ? 1.0 : 0.84), { glide: cell.glide, vib: cell.vib });
         MidiState.record('lead', note, state.lead.vol, t, ldur, st, barCount, null, midiToNoteName(note));
         leadIdx++;
       }
@@ -1591,6 +1640,34 @@ export const AudioEngine = (() => {
         }
         const prev = Arrangement.getCurrent().name;
         const next = Arrangement.onBar(state.autoArrange);
+        // Long-Form Evolution Layer (v2.9.0): subtle, non-jarring micro-drift every 16 bars
+        // for multi-hour listening. Respects DAW-locked stems, paletteLocked, and custom shaders.
+        if (state.longEvolution && barCount > 0 && barCount % 16 === 0) {
+          const phase = Math.floor(barCount / 16) % 3;
+          if (phase === 1) {
+            const df = (Math.random() < 0.5 ? -1 : 1) * 0.035;
+            const dr = (Math.random() < 0.5 ? -1 : 1) * 0.025;
+            state.fx.filter = +(clamp(state.fx.filter + df, 0.42, 0.94, state.fx.filter)).toFixed(2);
+            state.fx.reverb = +(clamp(state.fx.reverb + dr, 0.22, 0.86, state.fx.reverb)).toFixed(2);
+          } else if (phase === 2) {
+            const leadLocked = Boolean(state.customPatterns && state.customPatterns.lead && state.customPatterns.lead.locked);
+            const arpLocked = Boolean(state.customPatterns && state.customPatterns.arp && state.customPatterns.arp.locked);
+            if (!leadLocked && state.lead.density !== undefined) {
+              state.lead.density = +(clamp(state.lead.density + (Math.random() < 0.5 ? -0.06 : 0.06), 0.25, 0.85, 0.55)).toFixed(2);
+            }
+            if (!arpLocked && state.arp.density !== undefined) {
+              state.arp.density = +(clamp(state.arp.density + (Math.random() < 0.5 ? -0.06 : 0.06), 0.28, 0.88, 0.65)).toFixed(2);
+            }
+            state.mutateSeed = ((state.mutateSeed || 0) + 1) % 100;
+          } else {
+            if (!state.paletteLocked && !(state.visual.customShader && state.visual.customShader.trim())) {
+              const p = pick(PALETTE_PRESETS);
+              state.palette = { primary: p.primary, secondary: p.secondary, accent: p.accent, bg: p.bg };
+            }
+            state.fx.delay = +(clamp(state.fx.delay + (Math.random() < 0.5 ? -0.03 : 0.03), 0.12, 0.72, state.fx.delay)).toFixed(2);
+          }
+          hooks.onEvolution();
+        }
         syncParams();
         if (state.visual.mode === 'procedural' && state.visual.autoVj && prev !== next.name && (next.name === 'DROP' || next.name === 'BREAKDOWN')) {
           hooks.onAutoVj();

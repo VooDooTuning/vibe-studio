@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getChords, getScaleNotes, getLeadMotif, state } from './state.js?v=2.8.4';
+import { clamp, KEY_NAMES, getActiveChords, getScaleNotes, getLeadMotif, leadNoteForCell, state } from './state.js?v=2.9.0';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -178,7 +178,7 @@ export function buildMidiBytes(options) {
   };
   const stepTick = (bar, st) => bar * BAR_TICKS + st * STEP_TICKS + (st % 2 === 1 ? Math.round(STEP_TICKS * swing) : 0);
 
-  const chords = getChords(state.keyRoot, state.scale, state.mutateSeed);
+  const chords = getActiveChords(state.keyRoot, state.scale, state.mutateSeed, state.progression, 'GROOVE');
   const scale = getScaleNotes(state.keyRoot, state.scale, 4);
 
   // Seeded deterministic PRNG tied to current vibe musical identity
@@ -430,12 +430,13 @@ export function buildMidiBytes(options) {
     const ch = 2;
     const evs = [metaTrackName(`Lead (${state.lead.voice})`), programChangeEvent(ch, stemProgram('lead', state.lead.voice))];
     let count = 0;
-    const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55);
+    const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55, 'GROOVE');
     for (let bar = 0; bar < bars; bar++) {
+      const chord = chords[bar % chords.length];
       for (let st = 0; st < 16; st++) {
         const cell = motif[(bar % 2) * 16 + st];
         if (cell) {
-          const note = scale[cell.deg % scale.length] + cell.oct;
+          const note = leadNoteForCell(cell, chord, scale);
           addNote(evs, ch, note, stemVel('lead', cell.accent ? 0.95 : 0.80), stepTick(bar, st), STEP_TICKS * cell.durSteps, totalTicks);
           count++;
         }

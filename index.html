@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-title" content="VibeStudio" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22VibeStudio%22%2C%22short_name%22%3A%22VibeStudio%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%2305060b%22%2C%22theme_color%22%3A%22%2305060b%22%7D" />
-  <title>VibeStudio v2.8.4 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
+  <title>VibeStudio v2.9.0 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./css/styles.css?v=2.8.4" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.9.0" />
 
   <!-- STANDALONE BOOT WATCHDOG -->
   <script>
@@ -87,7 +87,7 @@
         <div class="flex items-center gap-1.5">
           <span id="trackTitle" class="text-xs sm:text-sm font-semibold text-white truncate">Midnight Lo-Fi</span>
           <span id="sectionBadge" class="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">GROOVE</span>
-          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.8.4</span>
+          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.9.0</span>
         </div>
         <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
           <span id="bpmBadge" class="font-mono text-sky-300">76 BPM</span>
@@ -188,11 +188,16 @@
           </button>
         </div>
 
-        <!-- 15 Curated Presets Grid -->
+        <!-- Curated Presets Grid + Vibe Undo/Redo History -->
         <div>
-          <div class="flex items-center justify-between mb-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Curated Starter Presets</span>
-            <span id="swapStatus" class="text-[10px] font-mono text-sky-300"></span>
+            <div class="flex items-center gap-1">
+              <span id="swapStatus" class="text-[10px] font-mono text-sky-300 mr-1"></span>
+              <button id="undoVibeBtn" type="button" disabled data-tip="Undo last vibe change (Ctrl+Z). Restores the exact previous preset, AI vibe, or MCP patch." class="px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-35 text-[10px] font-mono text-slate-200 transition">↶ Undo</button>
+              <button id="redoVibeBtn" type="button" disabled data-tip="Redo vibe change (Ctrl+Y)." class="px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-35 text-[10px] font-mono text-slate-200 transition">↷</button>
+              <select id="vibeHistorySelect" data-tip="Jump back to any recent vibe snapshot from this session." class="hidden max-w-[130px] bg-black/50 border border-white/15 rounded-lg px-1.5 py-0.5 text-[10px] font-mono text-slate-200"></select>
+            </div>
           </div>
           <div id="presetsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5"></div>
         </div>
@@ -214,12 +219,18 @@
 
         <!-- Performance Pads & Auto-DJ -->
         <div class="glass-soft rounded-2xl p-2.5 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Arrangement &amp; Performance</span>
-            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="Auto-DJ: Automatically cycles Groove → Build → Drop → Breakdown, mutates patterns, and evolves visuals on bar boundaries.">
-              <input id="autoArrangeToggle" type="checkbox" checked class="accent-sky-400 rounded" />
-              <span>Auto-DJ</span>
-            </label>
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="Long-Form Evolution: Slowly drifts filter, density, chord seed, and unlocked palettes every 16 bars so hours-long listening stays fresh without jarring jumps. Respects DAW-locked stems.">
+                <input id="longEvolutionToggle" type="checkbox" checked class="accent-emerald-400 rounded" />
+                <span>Long-Form Evolve</span>
+              </label>
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="Auto-DJ: Automatically cycles Groove → Build → Drop → Breakdown, mutates patterns, and evolves visuals on bar boundaries.">
+                <input id="autoArrangeToggle" type="checkbox" checked class="accent-sky-400 rounded" />
+                <span>Auto-DJ</span>
+              </label>
+            </div>
           </div>
           <div class="grid grid-cols-5 gap-1.5">
             <button data-perf="GROOVE" data-tip="Jump immediately to the main full-energy Groove section." class="perf-btn py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-[11px] font-semibold active:scale-95 transition">Groove</button>
@@ -255,6 +266,13 @@
               <span>Bar-Quantize</span>
             </label>
           </div>
+          <div class="col-span-2 sm:col-span-4 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2" data-tip="Chord Progression: Choose a named progression (or Auto seed-driven) followed by chords, bass, arp, and lead. Breakdowns automatically play a half-loop variant.">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Progression</span>
+              <select id="progressionSelect" class="bg-black/50 border border-white/15 rounded-lg px-2 py-1 text-[11px] text-white"></select>
+            </div>
+            <span id="progressionReadout" class="font-mono text-[10px] text-cyan-300 truncate">Dm7 → Bbmaj7 → Gm7 → Am7</span>
+          </div>
         </div>
 
         <div class="glass-soft rounded-2xl p-3 space-y-2">
@@ -279,13 +297,23 @@
 
       <!-- TAB 4: DIY DAW STUDIO -->
       <div id="tab-daw" class="tab-panel hidden space-y-2.5">
+        <div id="dawDraftBanner" class="hidden rounded-2xl px-3 py-2 bg-amber-500/15 border border-amber-400/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span id="dawDraftLabel" class="font-mono text-[10px] text-amber-200 truncate">DRAFT STAGED — Live audio untouched</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="dawPushLiveBtn" type="button" data-tip="Push your edited draft stems into the live session and lock them against Mutate/Evolution." class="px-2.5 py-1 rounded-xl bg-emerald-500/30 hover:bg-emerald-500/40 border border-emerald-400/50 text-emerald-100 text-[11px] font-semibold">▶ Push to Live</button>
+            <button id="dawPushAllLiveBtn" type="button" data-tip="Push ALL snapshotted draft stems into live play (pattern-locked)." class="px-2 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-[10px] font-semibold">Push All</button>
+            <button id="dawDiscardDraftBtn" type="button" data-tip="Discard the offline draft without touching live playback." class="px-2 py-1 rounded-xl bg-white/10 hover:bg-rose-500/30 text-slate-200 text-[10px]">Discard</button>
+          </div>
+        </div>
         <div class="glass-soft rounded-2xl p-2.5 space-y-2 text-xs">
           <div id="dawStemPills" class="flex flex-wrap items-center gap-1"></div>
           <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/10">
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="dawModeBtn" type="button" data-tip="Switch this stem between Auto (AI/generative engine) and Custom (your hand-edited DIY notes below)." class="px-2.5 py-1 rounded-xl text-[11px] font-semibold border bg-white/10 border-white/15 text-slate-200">Mode: Auto (AI)</button>
-              <button id="dawCaptureBtn" type="button" data-tip="Snapshot the current AI/preset pattern for this stem into editable notes and switch it to Custom mode." class="px-2.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 text-[11px] font-semibold">Capture AI</button>
-              <button id="dawClearBtn" type="button" data-tip="Erase all custom notes on the currently selected stem." class="px-2 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-[11px]">Clear</button>
+              <button id="dawLockBtn" type="button" data-tip="Lock this stem's custom pattern so Mutate and Long-Form Evolution won't re-roll it. Click again to unlock and return to the generator." class="px-2 py-1 rounded-xl text-[11px] font-semibold border bg-white/10 border-white/15 text-slate-300">🔓 Unlock</button>
+              <button id="dawSnapshotAllBtn" type="button" data-tip="Snapshot all live generated stems into an offline DAW draft so you can tweak them without interrupting live audio, then Push to Live." class="px-2.5 py-1 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/40 text-fuchsia-200 text-[11px] font-semibold">📸 Snapshot Live</button>
+              <button id="dawCaptureBtn" type="button" data-tip="Snapshot the current AI/preset pattern for this stem into editable notes." class="px-2.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 text-[11px] font-semibold">Capture Stem</button>
+              <button id="dawClearBtn" type="button" data-tip="Erase all notes on the currently selected stem." class="px-2 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 text-[11px]">Clear</button>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="dawBarsBtn" type="button" data-tip="Toggle pattern length between 1 Bar (16 steps) and 2 Bars (32 steps) for this stem." class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-sky-200">1 Bar</button>
@@ -339,6 +367,7 @@
               <button id="export8BarBtn" data-tip="Export 8 bars of multi-track MIDI." class="px-2 py-1 rounded-lg text-slate-300 hover:text-white">8 Bars</button>
             </div>
             <button id="exportScopeBtn" data-tip="Toggle stem scope: Unmuted Only (respects Mute/Solo) vs. All Stems." class="px-2 py-1 rounded-xl bg-white/10 hover:bg-white/15 font-mono text-[10px] text-amber-200">Unmuted Only</button>
+            <button id="midiSendToDawBtn" type="button" data-tip="Snapshot the live generated MIDI patterns into an offline DAW draft so you can tweak them and Push to Live." class="px-2.5 py-1 rounded-xl bg-fuchsia-500/25 hover:bg-fuchsia-500/35 border border-fuchsia-400/40 text-fuchsia-200 text-[11px] font-semibold">🎛 Send to DAW</button>
             <button id="midiExportBtn" data-tip="Export multi-track .mid (SMF Type 1, 480 TPQ) with tempo, drums on Ch 10, and named stem tracks. Shortcut: E" class="px-2.5 py-1 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold">⬇ Export .MID</button>
           </div>
         </div>
@@ -488,7 +517,7 @@
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
     <div class="glass rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.8.4 Settings</h2>
+        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.9.0 Settings</h2>
         <button id="closeSettingsBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200">✕</button>
       </div>
 
@@ -597,6 +626,13 @@
             <kbd class="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-sky-300">4</kbd><span class="text-slate-500">Brk</span>
           </div>
         </div>
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Undo / Redo Vibe</span>
+          <div class="flex items-center gap-1 font-mono text-[10px]">
+            <kbd class="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-amber-300">Ctrl+Z</kbd>
+            <kbd class="px-1.5 py-0.5 rounded bg-black/60 border border-white/15 text-amber-300">Ctrl+Y</kbd>
+          </div>
+        </div>
         <div class="flex items-center justify-between py-1">
           <span class="text-slate-300">Toggle This Cheat-Sheet</span>
           <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-amber-300">?</kbd>
@@ -693,7 +729,7 @@
   </div>
 
   <!-- MAIN APPLICATION ES MODULE ENTRY -->
-  <script type="module" src="./js/main.js?v=2.8.4"></script>
+  <script type="module" src="./js/main.js?v=2.9.0"></script>
 <div id="audioGate" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm cursor-pointer">
   <div class="text-center px-8 py-6 rounded-2xl bg-slate-900/90 border border-cyan-400/40 shadow-2xl">
     <div class="text-xl font-bold text-cyan-300">Tap to enable sound</div>

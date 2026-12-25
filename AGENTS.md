@@ -4,6 +4,16 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-24, by Neon (Antigravity), v2.9.0 + Worker v2.6.0
+
+15. **v2.9.0 — All 5 Queued Flagship Features in One Release (deployed Pages + Worker v2.6.0):**
+    - **Chord Progressions Flagship (`js/state.js`, `js/audio-engine.js`, `js/midi-export.js`, `js/ui.js`, `js/relay.js`, `worker/src/index.js`):** 12 named progressions (`anthemic_minor`, `melodic_house`, `emotional_edm`, `berlin_hypnotic`, `festival_drop`, `future_lift`, `andalusian`, `progressive_afterlife`, `euphoric_uplift`, `dark_acid`, `deep_liquid`, `synthwave_drive`) + `'auto'` seed-driven + custom degree arrays (`[0,5,3,4]`); `getActiveChords` provides half-loop `BREAKDOWN` variant; `chordSymbol` computes real chord names (`Dm7`, `Bbmaj7`, etc.); `#progressionSelect` + live `#progressionReadout` in Mixer; full `#vibe=` and MCP `apply_vibe` / `get_session_state` parity.
+    - **Smarter Lead / Solo Generator (`js/state.js`, `js/audio-engine.js`, `js/midi-export.js`):** upgraded `getLeadMotif(seed, density, section)` + `leadNoteForCell(cell, chord, scale)` with chord-tone targeting on strong beats, 16th-note burst runs into bar lines on `BUILD`/`DROP`/high density, uncaged multi-octave range, subtle pitch-glide & vibrato articulation on held notes in `playLead`, and section-aware phrasing — preserving the 8-bit/synth heart.
+    - **MIDI → DAW Round-Trip (`js/daw-editor.js`, `js/state.js`, `js/ui.js`, `js/relay.js`, `worker/src/index.js`, `index.html`):** isolated offline DAW draft (`DawEditor.snapshotToDaw` / `pushDraftToLive` / `discardDraft`) triggered from MIDI tab (`🎛 Send to DAW`), DAW tab (`📸 Snapshot Live`), or MCP (`snapshot_to_daw`, `push_daw_to_live`). Editing the staged draft never disturbs live playback; **Push to Live** overrides `state.customPatterns` with per-stem **Lock** (`locked: true`), shielding pushed stems from Mutate & Long-Form Evolution until unlocked or a new vibe is loaded.
+    - **Vibe Undo / Redo (`js/ui.js`, `index.html`):** 25-entry snapshot history pushed before every preset, AI, Chaos, Chat Bridge, JSON, or MCP vibe apply; `Ctrl+Z` / `Ctrl+Y` (focus-guarded, documented in Shortcuts modal) + `↶ Undo` / `↷` / History dropdown in the Vibe tab.
+    - **Long-Form Evolution Layer + Window Rain FX Overhaul (`js/audio-engine.js`, `js/state.js`, `js/ui.js`, `index.html`):** toggleable `state.longEvolution` (ON by default, `#longEvolutionToggle` beside Auto-DJ) gently drifts filter/reverb/delay, unlocked lead/arp density, `mutateSeed`, and unlocked palettes every 16 bars without disturbing locked DAW stems or custom shaders. Rain FX rebuilt as a soft low-passed wash (`540 Hz`) + on-demand sparse bandpass-filtered droplet transients (`playRainDroplet`) scheduled only while playing & `rain > 0.005` (`Noise Bufs: 0` at idle/pause/0% strictly preserved).
+    - All `?v=2.9.0` module imports and version badges bumped uniformly and pushed together; Worker deployed as `v2.6.0` preserving all 5 bindings.
+
 ## Done — 2026-12-24, by Neon (Antigravity), v2.8.4 + Worker v2.5.5
 
 14. **v2.8.4 — Tempo widening, universal kickMap, and code-review polish pass (deployed Pages + Worker v2.5.5):**

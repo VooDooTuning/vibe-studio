@@ -1,17 +1,18 @@
 import {
   SCALES, STEM_COLORS, midiToNoteName, state,
-  ensureCustomPattern, captureGenerativePattern
-} from './state.js?v=2.8.4';
-import { AudioEngine } from './audio-engine.js?v=2.8.4';
-import { MidiState } from './midi-viz.js?v=2.8.4';
+  ensureCustomPattern, captureGenerativePattern, captureFullSnapshot
+} from './state.js?v=2.9.0';
+import { AudioEngine } from './audio-engine.js?v=2.9.0';
+import { MidiState } from './midi-viz.js?v=2.9.0';
 
 // =========================================================================
-// DIY DAW STUDIO — INTERACTIVE DRUM SEQUENCER & PIANO ROLL EDITOR (v2.6.0)
+// DIY DAW STUDIO — DRUM SEQUENCER, PIANO ROLL & LIVE ROUND-TRIP (v2.9.0)
 // =========================================================================
 export const DawEditor = (() => {
   let hooks = {
     onToast: () => {},
-    onStateMutated: () => {}
+    onStateMutated: () => {},
+    onOpenDawTab: () => {}
   };
 
   function setHooks(next) {
@@ -54,6 +55,8 @@ export const DawEditor = (() => {
   let noteLen = 2; // 1=1/16, 2=1/8, 4=1/4, 8=1/2
   let scaleOnly = true;
   let lastPlayheadStep = -1;
+  // Isolated DAW Draft for MIDI -> DAW -> Live round-trip (editing draft never disturbs live playback)
+  let draft = null; // { vibeName, seed, progression, section, capturedAt, patterns: { stem -> pattern }, dirtyStems: Set }
 
   function isDrumStem(stem) {
     return stem === 'drums' || stem === 'perc';
@@ -72,7 +75,89 @@ export const DawEditor = (() => {
   }
 
   function getPattern() {
+    if (draft && draft.patterns) {
+      if (!draft.patterns[activeStem]) {
+        draft.patterns[activeStem] = captureGenerativePattern(activeStem, activeStem === 'lead' || activeStem === 'choir' ? 2 : 1);
+      }
+      return draft.patterns[activeStem];
+    }
     return ensureCustomPattern(activeStem);
+  }
+
+  function snapshotToDaw(options) {
+    const opts = options || {};
+    const snap = captureFullSnapshot(opts.stems, opts.bars);
+    draft = Object.assign({}, snap, { dirtyStems: new Set() });
+    if (opts.openTab !== false) hooks.onOpenDawTab();
+    const firstStem = Object.keys(snap.patterns)[0];
+    if (firstStem && !snap.patterns[activeStem]) activeStem = firstStem;
+    activeBarPage = 0;
+    renderAll();
+    const count = Object.keys(snap.patterns).length;
+    hooks.onToast(`Snapshot "${snap.vibeName}" (#${snap.seed}) staged in DAW (${count} stems — live audio untouched)`);
+    return {
+      staged: true,
+      vibeName: snap.vibeName,
+      seed: snap.seed,
+      section: snap.section,
+      capturedAt: snap.capturedAt,
+      stems: Object.keys(snap.patterns),
+      noteCounts: Object.fromEntries(Object.entries(snap.patterns).map(([k, v]) => [k, (v.notes || []).length]))
+    };
+  }
+
+  function pushDraftToLive(options) {
+    const opts = options || {};
+    const lock = opts.lock !== false;
+    if (!draft || !draft.patterns) {
+      // No offline draft staged: lock/enable the active stem's live pattern if it has notes
+      const cur = ensureCustomPattern(activeStem);
+      cur.enabled = true;
+      cur.locked = lock;
+      renderAll();
+      hooks.onStateMutated();
+      hooks.onToast(`Pushed ${activeStem.toUpperCase()} to Live${lock ? ' (Locked)' : ''}`);
+      return { pushed: [activeStem], locked: lock, fromDraft: false };
+    }
+    const targetStems = Array.isArray(opts.stems) && opts.stems.length
+      ? opts.stems.filter(s => draft.patterns[s])
+      : (opts.allStems !== false
+        ? (draft.dirtyStems.size > 0 && !opts.forceAll ? Array.from(draft.dirtyStems) : Object.keys(draft.patterns))
+        : [activeStem]);
+    const pushed = [];
+    if (!state.customPatterns || typeof state.customPatterns !== 'object') state.customPatterns = {};
+    targetStems.forEach(s => {
+      const src = draft.patterns[s];
+      if (!src) return;
+      const copy = JSON.parse(JSON.stringify(src));
+      copy.enabled = true;
+      copy.locked = lock;
+      state.customPatterns[s] = copy;
+      pushed.push(s);
+    });
+    draft = null;
+    renderAll();
+    hooks.onStateMutated();
+    hooks.onToast(`Pushed ${pushed.length} stem${pushed.length === 1 ? '' : 's'} to Live${lock ? ' (Pattern-Locked)' : ''}!`);
+    return { pushed, locked: lock, fromDraft: true };
+  }
+
+  function discardDraft() {
+    if (!draft) return;
+    draft = null;
+    renderAll();
+    hooks.onToast('Discarded DAW draft (live session unchanged)');
+  }
+
+  function getDraftSummary() {
+    if (!draft) return null;
+    return {
+      vibeName: draft.vibeName,
+      seed: draft.seed,
+      capturedAt: draft.capturedAt,
+      stems: Object.keys(draft.patterns || {}),
+      dirtyStems: Array.from(draft.dirtyStems || [])
+    };
   }
 
   function renderStemPills() {
@@ -80,21 +165,26 @@ export const DawEditor = (() => {
     if (!wrap) return;
     wrap.innerHTML = '';
     STEMS.forEach(({ key, label }) => {
-      const cp = state.customPatterns && state.customPatterns[key];
-      const isCustom = Boolean(cp && cp.enabled);
+      const liveCp = state.customPatterns && state.customPatterns[key];
+      const isCustom = Boolean(liveCp && liveCp.enabled);
+      const isLocked = Boolean(liveCp && liveCp.enabled && liveCp.locked);
+      const isDirty = Boolean(draft && draft.dirtyStems && draft.dirtyStems.has(key));
       const isActive = activeStem === key;
       const col = STEM_COLORS[key] || '#38bdf8';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.dawStem = key;
-      btn.setAttribute('data-tip', `Edit the ${label} track in the DIY DAW${isCustom ? ' (Custom pattern active)' : ' (currently Auto/AI)'}.`);
+      btn.setAttribute('data-tip', `Edit the ${label} track in the DIY DAW${isLocked ? ' (Pattern-Locked live)' : (isCustom ? ' (Custom pattern live)' : ' (Auto/AI)')}${isDirty ? ' — Edited in Draft' : ''}.`);
       btn.className = 'px-2 py-1 rounded-lg text-[10px] font-mono border transition flex items-center gap-1 ' +
         (isActive ? 'bg-white/15 text-white font-semibold' : 'bg-black/40 text-slate-300 hover:bg-white/10');
       btn.style.borderColor = isActive ? col : 'rgba(255,255,255,0.10)';
-      btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full" style="background:${col};opacity:${isCustom ? '1' : '0.45'}"></span><span>${label}</span>${isCustom ? '<span class="text-[8px] text-emerald-300">●</span>' : ''}`;
+      const badge = isDirty
+        ? '<span class="text-[8px] text-amber-300">✎</span>'
+        : (isLocked ? '<span class="text-[8px] text-amber-300">🔒</span>' : (isCustom ? '<span class="text-[8px] text-emerald-300">●</span>' : ''));
+      btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full" style="background:${col};opacity:${isCustom || isDirty ? '1' : '0.45'}"></span><span>${label}</span>${badge}`;
       btn.addEventListener('click', () => {
         activeStem = key;
-        const nextCp = ensureCustomPattern(activeStem);
+        const nextCp = getPattern();
         if (activeBarPage >= nextCp.bars) activeBarPage = 0;
         renderAll();
       });
@@ -105,13 +195,40 @@ export const DawEditor = (() => {
   function renderToolbar() {
     const cp = getPattern();
     const isDrum = isDrumStem(activeStem);
+    const liveCp = state.customPatterns && state.customPatterns[activeStem];
+    const isLocked = Boolean(liveCp && liveCp.enabled && liveCp.locked);
+
+    const draftBar = document.getElementById('dawDraftBanner');
+    if (draftBar) {
+      draftBar.classList.toggle('hidden', !draft);
+      const lbl = document.getElementById('dawDraftLabel');
+      if (lbl && draft) {
+        const ts = new Date(draft.capturedAt).toLocaleTimeString([], { hour12: false });
+        const edited = draft.dirtyStems.size ? ` • ${draft.dirtyStems.size} edited` : '';
+        lbl.textContent = `DRAFT: ${draft.vibeName} (#${draft.seed} • ${ts}${edited}) — Live audio untouched`;
+      }
+    }
 
     const modeBtn = document.getElementById('dawModeBtn');
     if (modeBtn) {
-      modeBtn.textContent = cp.enabled ? 'Mode: Custom' : 'Mode: Auto (AI)';
-      modeBtn.className = 'px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition ' + (cp.enabled
-        ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/35'
-        : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/15');
+      if (draft) {
+        modeBtn.textContent = 'Editing Draft';
+        modeBtn.className = 'px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition bg-amber-500/20 border-amber-400/45 text-amber-200';
+      } else {
+        modeBtn.textContent = cp.enabled ? 'Mode: Custom' : 'Mode: Auto (AI)';
+        modeBtn.className = 'px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition ' + (cp.enabled
+          ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/35'
+          : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/15');
+      }
+    }
+
+    const lockBtn = document.getElementById('dawLockBtn');
+    if (lockBtn) {
+      lockBtn.classList.toggle('hidden', Boolean(draft));
+      lockBtn.textContent = isLocked ? '🔒 Locked' : '🔓 Unlock';
+      lockBtn.className = 'px-2 py-1 rounded-xl text-[11px] font-semibold border transition ' + (isLocked
+        ? 'bg-amber-500/25 border-amber-400/45 text-amber-200 hover:bg-amber-500/35'
+        : 'bg-white/10 border-white/15 text-slate-300 hover:bg-white/15');
     }
 
     const barsBtn = document.getElementById('dawBarsBtn');
@@ -138,9 +255,10 @@ export const DawEditor = (() => {
     const hint = document.getElementById('dawGridHint');
     if (hint) {
       const noteCount = (cp.notes || []).length;
+      const prefix = draft ? '[DRAFT] ' : (isLocked ? '[LOCKED] ' : '');
       hint.textContent = isDrum
-        ? `DRUM SEQUENCER • ${noteCount} hits • Click to toggle • Shift+Click for accent`
-        : `PIANO ROLL • ${noteCount} notes • Click cell to place/erase • Click key to preview`;
+        ? `${prefix}DRUM SEQUENCER • ${noteCount} hits • Click to toggle • Shift+Click for accent`
+        : `${prefix}PIANO ROLL • ${noteCount} notes • Click cell to place/erase • Click key to preview`;
     }
   }
 
@@ -284,8 +402,12 @@ export const DawEditor = (() => {
         cp.enabled = true;
         AudioEngine.auditionNote(activeStem, midi, drumType);
       }
+      if (draft) {
+        draft.dirtyStems.add(activeStem);
+      } else {
+        hooks.onStateMutated();
+      }
       renderAll();
-      hooks.onStateMutated();
       return;
     }
 
@@ -302,8 +424,12 @@ export const DawEditor = (() => {
         cp.enabled = true;
         AudioEngine.auditionNote(activeStem, midi, null);
       }
+      if (draft) {
+        draft.dirtyStems.add(activeStem);
+      } else {
+        hooks.onStateMutated();
+      }
       renderAll();
-      hooks.onStateMutated();
     }
   }
 
@@ -344,36 +470,83 @@ export const DawEditor = (() => {
     }
 
     document.getElementById('dawModeBtn')?.addEventListener('click', () => {
+      if (draft) {
+        hooks.onToast('Editing offline draft — click "Push to Live" to apply or "Discard" to exit draft');
+        return;
+      }
       const cp = getPattern();
       cp.enabled = !cp.enabled;
+      if (!cp.enabled) cp.locked = false;
       renderAll();
       hooks.onStateMutated();
       hooks.onToast(`${activeStem.toUpperCase()}: ${cp.enabled ? 'Custom DIY pattern' : 'Auto (AI/Generative)'}`);
     });
 
+    document.getElementById('dawLockBtn')?.addEventListener('click', () => {
+      if (draft) return;
+      const cp = ensureCustomPattern(activeStem);
+      if (cp.enabled && cp.locked) {
+        cp.locked = false;
+        cp.enabled = false;
+        hooks.onToast(`Unlocked ${activeStem.toUpperCase()} — returned to generator`);
+      } else {
+        if (!cp.notes || !cp.notes.length) {
+          state.customPatterns[activeStem] = captureGenerativePattern(activeStem, cp.bars);
+        }
+        state.customPatterns[activeStem].enabled = true;
+        state.customPatterns[activeStem].locked = true;
+        hooks.onToast(`Locked ${activeStem.toUpperCase()} pattern against Mutate & Evolution`);
+      }
+      renderAll();
+      hooks.onStateMutated();
+    });
+
+    document.getElementById('dawSnapshotAllBtn')?.addEventListener('click', () => {
+      snapshotToDaw({ openTab: false });
+    });
+
+    document.getElementById('dawPushLiveBtn')?.addEventListener('click', () => {
+      pushDraftToLive({ lock: true, forceAll: false });
+    });
+
+    document.getElementById('dawPushAllLiveBtn')?.addEventListener('click', () => {
+      pushDraftToLive({ lock: true, forceAll: true });
+    });
+
+    document.getElementById('dawDiscardDraftBtn')?.addEventListener('click', discardDraft);
+
     document.getElementById('dawCaptureBtn')?.addEventListener('click', () => {
       const cur = getPattern();
       const captured = captureGenerativePattern(activeStem, cur.bars);
-      state.customPatterns[activeStem] = captured;
-      renderAll();
-      hooks.onStateMutated();
-      hooks.onToast(`Captured ${captured.notes.length} notes from AI into ${activeStem.toUpperCase()}!`);
+      if (draft && draft.patterns) {
+        draft.patterns[activeStem] = captured;
+        draft.dirtyStems.add(activeStem);
+        renderAll();
+        hooks.onToast(`Captured ${captured.notes.length} notes into ${activeStem.toUpperCase()} draft`);
+      } else {
+        state.customPatterns[activeStem] = captured;
+        renderAll();
+        hooks.onStateMutated();
+        hooks.onToast(`Captured ${captured.notes.length} notes from AI into ${activeStem.toUpperCase()}!`);
+      }
     });
 
     document.getElementById('dawClearBtn')?.addEventListener('click', () => {
       const cp = getPattern();
       cp.notes = [];
+      if (draft) draft.dirtyStems.add(activeStem);
+      else hooks.onStateMutated();
       renderAll();
-      hooks.onStateMutated();
-      hooks.onToast(`Cleared ${activeStem.toUpperCase()} custom notes`);
+      hooks.onToast(`Cleared ${activeStem.toUpperCase()} notes`);
     });
 
     document.getElementById('dawBarsBtn')?.addEventListener('click', () => {
       const cp = getPattern();
       cp.bars = cp.bars === 2 ? 1 : 2;
       if (cp.bars === 1) activeBarPage = 0;
+      if (draft) draft.dirtyStems.add(activeStem);
+      else hooks.onStateMutated();
       renderAll();
-      hooks.onStateMutated();
     });
 
     document.getElementById('dawPageBar1')?.addEventListener('click', () => { activeBarPage = 0; renderAll(); });
@@ -395,5 +568,5 @@ export const DawEditor = (() => {
     requestAnimationFrame(updatePlayheadLoop);
   }
 
-  return { setHooks, init, refresh: renderAll };
+  return { setHooks, init, refresh: renderAll, snapshotToDaw, pushDraftToLive, discardDraft, getDraftSummary };
 })();

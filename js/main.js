@@ -1,9 +1,9 @@
-import { AudioEngine } from './audio-engine.js?v=2.8.4';
-import { VisualEngine } from './visuals.js?v=2.8.4';
-import { MidiVisualizer } from './midi-viz.js?v=2.8.4';
-import { AetherRelay } from './relay.js?v=2.8.4';
-import { DawEditor } from './daw-editor.js?v=2.8.4';
-import { Tooltips, UI } from './ui.js?v=2.8.4';
+import { AudioEngine } from './audio-engine.js?v=2.9.0';
+import { VisualEngine } from './visuals.js?v=2.9.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.9.0';
+import { AetherRelay } from './relay.js?v=2.9.0';
+import { DawEditor } from './daw-editor.js?v=2.9.0';
+import { Tooltips, UI } from './ui.js?v=2.9.0';
 
 // =========================================================================
 // 10. CROSS-MODULE HOOKS & BOOT SEQUENCE
@@ -11,6 +11,7 @@ import { Tooltips, UI } from './ui.js?v=2.8.4';
 AudioEngine.setHooks({
   onAutoVj: () => VisualEngine.mutateProcedural(true),
   onBarChange: () => UI.updateArrangementHUD(),
+  onEvolution: () => UI.syncUI(),
   onRemotePause: () => {
     UI.updatePlayBtn(false);
     UI.toast('Paused (another tab started)');
@@ -31,6 +32,7 @@ MidiVisualizer.setHooks({
 
 DawEditor.setHooks({
   onToast: (msg) => UI.toast(msg),
+  onOpenDawTab: () => UI.openTab('daw'),
   onStateMutated: () => {
     const ed = document.getElementById('jsonEditor');
     if (ed && document.activeElement !== ed) {

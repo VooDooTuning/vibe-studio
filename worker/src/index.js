@@ -3,8 +3,8 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.5.5 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
-{"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","swing":0-0.25,
+const SYSTEM_PROMPT = `You are VibeStudio v2.6.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+{"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
 "chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar","vol":0-1,"mute":false},
@@ -20,6 +20,7 @@ const SYSTEM_PROMPT = `You are VibeStudio v2.5.5 AI Conductor. Return ONLY valid
 
 const VOICE_CATALOG_NOTE =
   'Valid scales: minor|dorian|phrygian|lydian|mixolydian|harmonic_minor|melodic_minor|pentatonic|major. ' +
+  'Valid progressions: auto|anthemic_minor|melodic_house|emotional_edm|berlin_hypnotic|festival_drop|future_lift|andalusian|progressive_afterlife|euphoric_uplift|dark_acid|deep_liquid|synthwave_drive (or custom degree array like [0,5,3,4]). ' +
   'Voices by stem — drums: lofi|techno909|festivalEDM|berlinRumble|melodicHouse|trapFuture|phonk|dnbBreak|industrial|ukGarage|metalKit|breakcore|boomBap|brushKit|dembowKit; ' +
   'bass: sub808|reese|offbeatEDM|rollingTrance|acid303|neuroGrowl|synthwavePluck|clippedPhonk808|djentBass|slapBass|slide808|pureSub|wobbleBass|uprightBass; ' +
   'chords: rhodes|supersaw|tranceGate|futureSwell|darkDrone|dubStab|houseOrgan|tapeBrass|grandPiano|trancePiano|nylonPluck|stringSection|strumGuitar; ' +
@@ -45,7 +46,7 @@ const MCP_TOOLS = [
       properties: {
         vibe: {
           type: 'object',
-          description: 'Partial or full Aether vibe patch (vibeName, conductorNote, bpm 40-300, keyRoot 0-11, scale, swing 0-0.35, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette {primary,secondary,accent,bg}, visual {mode,warp 0-5,generator 0-5,world,speed,reactivity}).'
+          description: 'Partial or full Aether vibe patch (vibeName, conductorNote, bpm 40-300, keyRoot 0-11, scale, progression, longEvolution boolean, swing 0-0.35, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette {primary,secondary,accent,bg}, visual {mode,warp 0-5,generator 0-5,world,speed,reactivity}).'
         }
       },
       required: ['vibe']
@@ -128,6 +129,38 @@ const MCP_TOOLS = [
       properties: {
         bars: { type: 'number', enum: [4, 8] },
         scope: { type: 'string', enum: ['unmuted', 'all'] }
+      }
+    }
+  },
+  {
+    name: 'snapshot_to_daw',
+    description: 'MIDI -> DAW round-trip step 1: capture the live generated patterns into an isolated offline DAW draft without disturbing live playback. Returns staged stem names and note counts.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stems: {
+          type: 'array',
+          items: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc'] },
+          description: 'Optional subset of stems to snapshot (defaults to all 8 musical stems).'
+        },
+        bars: { type: 'number', enum: [1, 2], description: 'Optional pattern length override (1 or 2 bars).' },
+        openTab: { type: 'boolean', description: 'Whether to open the DAW tab in the browser UI (default true).' }
+      }
+    }
+  },
+  {
+    name: 'push_daw_to_live',
+    description: 'MIDI -> DAW round-trip step 2: push staged DAW draft patterns into live playback as custom patterns (pattern-locked by default so Mutate and Long-Form Evolution will not re-roll them).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        stems: {
+          type: 'array',
+          items: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc'] },
+          description: 'Optional subset of draft stems to push (defaults to edited/all staged stems).'
+        },
+        lock: { type: 'boolean', description: 'Lock pushed stems against Mutate and Long-Form Evolution (default true).' },
+        forceAll: { type: 'boolean', description: 'Push all staged stems even if only a subset was edited (default true).' }
       }
     }
   }
@@ -248,7 +281,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.5.5',
+        version: '2.6.0',
         aiEngine: env.GEMINI_API_KEY ? 'gemini' : (env.AI ? 'workers-ai' : 'none'),
         mcp: true
       }, 200, cors);
@@ -313,7 +346,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.5.5',
+          version: '2.6.0',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -422,7 +455,7 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.5.5' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.6.0' },
             instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam. Changes made while playing land on a bar-quantized crossfade swap: wait ~5-10 seconds and re-read get_session_state to verify what actually applied before reporting it.'
           }
         }, 200);

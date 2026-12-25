@@ -1,10 +1,11 @@
-import { clamp, PRESETS, generateChaosVibe, state, Arrangement } from './state.js?v=2.8.4';
-import { AudioEngine } from './audio-engine.js?v=2.8.4';
-import { VisualEngine } from './visuals.js?v=2.8.4';
-import { exportMidiFile } from './midi-export.js?v=2.8.4';
+import { clamp, PRESETS, PROGRESSION_LIST, getActiveChords, chordSymbol, generateChaosVibe, state, Arrangement } from './state.js?v=2.9.0';
+import { AudioEngine } from './audio-engine.js?v=2.9.0';
+import { VisualEngine } from './visuals.js?v=2.9.0';
+import { exportMidiFile } from './midi-export.js?v=2.9.0';
+import { DawEditor } from './daw-editor.js?v=2.9.0';
 
 // =========================================================================
-// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.5.5)
+// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + BROWSER-AGENT API (v2.6.0)
 // =========================================================================
 
 // Live Cloudflare Worker Relay (Zero-Key Cloud AI + Remote MCP Bridge)
@@ -60,6 +61,8 @@ export const AetherRelay = (() => {
       if (tool === 'set_visuals') return 'set_visuals' + (a.visual && a.visual.customShader ? ' (custom shader)' : '') + (a.palette ? ' (palette)' : '');
       if (tool === 'transport_control') return 'transport ' + (a.action || '?') + (a.section ? ' ' + a.section : '');
       if (tool === 'export_midi') return 'export_midi ' + (a.bars || 8) + ' bars';
+      if (tool === 'snapshot_to_daw') return 'snapshot_to_daw' + (Array.isArray(a.stems) ? ' (' + a.stems.join(',') + ')' : ' (all stems)');
+      if (tool === 'push_daw_to_live') return 'push_daw_to_live' + (Array.isArray(a.stems) ? ' (' + a.stems.join(',') + ')' : '');
       return tool;
     } catch (e) { return tool; }
   }
@@ -164,13 +167,22 @@ export const AetherRelay = (() => {
     hooks.onStatusChange(getStatus());
 
     if (tool === 'get_session_state') {
+      const arr = Arrangement.getCurrent();
+      const chords = getActiveChords(state.keyRoot, state.scale, state.mutateSeed, state.progression, arr.name);
+      const lockedStems = Object.entries(state.customPatterns || {})
+        .filter(([, p]) => p && p.enabled && p.locked)
+        .map(([k]) => k);
       return {
         state: JSON.parse(JSON.stringify(state)),
-        arrangement: Arrangement.getCurrent(),
+        arrangement: arr,
+        activeChords: chords.map(c => chordSymbol(c, state.scale)),
+        lockedStems,
+        dawDraft: DawEditor.getDraftSummary(),
         diagnostics: AudioEngine.getDiagnostics(),
         presets: PRESETS.map(p => ({ id: p.id, vibeName: p.vibeName, bpm: p.bpm })),
         catalog: {
           scales: ['minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'harmonic_minor', 'melodic_minor', 'pentatonic', 'major'],
+          progressions: PROGRESSION_LIST.map(p => p.id),
           voices: {
             drums: ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage', 'metalKit', 'breakcore', 'boomBap', 'brushKit', 'dembowKit'],
             bass: ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808', 'djentBass', 'slapBass', 'slide808', 'pureSub', 'wobbleBass', 'uprightBass'],
@@ -302,6 +314,14 @@ export const AetherRelay = (() => {
       return { exported: res.exported, filename: res.filename, trackCount: res.trackCount, noteCount: res.noteCount };
     }
 
+    if (tool === 'snapshot_to_daw') {
+      return DawEditor.snapshotToDaw({ stems: a.stems, bars: a.bars, openTab: a.openTab !== false });
+    }
+
+    if (tool === 'push_daw_to_live') {
+      return DawEditor.pushDraftToLive({ stems: a.stems, lock: a.lock !== false, forceAll: a.forceAll !== false });
+    }
+
     throw new Error('Unknown tool: ' + tool);
   }
 
@@ -412,7 +432,7 @@ export const AetherRelay = (() => {
   function init() {
     // Expose clean browser-agent API for Claude-in-Chrome / Gemini / Antigravity
     const api = {
-      version: '2.5.5',
+      version: '2.6.0',
       getState: () => executeTool('get_session_state'),
       applyVibe: (vibe) => executeTool('apply_vibe', { vibe }),
       loadPreset: (preset) => executeTool('load_preset', { preset }),
@@ -421,6 +441,8 @@ export const AetherRelay = (() => {
       setVisuals: (opts) => executeTool('set_visuals', opts),
       transport: (action, section) => executeTool('transport_control', { action, section }),
       exportMidi: (opts) => executeTool('export_midi', opts),
+      snapshotToDaw: (opts) => executeTool('snapshot_to_daw', opts || {}),
+      pushDawToLive: (opts) => executeTool('push_daw_to_live', opts || {}),
       getRelayStatus: () => getStatus()
     };
     window.VibeStudio = api;

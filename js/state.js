@@ -43,25 +43,45 @@ export function getScaleNotes(root, scaleName, octave) {
   return s.map(i => base + i);
 }
 
-const CHORD_PROGRESSIONS = [
-  [0, 5, 3, 4], // Classic Minor / Anthemic (i-VI-IV-V)
-  [0, 3, 5, 2], // Melodic House (i-iv-VI-III)
-  [0, 4, 5, 3], // Emotional EDM (i-v-VI-iv)
-  [0, 0, 1, 0], // Hypnotic Berlin Techno (i-i-bII-i)
-  [5, 3, 0, 4], // Festival EDM Drop (VI-IV-i-V)
-  [3, 4, 5, 0], // Future Bass Lift (IV-V-VI-i)
-  [0, 6, 5, 4], // Andalusian / Dark Trance (i-VII-VI-V)
-  [0, 2, 3, 5], // Progressive Afterlife (i-III-iv-VI)
-  [0, 5, 2, 6], // Euphoric Uplifting (i-VI-III-VII)
-  [0, 1, 0, 6], // Dark Acid / Industrial (i-bII-i-VII)
-  [3, 0, 4, 5], // Deep Liquid (iv-i-v-VI)
-  [0, 2, 5, 4]  // Synthwave Drive (i-III-VI-V)
-];
+export const NAMED_PROGRESSIONS = {
+  auto: { id: 'auto', label: 'Auto (Seed)', roman: 'seed-driven', degrees: null },
+  anthemic_minor: { id: 'anthemic_minor', label: 'Anthemic Minor', roman: 'i – VI – IV – V', degrees: [0, 5, 3, 4] },
+  melodic_house: { id: 'melodic_house', label: 'Melodic House', roman: 'i – iv – VI – III', degrees: [0, 3, 5, 2] },
+  emotional_edm: { id: 'emotional_edm', label: 'Emotional EDM', roman: 'i – v – VI – iv', degrees: [0, 4, 5, 3] },
+  berlin_hypnotic: { id: 'berlin_hypnotic', label: 'Berlin Hypnotic', roman: 'i – i – bII – i', degrees: [0, 0, 1, 0] },
+  festival_drop: { id: 'festival_drop', label: 'Festival Drop', roman: 'VI – IV – i – V', degrees: [5, 3, 0, 4] },
+  future_lift: { id: 'future_lift', label: 'Future Lift', roman: 'IV – V – VI – i', degrees: [3, 4, 5, 0] },
+  andalusian: { id: 'andalusian', label: 'Andalusian Dark', roman: 'i – VII – VI – V', degrees: [0, 6, 5, 4] },
+  progressive_afterlife: { id: 'progressive_afterlife', label: 'Afterlife Prog', roman: 'i – III – iv – VI', degrees: [0, 2, 3, 5] },
+  euphoric_uplift: { id: 'euphoric_uplift', label: 'Euphoric Uplift', roman: 'i – VI – III – VII', degrees: [0, 5, 2, 6] },
+  dark_acid: { id: 'dark_acid', label: 'Dark Acid', roman: 'i – bII – i – VII', degrees: [0, 1, 0, 6] },
+  deep_liquid: { id: 'deep_liquid', label: 'Deep Liquid', roman: 'iv – i – v – VI', degrees: [3, 0, 4, 5] },
+  synthwave_drive: { id: 'synthwave_drive', label: 'Synthwave Drive', roman: 'i – III – VI – V', degrees: [0, 2, 5, 4] }
+};
 
-export function getChords(root, scaleName, seed) {
+export const PROGRESSION_LIST = Object.values(NAMED_PROGRESSIONS);
+
+const CHORD_PROGRESSIONS = PROGRESSION_LIST.filter(p => Array.isArray(p.degrees)).map(p => p.degrees);
+
+export function resolveProgression(progression, seed) {
+  const s = Math.abs(Math.floor(seed || 0));
+  if (Array.isArray(progression) && progression.length >= 2) {
+    const degs = progression.slice(0, 8).map(d => Math.abs(Math.floor(Number(d) || 0)) % 7);
+    return { id: 'custom', label: 'Custom', roman: degs.map(d => String(d + 1)).join('–'), degrees: degs };
+  }
+  if (typeof progression === 'string' && progression !== 'auto' && NAMED_PROGRESSIONS[progression]) {
+    return NAMED_PROGRESSIONS[progression];
+  }
+  const idx = s % CHORD_PROGRESSIONS.length;
+  const named = PROGRESSION_LIST[idx + 1];
+  return { id: 'auto', label: `Auto (${named.label})`, roman: named.roman, degrees: named.degrees };
+}
+
+export function getChords(root, scaleName, seed, progression) {
   const notes = getScaleNotes(root, scaleName, 3);
   const s = Math.abs(Math.floor(seed || 0));
-  const degs = CHORD_PROGRESSIONS[s % CHORD_PROGRESSIONS.length];
+  const resolved = resolveProgression(progression, s);
+  const degs = resolved.degrees;
   const spread = (s % 4 === 2);
   return degs.map(d => {
     const i0 = d % notes.length, i1 = (d + 2) % notes.length, i2 = (d + 4) % notes.length, i3 = (d + 6) % notes.length;
@@ -73,9 +93,37 @@ export function getChords(root, scaleName, seed) {
   });
 }
 
-// Deterministic 32-step (2-bar) call-and-response melody motif generator
-export function getLeadMotif(seed, density) {
-  let a = ((Math.abs(Math.floor(seed || 0)) + 1) * 2654435761) >>> 0;
+export function getActiveChords(root, scaleName, seed, progression, section) {
+  const full = getChords(root, scaleName, seed, progression);
+  if (section === 'BREAKDOWN' && full.length > 2) {
+    return full.slice(0, Math.ceil(full.length / 2));
+  }
+  return full;
+}
+
+export function chordSymbol(chord, scaleName) {
+  if (!Array.isArray(chord) || !chord.length) return 'Cm';
+  const rootName = KEY_NAMES[chord[0] % 12];
+  if (scaleName === 'pentatonic') return rootName + '5';
+  const pcs = chord.map(n => ((n - chord[0]) % 12 + 12) % 12);
+  const hasMaj3 = pcs.includes(4);
+  const hasMin3 = pcs.includes(3);
+  const hasDim5 = pcs.includes(6) && !pcs.includes(7);
+  const hasMaj7 = pcs.includes(11);
+  const hasMin7 = pcs.includes(10);
+  if (hasDim5 && hasMin3) return rootName + (hasMin7 ? 'm7b5' : 'dim');
+  if (hasMaj3) return rootName + (hasMaj7 ? 'maj7' : (hasMin7 ? '7' : ''));
+  if (hasMin3) return rootName + (hasMaj7 ? 'm(maj7)' : (hasMin7 ? 'm7' : 'm'));
+  return rootName + 'sus';
+}
+
+// Smarter deterministic 32-step (2-bar) chord-aware, section-aware lead/solo generator (v2.9.0)
+// Keeps the 8-bit/synth soul while adding chord-tone targeting, 16th burst runs,
+// wider multi-octave range, subtle glide/vibrato articulation, and section phrasing.
+export function getLeadMotif(seed, density, section) {
+  const sec = section || 'GROOVE';
+  const secSalt = sec === 'DROP' ? 17 : (sec === 'BUILD' ? 31 : (sec === 'BREAKDOWN' ? 47 : 0));
+  let a = ((Math.abs(Math.floor(seed || 0)) + 1 + secSalt) * 2654435761) >>> 0;
   const rand = () => {
     a = (a + 0x6D2B79F5) >>> 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -83,29 +131,53 @@ export function getLeadMotif(seed, density) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const d = clamp(density, 0.2, 0.95, 0.55);
-  const motifs = [
-    [0, 3, 6, 10, 12, 14],     // Syncopated EDM hook
-    [0, 2, 4, 6, 10, 14],      // Driving house/techno riff
-    [0, 3, 4, 8, 11, 14],      // Future bass bounce
-    [0, 2, 6, 8, 10, 12],      // Anthemic trance lead
-    [0, 4, 6, 9, 12, 14]       // Liquid/melodic phrase
-  ];
+  const motifs = sec === 'BREAKDOWN'
+    ? [[0, 6, 12], [0, 8, 12], [2, 8, 14]]
+    : (sec === 'DROP'
+      ? [[0, 2, 3, 6, 8, 10, 12, 14], [0, 3, 6, 7, 10, 12, 14], [0, 2, 4, 6, 8, 11, 14]]
+      : [
+          [0, 3, 6, 10, 12, 14],     // Syncopated EDM hook
+          [0, 2, 4, 6, 10, 14],      // Driving house/techno riff
+          [0, 3, 4, 8, 11, 14],      // Future bass bounce
+          [0, 2, 6, 8, 10, 12],      // Anthemic trance lead
+          [0, 4, 6, 9, 12, 14]       // Liquid/melodic phrase
+        ]);
   const baseSteps = motifs[Math.floor(rand() * motifs.length)];
   const phrase1 = new Array(16).fill(null);
-  let curDeg = Math.floor(rand() * 3); // Start on tonic/3rd/5th area
+  let curDeg = Math.floor(rand() * 3);
+  let curOct = sec === 'DROP' && rand() < 0.35 ? 12 : 0;
   const leaps = [-2, -1, 0, 1, 2, 3, -1, 1, 2];
 
   for (let i = 0; i < baseSteps.length; i++) {
     const st = baseSteps[i];
-    if (i > 0 && rand() > (0.35 + d * 0.65)) continue;
-    if (i > 0) curDeg = Math.max(0, Math.min(6, curDeg + leaps[Math.floor(rand() * leaps.length)]));
-    const oct = (i === baseSteps.length - 1 && rand() < 0.3) ? 12 : 0;
+    const keepProb = sec === 'BREAKDOWN' ? (0.45 + d * 0.45) : (0.38 + d * 0.62);
+    if (i > 0 && rand() > keepProb) continue;
+    const prevDeg = curDeg;
+    if (i > 0) {
+      curDeg += leaps[Math.floor(rand() * leaps.length)];
+      // Uncaged range: gracefully step across octaves instead of hard-clamping at 0..6
+      if (curDeg > 6) { curDeg -= 7; curOct = Math.min(12, curOct + 12); }
+      else if (curDeg < 0) { curDeg += 7; curOct = Math.max(-12, curOct - 12); }
+    }
+    const isStrong = (st === 0 || st === 8 || i === 0);
     const nextSt = baseSteps[i + 1] !== undefined ? baseSteps[i + 1] : 16;
-    const durSteps = Math.max(1.2, Math.min(3.5, (nextSt - st) * 0.85));
-    phrase1[st] = { deg: curDeg, oct, durSteps, accent: i === 0 || st === 8 };
+    const durScale = sec === 'BREAKDOWN' ? 1.25 : 0.88;
+    const durSteps = Math.max(0.85, Math.min(sec === 'BREAKDOWN' ? 6.0 : 4.2, (nextSt - st) * durScale));
+    const glide = (i > 0 && Math.abs(curDeg - prevDeg) >= 2 && rand() < 0.32) ? (curDeg > prevDeg ? -2 : 2) : 0;
+    const vib = durSteps >= 2.6 ? (sec === 'BREAKDOWN' ? 9 : 6) : 0;
+    phrase1[st] = {
+      deg: curDeg,
+      target: isStrong ? 'chord' : 'scale',
+      chordToneIdx: Math.floor(rand() * 4),
+      oct: curOct,
+      durSteps,
+      accent: isStrong,
+      glide,
+      vib
+    };
   }
 
-  // Bar 2: Response mirrors opening call, then varies resolution
+  // Bar 2: Response mirrors opening call, varies resolution, and injects 16th-note burst runs on BUILD/DROP or high density
   const out = new Array(32).fill(null);
   for (let i = 0; i < 16; i++) out[i] = phrase1[i];
   for (let i = 0; i < 16; i++) {
@@ -114,16 +186,64 @@ export function getLeadMotif(seed, density) {
     if (i < 8) {
       out[16 + i] = Object.assign({}, src);
     } else {
-      const shift = i >= 12 ? (rand() < 0.5 ? -1 : 1) : (rand() < 0.4 ? 2 : 0);
+      let deg = src.deg + (i >= 12 ? (rand() < 0.5 ? -1 : 1) : (rand() < 0.4 ? 2 : 0));
+      let oct = src.oct;
+      if (deg > 6) { deg -= 7; oct = Math.min(12, oct + 12); }
+      else if (deg < 0) { deg += 7; oct = Math.max(-12, oct - 12); }
+      if (sec === 'DROP' && i >= 12 && rand() < 0.35) oct = 12;
       out[16 + i] = {
-        deg: Math.max(0, Math.min(6, src.deg + shift)),
-        oct: (i >= 12 && rand() < 0.35) ? 12 : src.oct,
+        deg,
+        target: (i === 8 || i >= 12) ? 'chord' : 'scale',
+        chordToneIdx: (src.chordToneIdx + 1) % 4,
+        oct,
         durSteps: src.durSteps,
-        accent: src.accent
+        accent: src.accent || i === 12,
+        glide: src.glide,
+        vib: src.durSteps >= 2.6 ? 7 : 0
       };
     }
   }
+
+  // Fast 16th-note burst run into bar line (BUILD, DROP, or dense GROOVE)
+  const wantBurst = (sec === 'BUILD' || sec === 'DROP' || d >= 0.62) && sec !== 'BREAKDOWN';
+  if (wantBurst && rand() < (sec === 'DROP' ? 0.85 : (sec === 'BUILD' ? 0.90 : 0.65))) {
+    const runStart = rand() < 0.5 ? 28 : 12;
+    const dir = (sec === 'BUILD' || rand() < 0.65) ? 1 : -1;
+    let rDeg = dir > 0 ? 1 : 5;
+    let rOct = sec === 'DROP' ? 12 : 0;
+    for (let k = 0; k < 4; k++) {
+      let dNow = rDeg + k * dir;
+      let oNow = rOct;
+      if (dNow > 6) { dNow -= 7; oNow = Math.min(12, oNow + 12); }
+      else if (dNow < 0) { dNow += 7; oNow = Math.max(-12, oNow - 12); }
+      out[runStart + k] = {
+        deg: dNow,
+        target: k === 3 ? 'chord' : 'scale',
+        chordToneIdx: 0,
+        oct: oNow,
+        durSteps: 0.9,
+        accent: k === 0 || k === 3,
+        glide: k === 0 ? -dir : 0,
+        vib: 0
+      };
+    }
+  }
+
   return out;
+}
+
+export function leadNoteForCell(cell, chord, scale) {
+  if (!cell) return 60;
+  let midi;
+  if (cell.target === 'chord' && Array.isArray(chord) && chord.length) {
+    const tone = chord[(cell.chordToneIdx || 0) % chord.length];
+    midi = tone + 12 + (cell.oct || 0);
+  } else {
+    midi = scale[Math.abs(cell.deg || 0) % scale.length] + (cell.oct || 0);
+  }
+  while (midi < 52) midi += 12;
+  while (midi > 96) midi -= 12;
+  return midi;
 }
 
 export function makeFx(o) {
@@ -337,7 +457,9 @@ export function generateChaosVibe() {
 }
 
 export const state = JSON.parse(JSON.stringify(PRESETS[0]));
+state.progression = state.progression || 'auto';
 state.autoArrange = true;
+state.longEvolution = true;
 state.barQuantize = true;
 state.paletteLocked = false;
 state.mutateSeed = 0;
@@ -345,7 +467,7 @@ state.soloStem = null;
 state.customPatterns = {};
 
 export function createEmptyCustomPattern(bars) {
-  return { enabled: false, bars: bars === 2 ? 2 : 1, notes: [] };
+  return { enabled: false, locked: false, bars: bars === 2 ? 2 : 1, notes: [] };
 }
 
 export function ensureCustomPattern(stem) {
@@ -359,10 +481,11 @@ export function ensureCustomPattern(stem) {
 }
 
 // Capture the current generative pattern for any stem into editable DAW notes
-export function captureGenerativePattern(stem, bars) {
+export function captureGenerativePattern(stem, bars, section) {
   const bCount = bars === 2 ? 2 : 1;
   const notes = [];
-  const chords = getChords(state.keyRoot, state.scale, state.mutateSeed);
+  const sec = section || Arrangement.getCurrent().name;
+  const chords = getActiveChords(state.keyRoot, state.scale, state.mutateSeed, state.progression, sec);
   const scale = getScaleNotes(state.keyRoot, state.scale, 4);
 
   if (stem === 'drums') {
@@ -499,14 +622,15 @@ export function captureGenerativePattern(stem, bars) {
       });
     }
   } else if (stem === 'lead') {
-    const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55);
+    const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55, sec);
     for (let bar = 0; bar < bCount; bar++) {
+      const chord = chords[bar % chords.length];
       for (let st = 0; st < 16; st++) {
         const cell = motif[(bar % 2) * 16 + st];
         if (cell) {
           notes.push({
             step: bar * 16 + st,
-            midi: scale[cell.deg % scale.length] + cell.oct,
+            midi: leadNoteForCell(cell, chord, scale),
             dur: Math.max(1, Math.round(cell.durSteps)),
             vel: cell.accent ? 0.92 : 0.78
           });
@@ -552,7 +676,32 @@ export function captureGenerativePattern(stem, bars) {
     }
   }
 
-  return { enabled: true, bars: bCount, notes };
+  return { enabled: true, locked: false, bars: bCount, notes };
+}
+
+export function captureFullSnapshot(stems, bars) {
+  const targetStems = Array.isArray(stems) && stems.length
+    ? stems
+    : ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc'];
+  const sec = Arrangement.getCurrent().name;
+  const patterns = {};
+  targetStems.forEach(stem => {
+    const b = bars === 1 || bars === 2 ? bars : (stem === 'lead' || stem === 'choir' ? 2 : 1);
+    const existing = state.customPatterns && state.customPatterns[stem];
+    if (existing && existing.enabled && Array.isArray(existing.notes) && existing.notes.length) {
+      patterns[stem] = JSON.parse(JSON.stringify(existing));
+    } else {
+      patterns[stem] = captureGenerativePattern(stem, b, sec);
+    }
+  });
+  return {
+    vibeName: state.vibeName || 'Untitled Vibe',
+    seed: state.mutateSeed || 0,
+    progression: state.progression || 'auto',
+    section: sec,
+    capturedAt: Date.now(),
+    patterns
+  };
 }
 
 // =========================================================================
@@ -619,7 +768,7 @@ export const SavedTracks = (() => {
   }
 
   function exportPackJson() {
-    return JSON.stringify({ app: 'VibeStudio', version: '2.8.4', tracks: readAll() }, null, 2);
+    return JSON.stringify({ app: 'VibeStudio', version: '2.9.0', tracks: readAll() }, null, 2);
   }
 
   function importPackJson(rawJson) {
