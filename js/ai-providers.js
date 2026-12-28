@@ -23,7 +23,7 @@ export const AI_PROVIDERS = {
     label: 'Gemini (Google AI Studio — BYOK)',
     keyPlaceholder: 'AIza...',
     defaultModel: 'gemini-helium',
-    quickModels: ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
+    quickModels: ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
     needsBaseUrl: false,
     needsKey: true,
     keyRequired: true
@@ -259,25 +259,47 @@ export const AIConductor = (() => {
 
     try {
       if (providerId === 'gemini') {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const parts = hasImage
-          ? [{ inlineData: { mimeType: imagePayload.mimeType || 'image/jpeg', data: imagePayload.data } }, { text: imgText }]
-          : [{ text: userPrompt }];
-        const body = {
-          contents: [{ parts }],
-          generationConfig: isPing
-            ? { maxOutputTokens: 16, temperature: 0 }
-            : { responseMimeType: 'application/json', temperature: 0.85 }
-        };
-        if (sysPrompt) body.systemInstruction = { parts: [{ text: sysPrompt }] };
-        const res = await fetch(url, {
+        const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+            'Api-Revision': '2026-05-20'
+          },
+          body: JSON.stringify({
+            model,
+            store: false,
+            ...(sysPrompt ? { system_instruction: sysPrompt } : {}),
+            input: hasImage
+              ? [
+                  { type: 'image', data: imagePayload.data, mime_type: imagePayload.mimeType || 'image/jpeg' },
+                  { type: 'text', text: imgText }
+                ]
+              : userPrompt,
+            generation_config: isPing
+              ? { max_output_tokens: 16, thinking_level: 'minimal' }
+              : { thinking_level: 'minimal' }
+          })
         });
         if (!res.ok) throw new Error(diagnoseHttpError(providerId, res.status, await parseErrorDetail(res)));
         const data = await res.json();
-        return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text;
+        if (Array.isArray(data.steps)) {
+          for (let i = data.steps.length - 1; i >= 0; i--) {
+            const st = data.steps[i];
+            if (!st || !Array.isArray(st.content)) continue;
+            const txt = st.content.filter(c => c && c.type === 'text' && typeof c.text === 'string').map(c => c.text).join('\n').trim();
+            if (txt) return txt;
+          }
+        }
+        if (Array.isArray(data.outputs)) {
+          return data.outputs.filter(o => o && o.type === 'text' && typeof o.text === 'string').map(o => o.text).join('\n').trim();
+        }
+        const candParts = data.candidates?.[0]?.content?.parts;
+        if (Array.isArray(candParts)) {
+          return candParts.filter(p => p && !p.thought && typeof p.text === 'string').map(p => p.text).join('\n').trim();
+        }
+        return '';
       }
 
       if (providerId === 'claude') {

@@ -250,9 +250,32 @@ function getGeminiWaterfall(env) {
   const list = [
     String(env.GEMINI_MODEL || 'gemini-helium').trim(),
     String(env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite').trim(),
-    'gemini-2.5-flash'
+    'gemini-3.1-flash-lite'
   ].filter(Boolean);
   return Array.from(new Set(list));
+}
+
+function extractInteractionText(data) {
+  if (!data || typeof data !== 'object') return '';
+  if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text;
+  if (Array.isArray(data.steps)) {
+    for (let i = data.steps.length - 1; i >= 0; i--) {
+      const st = data.steps[i];
+      if (!st || !Array.isArray(st.content)) continue;
+      const txt = st.content.filter(c => c && c.type === 'text' && typeof c.text === 'string').map(c => c.text).join('\n').trim();
+      if (txt) return txt;
+    }
+  }
+  if (Array.isArray(data.outputs)) {
+    const txt = data.outputs.filter(o => o && o.type === 'text' && typeof o.text === 'string').map(o => o.text).join('\n').trim();
+    if (txt) return txt;
+  }
+  const candParts = data.candidates?.[0]?.content?.parts;
+  if (Array.isArray(candParts)) {
+    const txt = candParts.filter(p => p && !p.thought && typeof p.text === 'string').map(p => p.text).join('\n').trim();
+    if (txt) return txt;
+  }
+  return '';
 }
 
 async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) {
@@ -262,35 +285,33 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
 
   const hasImage = Boolean(imagePayload && typeof imagePayload.data === 'string' && imagePayload.data.length > 20);
 
-  // 1. Primary Waterfall: Gemini Helium -> Gemini Flash-Lite -> Gemini 2.5 Flash (when GEMINI_API_KEY secret is set)
+  // 1. Primary Waterfall: Gemini Helium -> Gemini 3.5 Flash-Lite -> Gemini 3.1 Flash-Lite (v1 Interactions API)
   let geminiErr = null;
+  const tierNotes = [];
   if (env.GEMINI_API_KEY) {
     const models = getGeminiWaterfall(env);
-    const parts = [];
-    if (hasImage) {
-      parts.push({
-        inlineData: {
-          mimeType: imagePayload.mimeType || 'image/jpeg',
-          data: imagePayload.data
-        }
-      });
-      parts.push({
-        text: `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Additional user guidance: ${promptText || 'Match the image aesthetic naturally.'}`
-      });
-    } else {
-      parts.push({ text: promptText });
-    }
+    const inputPayload = hasImage
+      ? [
+          { type: 'image', data: imagePayload.data, mime_type: imagePayload.mimeType || 'image/jpeg' },
+          { type: 'text', text: `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Return ONLY raw JSON. Additional user guidance: ${promptText || 'Match the image aesthetic naturally.'}` }
+        ]
+      : `Generate a VibeStudio JSON vibe for: ${promptText}. Return ONLY raw JSON.`;
 
     for (const model of models) {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
-        const res = await fetch(url, {
+        const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': env.GEMINI_API_KEY,
+            'Api-Revision': '2026-05-20'
+          },
           body: JSON.stringify({
-            contents: [{ parts }],
-            systemInstruction: { parts: [{ text: sys }] },
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.85 }
+            model,
+            store: false,
+            system_instruction: sys,
+            input: inputPayload,
+            generation_config: { thinking_level: 'minimal' }
           })
         });
         if (!res.ok) {
@@ -298,13 +319,13 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
           throw new Error(`Gemini (${model}) HTTP ${res.status}${detail ? ': ' + detail : ''}`);
         }
         const data = await res.json();
-        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const raw = extractInteractionText(data);
         const parsed = extractJsonObject(raw);
         if (!aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
-        return { vibe: parsed, engine: `gemini:${model}`, multimodal: hasImage };
+        return { vibe: parsed, engine: `gemini:${model}`, multimodal: hasImage, tierNotes };
       } catch (err) {
         geminiErr = err;
-        // Automatically cascade to the next model in the waterfall
+        tierNotes.push(`${model}: ${(err && err.message) ? err.message.slice(0, 90) : 'failed'}`);
       }
     }
   }
@@ -354,7 +375,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.8.0',
+        version: '2.8.1',
         aiEngine: env.GEMINI_API_KEY ? `gemini:${env.GEMINI_MODEL || 'gemini-helium'}` : (env.AI ? 'workers-ai' : 'none'),
         aiWaterfall: waterfall,
         multimodal: Boolean(env.GEMINI_API_KEY),
@@ -404,6 +425,7 @@ export default {
           engine: out.engine,
           multimodal: Boolean(out.multimodal),
           fallbackFromGemini: Boolean(out.fallbackFromGemini),
+          tierNotes: out.tierNotes || [],
           remaining: rl.remaining
         }, 200, cors);
       } catch (err) {
@@ -443,7 +465,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.8.0',
+          version: '2.8.1',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
