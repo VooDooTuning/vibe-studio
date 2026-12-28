@@ -1,5 +1,5 @@
-import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, getEuclideanPattern, state, Arrangement } from './state.js?v=2.12.2';
-import { MidiState } from './midi-viz.js?v=2.12.2';
+import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, getEuclideanPattern, state, Arrangement } from './state.js?v=2.13.0';
+import { MidiState } from './midi-viz.js?v=2.13.0';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.12.0 (9 STEMS, VOICE PACK 2, SECTION FX, FADES, EUCLIDEAN, RECORDER)
@@ -1874,24 +1874,40 @@ export const AudioEngine = (() => {
       }
     }
 
-    // Option B (v2.11.0): BREAKDOWN stays drums-out by default, EXCEPT when state.drums.kickMap
-    // explicitly specifies a BREAKDOWN rate — in that case, kick ONLY plays at the mapped rate.
-    const explicitBreakdownKick = arr.name === 'BREAKDOWN' && state.drums.kickMap && state.drums.kickMap.BREAKDOWN !== undefined;
-    if (isStemActive('drums') && (arr.name !== 'BREAKDOWN' || explicitBreakdownKick) && !runCustomPatternStep('drums', st, t, stepDur)) {
+    // Option B (v2.11.0 + Kit-Map Family): BREAKDOWN stays drums-out by default, EXCEPT when
+    // state.drums.kickMap / snareMap / hatMap explicitly specifies a BREAKDOWN rate — in that
+    // case, ONLY the explicitly mapped piece(s) play at their mapped rate (bass/unmapped stay out).
+    const explicitBreakdownDrum = arr.name === 'BREAKDOWN' && Boolean(
+      (state.drums.kickMap && state.drums.kickMap.BREAKDOWN !== undefined) ||
+      (state.drums.snareMap && state.drums.snareMap.BREAKDOWN !== undefined) ||
+      (state.drums.hatMap && state.drums.hatMap.BREAKDOWN !== undefined)
+    );
+    if (isStemActive('drums') && (arr.name !== 'BREAKDOWN' || explicitBreakdownDrum) && !runCustomPatternStep('drums', st, t, stepDur)) {
       const dv = state.drums.voice, v = getStemVol('drums');
       const isFillBar = (barCount % 4 === 3);
       const logDrum = (m, dt, lbl) => MidiState.record('drums', m, v, t, stepDur * 0.75, st, barCount, dt, lbl);
 
-      // Universal live kick rate map (v2.8.4 + Option B v2.11.0):
-      // metalKit keeps its built-in default map for GROOVE/BUILD/DROP (not BREAKDOWN);
-      // explicit state.drums.kickMap.BREAKDOWN enables kick-only playback in breakdowns.
+      const runDrumRateMap = (spec, fireFn, logFn) => {
+        const rate = Array.isArray(spec) ? spec[Math.min(arr.bar, spec.length - 1)] : spec;
+        if (rate >= 16) {
+          const hits = rate / 16;
+          for (let h = 0; h < hits; h++) fireFn(t + (stepDur / hits) * h, h ? 0.92 : 1.0, h, rate);
+          logFn();
+        } else if (rate && st % (16 / rate) === 0) {
+          fireFn(t, 1.0, 0, rate);
+          logFn();
+        }
+      };
+
+      // Universal live kick/snare/hat rate maps:
+      // metalKit keeps its built-in default kickMap for GROOVE/BUILD/DROP (not BREAKDOWN);
+      // explicit BREAKDOWN entries play ONLY the mapped piece(s) in breakdowns.
       const defaultKickMap = dv === 'metalKit' ? { GROOVE: 8, BUILD: 16, DROP: [32, 16, 32, 8] } : null;
       const kSpec = (state.drums.kickMap && state.drums.kickMap[arr.name] !== undefined)
         ? state.drums.kickMap[arr.name]
         : (defaultKickMap ? defaultKickMap[arr.name] : undefined);
       const kickHandled = kSpec !== undefined;
       if (kickHandled) {
-        const kRate = Array.isArray(kSpec) ? kSpec[Math.min(arr.bar, kSpec.length - 1)] : kSpec;
         const kitTone = ({
           festivalEDM: [1.05, 56], melodicHouse: [0.95, 50], trapFuture: [1.02, 46],
           techno909: [1.0, 54], industrial: [0.82, 60], dnbBreak: [1.0, 56],
@@ -1899,115 +1915,176 @@ export const AudioEngine = (() => {
           breakcore: [0.95, 50], boomBap: [1.0, 44], brushKit: [0.55, 42],
           dembowKit: [0.95, 48]
         })[dv] || [1.0, 48];
-        const fireKitKick = (tt, mul) => {
-          if (dv === 'berlinRumble') playRumbleKick(tt, v * 1.05 * mul, stepDur);
-          else playKick(tt, v * kitTone[0] * mul, kitTone[1]);
-        };
         const kLbl = dv === 'berlinRumble' ? 'RMBL' : 'KICK';
-        if (kRate >= 16) {
-          const hits = kRate / 16;
-          for (let h = 0; h < hits; h++) fireKitKick(t + (stepDur / hits) * h, h ? 0.92 : 1.0);
-          logDrum(36, 'kick', kLbl);
-        } else if (kRate && st % (16 / kRate) === 0) {
-          fireKitKick(t, 1.0);
-          logDrum(36, 'kick', kLbl);
-        }
+        runDrumRateMap(
+          kSpec,
+          (tt, mul) => {
+            if (dv === 'berlinRumble') playRumbleKick(tt, v * 1.05 * mul, stepDur);
+            else playKick(tt, v * kitTone[0] * mul, kitTone[1]);
+          },
+          () => logDrum(36, 'kick', kLbl)
+        );
+      }
+
+      const sSpec = (state.drums.snareMap && state.drums.snareMap[arr.name] !== undefined)
+        ? state.drums.snareMap[arr.name]
+        : undefined;
+      const snareHandled = sSpec !== undefined;
+      if (snareHandled) {
+        const fireKitSnare = (tt, mul) => {
+          if (dv === 'metalKit') { playMetallicClang(tt, v * 0.7 * mul); playSnare(tt, v * 0.6 * mul, 2100, 0.1); }
+          else if (dv === 'industrial') playMetallicClang(tt, v * 0.9 * mul);
+          else if (dv === 'festivalEDM') { playClap(tt, v * 0.95 * mul); playSnare(tt, v * 0.45 * mul, 1900, 0.10); }
+          else if (dv === 'berlinRumble') playClap(tt, v * 0.72 * mul);
+          else if (dv === 'melodicHouse') playClap(tt, v * 0.78 * mul);
+          else if (dv === 'trapFuture') { playSnare(tt, v * 0.92 * mul, 1850, 0.14); playClap(tt, v * 0.85 * mul); }
+          else if (dv === 'techno909') playSnare(tt, v * 0.8 * mul, 1750, 0.14);
+          else if (dv === 'dnbBreak') playSnare(tt, v * 0.86 * mul, 1950, 0.13);
+          else if (dv === 'ukGarage') playSnare(tt, v * 0.78 * mul, 1600, 0.11);
+          else if (dv === 'phonk') playSnare(tt, v * 0.85 * mul, 1650, 0.15);
+          else if (dv === 'breakcore') playSnare(tt, v * 0.85 * mul, 1850, 0.09);
+          else if (dv === 'boomBap') playSnare(tt, v * 0.9 * mul, 1500, 0.16);
+          else if (dv === 'brushKit') playSnare(tt, v * 0.4 * mul, 900, 0.25);
+          else if (dv === 'dembowKit') playSnare(tt, v * 0.55 * mul, 1250, 0.09);
+          else playSnare(tt, v * 0.78 * mul, 1250, 0.16);
+        };
+        const sMidi = dv === 'dembowKit' ? 37 : ((dv === 'berlinRumble' || dv === 'melodicHouse') ? 39 : 38);
+        const sLbl = dv === 'industrial' ? 'CLNG' : (dv === 'dembowKit' ? 'RIM' : (dv === 'brushKit' ? 'BRSH' : ((dv === 'berlinRumble' || dv === 'melodicHouse') ? 'CLAP' : 'SNR')));
+        runDrumRateMap(sSpec, (tt, mul) => fireKitSnare(tt, mul), () => logDrum(sMidi, 'snare', sLbl));
+      }
+
+      const hSpec = (state.drums.hatMap && state.drums.hatMap[arr.name] !== undefined)
+        ? state.drums.hatMap[arr.name]
+        : undefined;
+      const hatHandled = hSpec !== undefined;
+      if (hatHandled) {
+        const metallic = (dv === 'metalKit' || dv === 'industrial' || dv === 'berlinRumble');
+        const hatBaseVol = ({
+          festivalEDM: 0.34, berlinRumble: 0.32, melodicHouse: 0.28, trapFuture: 0.32,
+          techno909: 0.30, industrial: 0.26, dnbBreak: 0.36, ukGarage: 0.32,
+          phonk: 0.34, metalKit: 0.30, breakcore: 0.30, boomBap: 0.30,
+          brushKit: 0.14, dembowKit: 0.22
+        })[dv] || 0.26;
+        runDrumRateMap(
+          hSpec,
+          (tt, mul, h, rate) => {
+            const isOpen = rate <= 8 && (st % 4 === 2 || st === 14);
+            playHat(tt, v * hatBaseVol * (isOpen ? 1.25 : 1.0) * mul, isOpen, metallic);
+          },
+          () => {
+            const rate = Array.isArray(hSpec) ? hSpec[Math.min(arr.bar, hSpec.length - 1)] : hSpec;
+            const isOpen = rate <= 8 && (st % 4 === 2 || st === 14);
+            logDrum(isOpen ? 46 : 42, 'hat', rate >= 32 ? 'ROLL' : (isOpen ? 'OHAT' : 'HAT'));
+          }
+        );
       }
 
       if (arr.name === 'BREAKDOWN') {
-        // Kick-only in breakdown when explicitly mapped; snare/hats/toms/crash stay out
+        // Only explicitly mapped piece(s) play in breakdown; unmapped pieces, toms, crash stay out
       } else if (arr.name === 'BUILD') {
         const rate = arr.bar >= 3 ? 1 : (arr.bar >= 2 ? 2 : 4);
-        if (st % rate === 0) { playSnare(t, v * (0.35 + arr.progress * 0.55), 1400 + arr.progress * 900, 0.1); logDrum(38, 'snare', 'SNR'); }
+        if (!snareHandled && st % rate === 0) { playSnare(t, v * (0.35 + arr.progress * 0.55), 1400 + arr.progress * 900, 0.1); logDrum(38, 'snare', 'SNR'); }
         if (!kickHandled && st % 4 === 0 && arr.bar < 3) { playKick(t, v * 0.8, 52); logDrum(36, 'kick', 'KICK'); }
       } else if (dv === 'festivalEDM') {
         if (st === 0 && (barCount % 4 === 0 || (arr.name === 'DROP' && arr.bar === 0))) { playCrash(t, v * 0.9); logDrum(49, 'perc', 'CRSH'); }
         if (isFillBar && st >= 12) {
-          playSnare(t, v * (0.55 + (st - 12) * 0.12), 1600 + (st - 12) * 200, 0.11);
+          if (!snareHandled) playSnare(t, v * (0.55 + (st - 12) * 0.12), 1600 + (st - 12) * 200, 0.11);
           playTom(t, v * 0.65, 210 - (st - 12) * 26);
           logDrum(38, 'snare', 'FILL');
         } else {
           if (!kickHandled && st % 4 === 0) { playKick(t, v * 1.05, 56); logDrum(36, 'kick', 'KICK'); }
-          if (st === 4 || st === 12) { playClap(t, v * 0.95); playSnare(t, v * 0.45, 1900, 0.10); logDrum(39, 'snare', 'CLAP'); }
-          if (st % 4 === 2) { playHat(t, v * 0.58, true, false); logDrum(46, 'hat', 'OHAT'); }
-          else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
+          if (!snareHandled && (st === 4 || st === 12)) { playClap(t, v * 0.95); playSnare(t, v * 0.45, 1900, 0.10); logDrum(39, 'snare', 'CLAP'); }
+          if (!hatHandled) {
+            if (st % 4 === 2) { playHat(t, v * 0.58, true, false); logDrum(46, 'hat', 'OHAT'); }
+            else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
+          }
         }
       } else if (dv === 'berlinRumble') {
         if (st === 0 && barCount % 8 === 0) { playCrash(t, v * 0.7); logDrum(49, 'perc', 'CRSH'); }
         if (!kickHandled && st % 4 === 0) { playRumbleKick(t, v * 1.05, stepDur); logDrum(36, 'kick', 'RMBL'); }
-        if (st === 4 || st === 12) { playClap(t, v * 0.72); logDrum(39, 'snare', 'CLAP'); }
-        if (st % 4 === 2) { playHat(t, v * 0.52, true, true); logDrum(46, 'hat', 'RIDE'); }
-        else { playHat(t, v * (st % 2 === 1 ? 0.30 : 0.18), false, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playClap(t, v * 0.72); logDrum(39, 'snare', 'CLAP'); }
+        if (!hatHandled) {
+          if (st % 4 === 2) { playHat(t, v * 0.52, true, true); logDrum(46, 'hat', 'RIDE'); }
+          else { playHat(t, v * (st % 2 === 1 ? 0.30 : 0.18), false, false); logDrum(42, 'hat', 'HAT'); }
+        }
       } else if (dv === 'melodicHouse') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.65); logDrum(49, 'perc', 'CRSH'); }
         if (!kickHandled && st % 4 === 0) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playClap(t, v * 0.78); logDrum(39, 'snare', 'CLAP'); }
-        if (st % 4 === 2) { playHat(t, v * 0.42, true, false); logDrum(46, 'hat', 'OHAT'); }
-        else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playClap(t, v * 0.78); logDrum(39, 'snare', 'CLAP'); }
+        if (!hatHandled) {
+          if (st % 4 === 2) { playHat(t, v * 0.42, true, false); logDrum(46, 'hat', 'OHAT'); }
+          else if (st % 2 === 1) { playHat(t, v * 0.24, false, false); logDrum(42, 'hat', 'HAT'); }
+        }
         if (st === 11 || (isFillBar && st === 14)) { playTom(t, v * 0.55, st === 11 ? 155 : 120); logDrum(45, 'perc', 'TOM'); }
       } else if (dv === 'trapFuture') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
         if (!kickHandled && (st === 0 || st === 10 || (barCount % 2 === 1 && st === 6))) { playKick(t, v * 1.02, 46); logDrum(36, 'kick', 'KICK'); }
-        if (st === 8) { playSnare(t, v * 0.92, 1850, 0.14); playClap(t, v * 0.85); logDrum(38, 'snare', 'SNR'); }
-        if (st >= 12 && isFillBar) {
-          // Rapid 32nd-note trap hi-hat roll!
-          playHat(t, v * 0.36, false, false);
-          playHat(t + stepDur * 0.5, v * 0.28, false, false);
-          logDrum(42, 'hat', 'ROLL');
-        } else if (st % 2 === 0 || st === 15) {
-          playHat(t, v * 0.32, st === 14, false);
-          logDrum(st === 14 ? 46 : 42, 'hat', st === 14 ? 'OHAT' : 'HAT');
+        if (!snareHandled && st === 8) { playSnare(t, v * 0.92, 1850, 0.14); playClap(t, v * 0.85); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled) {
+          if (st >= 12 && isFillBar) {
+            // Rapid 32nd-note trap hi-hat roll!
+            playHat(t, v * 0.36, false, false);
+            playHat(t + stepDur * 0.5, v * 0.28, false, false);
+            logDrum(42, 'hat', 'ROLL');
+          } else if (st % 2 === 0 || st === 15) {
+            playHat(t, v * 0.32, st === 14, false);
+            logDrum(st === 14 ? 46 : 42, 'hat', st === 14 ? 'OHAT' : 'HAT');
+          }
         }
       } else if (dv === 'techno909') {
         if (!kickHandled && st % 4 === 0) { playKick(t, v, 54); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playSnare(t, v * 0.8, 1750, 0.14); logDrum(38, 'snare', 'SNR'); }
-        if (st % 4 === 2) { playHat(t, v * 0.48, true, false); logDrum(46, 'hat', 'OHAT'); }
-        else if (st % 2 === 1) { playHat(t, v * 0.25, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playSnare(t, v * 0.8, 1750, 0.14); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled) {
+          if (st % 4 === 2) { playHat(t, v * 0.48, true, false); logDrum(46, 'hat', 'OHAT'); }
+          else if (st % 2 === 1) { playHat(t, v * 0.25, false, false); logDrum(42, 'hat', 'HAT'); }
+        }
       } else if (dv === 'industrial') {
         if (!kickHandled && st % 4 === 0) { playKick(t, v * 0.82, 60); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playMetallicClang(t, v * 0.9); logDrum(38, 'snare', 'CLNG'); }
-        if (st % 2 === 1) { playHat(t, v * 0.26, st % 4 === 3, true); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playMetallicClang(t, v * 0.9); logDrum(38, 'snare', 'CLNG'); }
+        if (!hatHandled && st % 2 === 1) { playHat(t, v * 0.26, st % 4 === 3, true); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'dnbBreak') {
         if (!kickHandled && (st === 0 || st === 10)) { playKick(t, v, 56); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12 || (st === 15 && barCount % 2 === 1)) { playSnare(t, v * 0.86, 1950, 0.13); logDrum(38, 'snare', 'SNR'); }
-        if (st % 2 === 0 || st === 7) { playHat(t, v * 0.4, st === 6, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12 || (st === 15 && barCount % 2 === 1))) { playSnare(t, v * 0.86, 1950, 0.13); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled && (st % 2 === 0 || st === 7)) { playHat(t, v * 0.4, st === 6, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'ukGarage') {
         if (!kickHandled && (st === 0 || st === 10)) { playKick(t, v * 0.92, 52); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playSnare(t, v * 0.78, 1600, 0.11); logDrum(38, 'snare', 'SNR'); }
-        if (st % 2 === 0 || st === 3 || st === 11) { playHat(t, v * 0.34, st === 6, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playSnare(t, v * 0.78, 1600, 0.11); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled && (st % 2 === 0 || st === 3 || st === 11)) { playHat(t, v * 0.34, st === 6, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'phonk') {
         if (!kickHandled && (st === 0 || st === 6 || st === 10)) { playKick(t, v, 46); logDrum(36, 'kick', 'KICK'); }
-        if (st === 8) { playSnare(t, v * 0.85, 1650, 0.15); logDrum(38, 'snare', 'SNR'); }
-        if (st % 2 === 0 || st === 15) { playHat(t, v * 0.35, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && st === 8) { playSnare(t, v * 0.85, 1650, 0.15); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled && (st % 2 === 0 || st === 15)) { playHat(t, v * 0.35, false, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'metalKit') {
         if (st === 0 && barCount % 4 === 0) { playCrash(t, v * 0.8); logDrum(49, 'perc', 'CRSH'); }
-        if (st === 4 || st === 12) { playMetallicClang(t, v * 0.7); playSnare(t, v * 0.6, 2100, 0.1); logDrum(38, 'snare', 'SNR'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playMetallicClang(t, v * 0.7); playSnare(t, v * 0.6, 2100, 0.1); logDrum(38, 'snare', 'SNR'); }
         if (isFillBar && st >= 12) { playTom(t, v * 0.6, 200 - (st - 12) * 22); logDrum(45, 'perc', 'TOM'); }
-        else if (st % 2 === 1) { playHat(t, v * 0.3, st === 14, true); logDrum(42, 'hat', 'HAT'); }
+        else if (!hatHandled && st % 2 === 1) { playHat(t, v * 0.3, st === 14, true); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'breakcore') {
         const h1 = Math.abs(Math.sin(barCount * 127.1 + st * 311.7) * 43758.5453) % 1;
         const h2 = Math.abs(Math.sin(barCount * 269.5 + st * 183.3) * 28001.8384) % 1;
         if (!kickHandled && (st === 0 || h1 < 0.20)) { playKick(t, v * 0.95, 50); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12 || h2 < 0.16) { playSnare(t, v * 0.85, 1750 + h1 * 500, 0.09); logDrum(38, 'snare', 'SNR'); }
-        if (h1 > 0.35) { playHat(t, v * 0.3, h2 > 0.8, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12 || h2 < 0.16)) { playSnare(t, v * 0.85, 1750 + h1 * 500, 0.09); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled && h1 > 0.35) { playHat(t, v * 0.3, h2 > 0.8, false); logDrum(42, 'hat', 'HAT'); }
       } else if (dv === 'boomBap') {
         if (!kickHandled && (st === 0 || st === 7 || st === 10 || (isFillBar && st === 14))) { playKick(t, v * 1.0, 44); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playSnare(t, v * 0.9, 1500, 0.16); logDrum(38, 'snare', 'SNR'); }
-        if (st % 2 === 0) { playHat(t, v * 0.3, false, false); logDrum(42, 'hat', 'HAT'); }
-        else if (st === 15) { playHat(t, v * 0.34, true, false); logDrum(46, 'hat', 'OHAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playSnare(t, v * 0.9, 1500, 0.16); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled) {
+          if (st % 2 === 0) { playHat(t, v * 0.3, false, false); logDrum(42, 'hat', 'HAT'); }
+          else if (st === 15) { playHat(t, v * 0.34, true, false); logDrum(46, 'hat', 'OHAT'); }
+        }
       } else if (dv === 'brushKit') {
         if (!kickHandled && (st === 0 || st === 8)) { playKick(t, v * 0.55, 42); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playSnare(t, v * 0.4, 900, 0.3); logDrum(38, 'snare', 'BRSH'); }
-        if (st % 2 === 1) { playHat(t, v * 0.12, false, false); logDrum(42, 'hat', 'HAT'); }
-        if (st === 14) { playSnare(t, v * 0.22, 1100, 0.42); logDrum(38, 'snare', 'SWRL'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playSnare(t, v * 0.4, 900, 0.3); logDrum(38, 'snare', 'BRSH'); }
+        if (!hatHandled && st % 2 === 1) { playHat(t, v * 0.12, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && st === 14) { playSnare(t, v * 0.22, 1100, 0.42); logDrum(38, 'snare', 'SWRL'); }
       } else if (dv === 'dembowKit') {
         if (!kickHandled && (st === 0 || st === 3 || st === 6 || st === 8 || st === 11 || st === 14)) { playKick(t, v * 0.95, 48); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playSnare(t, v * 0.55, 1250, 0.09); logDrum(37, 'snare', 'RIM'); }
-        if (st % 2 === 0) { playHat(t, v * 0.22, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playSnare(t, v * 0.55, 1250, 0.09); logDrum(37, 'snare', 'RIM'); }
+        if (!hatHandled && st % 2 === 0) { playHat(t, v * 0.22, false, false); logDrum(42, 'hat', 'HAT'); }
       } else {
         if (!kickHandled && (st === 0 || st === 7 || st === 10)) { playKick(t, v * (st === 0 ? 1 : 0.72), 48); logDrum(36, 'kick', 'KICK'); }
-        if (st === 4 || st === 12) { playSnare(t, v * 0.78, 1250, 0.16); logDrum(38, 'snare', 'SNR'); }
-        if (st % 2 === 0) { playHat(t, v * 0.26, false, false); logDrum(42, 'hat', 'HAT'); }
+        if (!snareHandled && (st === 4 || st === 12)) { playSnare(t, v * 0.78, 1250, 0.16); logDrum(38, 'snare', 'SNR'); }
+        if (!hatHandled && st % 2 === 0) { playHat(t, v * 0.26, false, false); logDrum(42, 'hat', 'HAT'); }
       }
     }
 

@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getActiveChords, getScaleNotes, getLeadMotif, leadNoteForCell, getEuclideanPattern, state } from './state.js?v=2.12.2';
+import { clamp, KEY_NAMES, getActiveChords, getScaleNotes, getLeadMotif, leadNoteForCell, getEuclideanPattern, state } from './state.js?v=2.13.0';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -260,106 +260,138 @@ export function buildMidiBytes(options) {
       : (defaultKickMap ? defaultKickMap.GROOVE : undefined);
     const kickHandled = kSpec !== undefined;
 
+    const sSpec = (state.drums.snareMap && state.drums.snareMap.GROOVE !== undefined)
+      ? state.drums.snareMap.GROOVE
+      : undefined;
+    const snareHandled = sSpec !== undefined;
+
+    const hSpec = (state.drums.hatMap && state.drums.hatMap.GROOVE !== undefined)
+      ? state.drums.hatMap.GROOVE
+      : undefined;
+    const hatHandled = hSpec !== undefined;
+
+    const emitMappedPiece = (spec, midiNote, velBase, durBase, bar, st) => {
+      const rate = Array.isArray(spec) ? spec[Math.min(bar, spec.length - 1)] : spec;
+      if (rate >= 16) {
+        const hits = rate / 16;
+        for (let h = 0; h < hits; h++) {
+          const n = typeof midiNote === 'function' ? midiNote(rate) : midiNote;
+          addNote(evs, ch, n, stemVel('drums', velBase * (h ? 0.9 : 1.0)), stepTick(bar, st) + Math.round((STEP_TICKS / hits) * h), STEP_TICKS * (durBase / hits), totalTicks);
+          count++;
+        }
+      } else if (rate && st % (16 / rate) === 0) {
+        const n = typeof midiNote === 'function' ? midiNote(rate) : midiNote;
+        hit(n, velBase, bar, st, durBase);
+      }
+    };
+
+    const mappedSnareMidi = dv === 'dembowKit' ? 37 : ((dv === 'berlinRumble' || dv === 'melodicHouse') ? 39 : 38);
+
     for (let bar = 0; bar < bars; bar++) {
       const isFillBar = (bar % 4 === 3);
       for (let st = 0; st < 16; st++) {
-        if (kickHandled) {
-          const kRate = Array.isArray(kSpec) ? kSpec[Math.min(bar, kSpec.length - 1)] : kSpec;
-          if (kRate >= 16) {
-            const hits = kRate / 16;
-            for (let h = 0; h < hits; h++) {
-              addNote(evs, ch, 36, stemVel('drums', h ? 0.9 : 1.0), stepTick(bar, st) + Math.round((STEP_TICKS / hits) * h), STEP_TICKS * (0.7 / hits), totalTicks);
-              count++;
-            }
-          } else if (kRate && st % (16 / kRate) === 0) {
-            hit(36, 1.0, bar, st, 0.75);
-          }
+        if (kickHandled) emitMappedPiece(kSpec, 36, 1.0, 0.7, bar, st);
+        if (snareHandled) emitMappedPiece(sSpec, mappedSnareMidi, 0.88, 0.65, bar, st);
+        if (hatHandled) {
+          emitMappedPiece(hSpec, (rate) => (rate <= 8 && (st % 4 === 2 || st === 14) ? 46 : 42), 0.52, 0.45, bar, st);
         }
         if (dv === 'festivalEDM') {
           if (st === 0 && bar % 4 === 0) hit(49, 0.85, bar, st, 2.0);
           if (isFillBar && st >= 12) {
-            hit(38, 0.72 + (st - 12) * 0.08, bar, st, 0.7);
+            if (!snareHandled) hit(38, 0.72 + (st - 12) * 0.08, bar, st, 0.7);
             hit(45 - (st - 12), 0.65, bar, st, 0.7);
           } else {
             if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
-            if (st === 4 || st === 12) { hit(39, 0.92, bar, st, 0.65); hit(38, 0.65, bar, st, 0.7); }
-            if (st % 4 === 2) hit(46, 0.72, bar, st, 1.3);
-            else if (st % 2 === 1) hit(42, 0.45, bar, st, 0.45);
+            if (!snareHandled && (st === 4 || st === 12)) { hit(39, 0.92, bar, st, 0.65); hit(38, 0.65, bar, st, 0.7); }
+            if (!hatHandled) {
+              if (st % 4 === 2) hit(46, 0.72, bar, st, 1.3);
+              else if (st % 2 === 1) hit(42, 0.45, bar, st, 0.45);
+            }
           }
         } else if (dv === 'berlinRumble') {
           if (st === 0 && bar % 8 === 0) hit(49, 0.7, bar, st, 2.0);
           if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.9);
-          if (st === 4 || st === 12) hit(39, 0.74, bar, st, 0.65);
-          if (st % 4 === 2) hit(46, 0.68, bar, st, 1.2);
-          else hit(42, st % 2 === 1 ? 0.52 : 0.36, bar, st, 0.45);
+          if (!snareHandled && (st === 4 || st === 12)) hit(39, 0.74, bar, st, 0.65);
+          if (!hatHandled) {
+            if (st % 4 === 2) hit(46, 0.68, bar, st, 1.2);
+            else hit(42, st % 2 === 1 ? 0.52 : 0.36, bar, st, 0.45);
+          }
         } else if (dv === 'melodicHouse') {
           if (st === 0 && bar % 4 === 0) hit(49, 0.65, bar, st, 2.0);
           if (!kickHandled && st % 4 === 0) hit(36, 0.96, bar, st, 0.75);
-          if (st === 4 || st === 12) hit(39, 0.78, bar, st, 0.65);
-          if (st % 4 === 2) hit(46, 0.58, bar, st, 1.15);
-          else if (st % 2 === 1) hit(42, 0.42, bar, st, 0.45);
+          if (!snareHandled && (st === 4 || st === 12)) hit(39, 0.78, bar, st, 0.65);
+          if (!hatHandled) {
+            if (st % 4 === 2) hit(46, 0.58, bar, st, 1.15);
+            else if (st % 2 === 1) hit(42, 0.42, bar, st, 0.45);
+          }
           if (st === 11 || (isFillBar && st === 14)) hit(45, 0.62, bar, st, 0.75);
         } else if (dv === 'trapFuture') {
           if (st === 0 && bar % 4 === 0) hit(49, 0.8, bar, st, 2.0);
           if (!kickHandled && (st === 0 || st === 10 || (bar % 2 === 1 && st === 6))) hit(36, 1.0, bar, st, 0.85);
-          if (st === 8) { hit(38, 0.92, bar, st, 0.75); hit(39, 0.82, bar, st, 0.65); }
-          if (st >= 12 && isFillBar) {
-            addNote(evs, ch, 42, stemVel('drums', 0.58), stepTick(bar, st), STEP_TICKS * 0.4, totalTicks);
-            addNote(evs, ch, 42, stemVel('drums', 0.48), stepTick(bar, st) + Math.round(STEP_TICKS * 0.5), STEP_TICKS * 0.4, totalTicks);
-            count += 2;
-          } else if (st % 2 === 0 || st === 15) {
-            hit(st === 14 ? 46 : 42, 0.54, bar, st, st === 14 ? 1.1 : 0.45);
+          if (!snareHandled && st === 8) { hit(38, 0.92, bar, st, 0.75); hit(39, 0.82, bar, st, 0.65); }
+          if (!hatHandled) {
+            if (st >= 12 && isFillBar) {
+              addNote(evs, ch, 42, stemVel('drums', 0.58), stepTick(bar, st), STEP_TICKS * 0.4, totalTicks);
+              addNote(evs, ch, 42, stemVel('drums', 0.48), stepTick(bar, st) + Math.round(STEP_TICKS * 0.5), STEP_TICKS * 0.4, totalTicks);
+              count += 2;
+            } else if (st % 2 === 0 || st === 15) {
+              hit(st === 14 ? 46 : 42, 0.54, bar, st, st === 14 ? 1.1 : 0.45);
+            }
           }
         } else if (dv === 'techno909') {
           if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
-          if (st === 4 || st === 12) { hit(38, 0.85, bar, st, 0.75); hit(39, 0.62, bar, st, 0.6); }
-          if (st % 4 === 2) hit(46, 0.68, bar, st, 1.3);
-          else if (st % 2 === 1) hit(42, 0.48, bar, st, 0.5);
+          if (!snareHandled && (st === 4 || st === 12)) { hit(38, 0.85, bar, st, 0.75); hit(39, 0.62, bar, st, 0.6); }
+          if (!hatHandled) {
+            if (st % 4 === 2) hit(46, 0.68, bar, st, 1.3);
+            else if (st % 2 === 1) hit(42, 0.48, bar, st, 0.5);
+          }
         } else if (dv === 'industrial') {
           if (!kickHandled && st % 4 === 0) hit(36, 1.0, bar, st, 0.75);
-          if (st === 4 || st === 12) { hit(38, 0.92, bar, st, 0.8); hit(39, 0.72, bar, st, 0.6); }
-          if (st % 2 === 1) hit(st % 4 === 3 ? 46 : 42, 0.58, bar, st, st % 4 === 3 ? 1.15 : 0.45);
+          if (!snareHandled && (st === 4 || st === 12)) { hit(38, 0.92, bar, st, 0.8); hit(39, 0.72, bar, st, 0.6); }
+          if (!hatHandled && st % 2 === 1) hit(st % 4 === 3 ? 46 : 42, 0.58, bar, st, st % 4 === 3 ? 1.15 : 0.45);
         } else if (dv === 'dnbBreak') {
           if (!kickHandled && (st === 0 || st === 10)) hit(36, 1.0, bar, st, 0.75);
-          if (st === 4 || st === 12 || (st === 15 && bar % 2 === 1)) hit(38, 0.9, bar, st, 0.75);
-          if (st % 2 === 0 || st === 7) hit(st === 6 ? 46 : 42, 0.58, bar, st, st === 6 ? 1.1 : 0.45);
+          if (!snareHandled && (st === 4 || st === 12 || (st === 15 && bar % 2 === 1))) hit(38, 0.9, bar, st, 0.75);
+          if (!hatHandled && (st % 2 === 0 || st === 7)) hit(st === 6 ? 46 : 42, 0.58, bar, st, st === 6 ? 1.1 : 0.45);
         } else if (dv === 'ukGarage') {
           if (!kickHandled && (st === 0 || st === 10)) hit(36, 0.95, bar, st, 0.75);
-          if (st === 4 || st === 12) { hit(38, 0.82, bar, st, 0.7); hit(39, 0.58, bar, st, 0.55); }
-          if (st % 2 === 0 || st === 3 || st === 11) hit(st === 6 ? 46 : 42, 0.55, bar, st, st === 6 ? 1.1 : 0.45);
+          if (!snareHandled && (st === 4 || st === 12)) { hit(38, 0.82, bar, st, 0.7); hit(39, 0.58, bar, st, 0.55); }
+          if (!hatHandled && (st % 2 === 0 || st === 3 || st === 11)) hit(st === 6 ? 46 : 42, 0.55, bar, st, st === 6 ? 1.1 : 0.45);
         } else if (dv === 'phonk') {
           if (!kickHandled && (st === 0 || st === 6 || st === 10)) hit(36, 1.0, bar, st, 0.8);
-          if (st === 8) { hit(38, 0.88, bar, st, 0.75); hit(39, 0.74, bar, st, 0.65); }
-          if (st % 2 === 0 || st === 15) hit(42, 0.56, bar, st, 0.45);
+          if (!snareHandled && st === 8) { hit(38, 0.88, bar, st, 0.75); hit(39, 0.74, bar, st, 0.65); }
+          if (!hatHandled && (st % 2 === 0 || st === 15)) hit(42, 0.56, bar, st, 0.45);
         } else if (dv === 'metalKit') {
           if (st === 0 && bar % 4 === 0) hit(49, 0.82, bar, st, 2.0);
-          if (st === 4 || st === 12) hit(38, 0.88, bar, st, 0.7);
+          if (!snareHandled && (st === 4 || st === 12)) hit(38, 0.88, bar, st, 0.7);
           if (isFillBar && st >= 12) hit(45 - (st - 12), 0.65, bar, st, 0.7);
-          else if (st % 2 === 1) hit(st === 14 ? 46 : 42, 0.48, bar, st, st === 14 ? 1.1 : 0.45);
+          else if (!hatHandled && st % 2 === 1) hit(st === 14 ? 46 : 42, 0.48, bar, st, st === 14 ? 1.1 : 0.45);
         } else if (dv === 'breakcore') {
           const h1 = Math.abs(Math.sin(bar * 127.1 + st * 311.7) * 43758.5453) % 1;
           const h2 = Math.abs(Math.sin(bar * 269.5 + st * 183.3) * 28001.8384) % 1;
           if (!kickHandled && (st === 0 || h1 < 0.20)) hit(36, 0.95, bar, st, 0.7);
-          if (st === 4 || st === 12 || h2 < 0.16) hit(38, 0.86, bar, st, 0.6);
-          if (h1 > 0.35) hit(h2 > 0.8 ? 46 : 42, 0.46, bar, st, h2 > 0.8 ? 1.0 : 0.4);
+          if (!snareHandled && (st === 4 || st === 12 || h2 < 0.16)) hit(38, 0.86, bar, st, 0.6);
+          if (!hatHandled && h1 > 0.35) hit(h2 > 0.8 ? 46 : 42, 0.46, bar, st, h2 > 0.8 ? 1.0 : 0.4);
         } else if (dv === 'boomBap') {
           if (!kickHandled && (st === 0 || st === 7 || st === 10 || (isFillBar && st === 14))) hit(36, 1.0, bar, st, 0.8);
-          if (st === 4 || st === 12) hit(38, 0.9, bar, st, 0.75);
-          if (st % 2 === 0) hit(42, 0.48, bar, st, 0.45);
-          else if (st === 15) hit(46, 0.52, bar, st, 1.0);
+          if (!snareHandled && (st === 4 || st === 12)) hit(38, 0.9, bar, st, 0.75);
+          if (!hatHandled) {
+            if (st % 2 === 0) hit(42, 0.48, bar, st, 0.45);
+            else if (st === 15) hit(46, 0.52, bar, st, 1.0);
+          }
         } else if (dv === 'brushKit') {
           if (!kickHandled && (st === 0 || st === 8)) hit(36, 0.6, bar, st, 0.7);
-          if (st === 4 || st === 12 || st === 14) hit(38, st === 14 ? 0.42 : 0.55, bar, st, 0.9);
-          if (st % 2 === 1) hit(42, 0.3, bar, st, 0.45);
+          if (!snareHandled && (st === 4 || st === 12 || st === 14)) hit(38, st === 14 ? 0.42 : 0.55, bar, st, 0.9);
+          if (!hatHandled && st % 2 === 1) hit(42, 0.3, bar, st, 0.45);
         } else if (dv === 'dembowKit') {
           if (!kickHandled && (st === 0 || st === 3 || st === 6 || st === 8 || st === 11 || st === 14)) hit(36, 0.95, bar, st, 0.75);
-          if (st === 4 || st === 12) hit(37, 0.65, bar, st, 0.55);
-          if (st % 2 === 0) hit(42, 0.4, bar, st, 0.45);
+          if (!snareHandled && (st === 4 || st === 12)) hit(37, 0.65, bar, st, 0.55);
+          if (!hatHandled && st % 2 === 0) hit(42, 0.4, bar, st, 0.45);
         } else {
           // lofi
           if (!kickHandled && (st === 0 || st === 7 || st === 10)) hit(36, st === 0 ? 1.0 : 0.74, bar, st, 0.75);
-          if (st === 4 || st === 12) hit(38, 0.8, bar, st, 0.75);
-          if (st % 2 === 0) hit(42, 0.46, bar, st, 0.45);
+          if (!snareHandled && (st === 4 || st === 12)) hit(38, 0.8, bar, st, 0.75);
+          if (!hatHandled && st % 2 === 0) hit(42, 0.46, bar, st, 0.45);
         }
       }
     }

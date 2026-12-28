@@ -1,14 +1,15 @@
-import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.12.2';
-import { MidiState } from './midi-viz.js?v=2.12.2';
-import { AudioEngine } from './audio-engine.js?v=2.12.2';
+import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.13.0';
+import { MidiState } from './midi-viz.js?v=2.13.0';
+import { AudioEngine } from './audio-engine.js?v=2.13.0';
 
 // =========================================================================
-// ANIMATED SCENES ENGINE v2.12.0 (3 PAINTED ANIME/LO-FI SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
+// ANIMATED SCENES ENGINE v2.12.2 (4 PAINTED ANIME/LO-FI/METAL SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
 // =========================================================================
 export const SCENES = [
   { id: 'lofi_room', name: 'Lo-Fi Synth Room (Painted)' },
   { id: 'midnight_drive', name: 'Midnight Highway Drift (Painted)' },
-  { id: 'orbital_cabin', name: 'Orbital Synth Cabin (Painted)' }
+  { id: 'orbital_cabin', name: 'Orbital Synth Cabin (Painted)' },
+  { id: 'hellfire_arena', name: 'Hellfire Metal Pit (Painted)' }
 ];
 
 export const SceneEngine = (() => {
@@ -20,9 +21,10 @@ export const SceneEngine = (() => {
     return entry;
   }
 
-  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.12.2');
-  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.12.2');
-  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.12.2');
+  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.13.0');
+  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.13.0');
+  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.13.0');
+  const artHell = loadArt('./assets/hellfire-arena.jpg?v=2.13.0');
 
   // Deterministic particle pools (zero per-frame GC churn)
   const rainDrops = Array.from({ length: 90 }, (_, i) => ({
@@ -45,6 +47,14 @@ export const SceneEngine = (() => {
     y: Math.abs((Math.sin(i * 47.3 + 4.1) * 19341.2817) % 1),
     z: 0.25 + ((i * 23) % 100) / 130,
     tw: i * 0.83
+  }));
+
+  const embers = Array.from({ length: 70 }, (_, i) => ({
+    x: 0.05 + (Math.abs((Math.sin(i * 43.7 + 2.1) * 31337.91) % 1) * 0.63),
+    y: 0.05 + (Math.abs((Math.sin(i * 61.3 + 0.7) * 29713.43) % 1) * 0.67),
+    spd: 0.14 + ((i * 31) % 100) / 280,
+    r: 1.0 + (i % 4) * 0.65,
+    phase: i * 1.13
   }));
 
   // Exact mapped coordinates on our 1344x756 painted Lo-Fi Synth Room artwork
@@ -832,6 +842,239 @@ export const SceneEngine = (() => {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // SCENE 4: PAINTED HELLFIRE METAL PIT (CYBERDEMON, LAVA DRUMS, SLAYER, MIDI KEYS)
+  // -------------------------------------------------------------------------
+  function renderHellfireArena(ctx, w, h, t, tel, speed, react, bright) {
+    const pal = state.palette;
+    const arr = Arrangement.getCurrent();
+    const isDrop = arr.name === 'DROP';
+    const curStep = MidiState.getPlayhead().step || 0;
+    const bassP = clamp(tel.bassSub * 0.85 + tel.kick * 0.45, 0, 1.4, 0);
+    const kickHit = tel.kick > 0.55 ? (tel.kick - 0.55) / 0.45 : 0;
+
+    ctx.fillStyle = pal.bg || '#080407';
+    ctx.fillRect(0, 0, w, h);
+
+    // Heavy-metal kick punch zoom + subtle screen micro-shake
+    const shakeX = kickHit > 0 ? Math.sin(t * 95) * w * 0.0038 * kickHit * react : 0;
+    const shakeY = kickHit > 0 ? Math.cos(t * 112) * h * 0.0042 * kickHit * react : 0;
+    const zoom = 1.036 + tel.kick * 0.016 * react + Math.sin(t * 0.45) * 0.004;
+    const tr = coverTransform(
+      artHell, w, h, zoom,
+      Math.sin(t * 0.4) * (w * 0.003) + shakeX,
+      Math.cos(t * 0.35) * (h * 0.0025) + shakeY
+    );
+    const { ix, iy, sw, sh, panX, panY, drawW, drawH } = tr;
+
+    // 1. Base painted illustration
+    if (artHell.ready) {
+      ctx.drawImage(artHell.img, panX, panY, drawW, drawH);
+    } else {
+      const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+      bgGrad.addColorStop(0, '#1a0608'); bgGrad.addColorStop(1, '#080407');
+      ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, w, h);
+    }
+
+    // 2. Volcanic Chasm Atmosphere (lava river glow, sky hell-lightning, rising embers)
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    // Undulating molten lava river glow (0.15..0.58, 0.52..0.70)
+    const lavaPulse = 0.22 + 0.08 * Math.sin(t * 2.1) + bassP * 0.24 * react;
+    const lavaG = ctx.createRadialGradient(ix(0.365), iy(0.61), sw(0.02), ix(0.365), iy(0.61), sw(0.24));
+    lavaG.addColorStop(0, `rgba(255, 165, 52, ${lavaPulse})`);
+    lavaG.addColorStop(0.5, `rgba(239, 68, 68, ${lavaPulse * 0.52})`);
+    lavaG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lavaG;
+    ctx.fillRect(ix(0.12), iy(0.46), sw(0.49), sh(0.26));
+
+    // DROP hell-lightning crimson/orange sky flash on heavy kicks
+    if (isDrop && tel.kick > 0.78) {
+      const fl = clamp((tel.kick - 0.76) * 0.9, 0, 0.36, 0);
+      const skyG = ctx.createRadialGradient(ix(0.38), iy(0.08), sw(0.02), ix(0.38), iy(0.18), sw(0.45));
+      skyG.addColorStop(0, `rgba(255, 190, 92, ${fl})`);
+      skyG.addColorStop(0.5, `rgba(239, 68, 68, ${fl * 0.55})`);
+      skyG.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = skyG;
+      ctx.fillRect(ix(0.04), iy(0.0), sw(0.65), sh(0.46));
+    }
+
+    // 3. Cyberdemon Live Musical Animation
+    // Flanking gothic pillar hellfire equalizer bars
+    const pillarBars = 6;
+    const drawPillarEQ = (xBase, yBot, sideSign) => {
+      for (let i = 0; i < pillarBars; i++) {
+        const f = i / (pillarBars - 1);
+        const srcLvl = f < 0.4 ? tel.bassSub : (f < 0.75 ? tel.mid : tel.high);
+        const mag = clamp(srcLvl * (0.65 + 0.55 * Math.sin(t * 7.5 + i * 1.15 + sideSign)) * react, 0.10, 1.0, 0.12);
+        const bx = ix(xBase + f * 0.052);
+        const bh = sh(0.26 * mag);
+        const bw = Math.max(2.5, sw(0.0055));
+        const g = ctx.createLinearGradient(bx, iy(yBot), bx, iy(yBot) - bh);
+        g.addColorStop(0, 'rgba(239, 68, 68, 0.65)');
+        g.addColorStop(0.6, 'rgba(249, 115, 22, 0.55)');
+        g.addColorStop(1, 'rgba(253, 224, 71, 0.25)');
+        ctx.fillStyle = g;
+        ctx.fillRect(bx, iy(yBot) - bh, bw, bh);
+      }
+    };
+    drawPillarEQ(0.082, 0.515, 0);
+    drawPillarEQ(0.582, 0.515, 2.1);
+
+    // Glowing crimson cyber-eyes (headbang shimmer synced to kick)
+    const eyeBob = Math.sin(((t * clamp(state.bpm, 40, 300, 136)) / 60) * Math.PI) * sh(0.003) * Math.min(1, 0.4 + tel.kick * 0.9);
+    const eyeR = sw(0.011 + tel.kick * 0.008 * react + tel.mid * 0.004 * react);
+    [[0.369, 0.161], [0.388, 0.162]].forEach(([ex, ey]) => {
+      const gx = ix(ex), gy = iy(ey) + eyeBob;
+      const eg = ctx.createRadialGradient(gx, gy, 0, gx, gy, eyeR);
+      eg.addColorStop(0, `rgba(255, 240, 210, ${clamp(0.75 + tel.kick * 0.25, 0, 1, 0.85)})`);
+      eg.addColorStop(0.35, `rgba(239, 68, 68, ${clamp(0.65 + tel.kick * 0.35, 0, 1, 0.7)})`);
+      eg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = eg;
+      ctx.beginPath(); ctx.arc(gx, gy, eyeR, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Chest plasma reactor core + pulsing shock rings
+    const coreX = ix(0.376), coreY = iy(0.272);
+    const coreR = sw(0.036 + bassP * 0.028 * react);
+    const cg = ctx.createRadialGradient(coreX, coreY, sw(0.004), coreX, coreY, coreR);
+    cg.addColorStop(0, 'rgba(255, 250, 210, 0.92)');
+    cg.addColorStop(0.32, `rgba(249, 115, 22, ${clamp(0.55 + tel.kick * 0.35, 0, 0.95, 0.65)})`);
+    cg.addColorStop(0.68, `rgba(220, 38, 38, ${clamp(0.28 + tel.bassSub * 0.26, 0, 0.65, 0.35)})`);
+    cg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(coreX, coreY, coreR, 0, Math.PI * 2); ctx.fill();
+
+    // Expanding reactor plasma ring on bass hits
+    const ringPhase = (t * (clamp(state.bpm, 40, 300, 136) / 60)) % 1;
+    if (bassP > 0.15 || isDrop) {
+      ctx.strokeStyle = `rgba(251, 146, 60, ${(1 - ringPhase) * clamp(0.18 + bassP * 0.42, 0, 0.65, 0.25)})`;
+      ctx.lineWidth = Math.max(1.2, sw(0.0022 * (1 - ringPhase * 0.6)));
+      ctx.beginPath(); ctx.arc(coreX, coreY, sw(0.014 + ringPhase * 0.055 * (0.65 + bassP * 0.5)), 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Twin Volcanic Hell-Drums pounding animation (alternating left/right on steps + kick/bassHit!)
+    const hitEnergy = clamp(Math.max(tel.kick, tel.bassHit || 0), 0, 1.3, 0);
+    const beatParity = Math.floor(curStep / 2) % 2;
+    const hellDrums = [
+      { cx: ix(0.256), cy: iy(0.495), active: beatParity === 0 ? 1.0 : 0.42, rx: sw(0.044), ry: sh(0.017) },
+      { cx: ix(0.492), cy: iy(0.467), active: beatParity === 1 ? 1.0 : 0.42, rx: sw(0.046), ry: sh(0.018) }
+    ];
+    hellDrums.forEach((d, idx) => {
+      const pwr = clamp(0.22 + hitEnergy * d.active * react, 0, 1.2, 0.25);
+      const flare = ctx.createRadialGradient(d.cx, d.cy, d.rx * 0.1, d.cx, d.cy, d.rx * (1.2 + pwr * 0.75));
+      flare.addColorStop(0, `rgba(254, 240, 138, ${clamp(0.32 + pwr * 0.48, 0, 0.88, 0.4)})`);
+      flare.addColorStop(0.48, `rgba(249, 115, 22, ${clamp(0.24 + pwr * 0.34, 0, 0.68, 0.3)})`);
+      flare.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = flare;
+      ctx.beginPath(); ctx.ellipse(d.cx, d.cy, d.rx * (1.25 + pwr * 0.75), d.ry * (2.4 + pwr * 1.4), 0, 0, Math.PI * 2); ctx.fill();
+
+      // Shockwave ellipse rising off the drumhead
+      const waveP = (t * (clamp(state.bpm, 40, 300, 136) / 60) + idx * 0.5) % 1;
+      ctx.strokeStyle = `rgba(253, 186, 116, ${(1 - waveP) * clamp(0.22 + pwr * 0.46, 0, 0.72, 0.3)})`;
+      ctx.lineWidth = Math.max(1.2, sw(0.0022));
+      ctx.beginPath();
+      ctx.ellipse(d.cx, d.cy - waveP * sh(0.032), d.rx * (0.65 + waveP * 1.25), d.ry * (0.65 + waveP * 1.25), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // Rising glowing embers across the volcanic chasm
+    const emberSpeedMul = (isDrop ? 1.85 : 1.0) * (0.65 + speed * 0.6 + tel.kick * 0.55);
+    for (let i = 0; i < embers.length; i++) {
+      const e = embers[i];
+      const pyFrac = (e.y - ((t * e.spd * 0.22 * emberSpeedMul + e.phase * 0.07) % 0.68) + 0.68) % 0.68;
+      const ex = ix(e.x + Math.sin(t * 2.1 + e.phase) * 0.015);
+      const ey = iy(0.05 + pyFrac);
+      const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 4.2 + e.phase));
+      const rad = Math.max(0.8, e.r * (w / 1280) * (1 + tel.kick * 0.45 * react));
+      ctx.fillStyle = i % 3 === 0 ? `rgba(254, 240, 138, ${0.72 * tw})` : `rgba(249, 115, 22, ${0.65 * tw})`;
+      ctx.beginPath(); ctx.arc(ex, ey, rad, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 4. Slayer Visor & Headphone Earcup Glow Pulse
+    const visorG = ctx.createRadialGradient(ix(0.722), iy(0.398), 0, ix(0.722), iy(0.398), sw(0.042 + tel.kick * 0.016 * react));
+    visorG.addColorStop(0, `rgba(251, 191, 36, ${0.28 + tel.mid * 0.25 * react})`);
+    visorG.addColorStop(0.55, `rgba(249, 115, 22, ${0.14 + tel.kick * 0.16 * react})`);
+    visorG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = visorG;
+    ctx.beginPath(); ctx.arc(ix(0.722), iy(0.398), sw(0.042 + tel.kick * 0.016 * react), 0, Math.PI * 2); ctx.fill();
+
+    const earG = ctx.createRadialGradient(ix(0.768), iy(0.366), sw(0.004), ix(0.768), iy(0.366), sw(0.032 + tel.kick * 0.018 * react));
+    earG.addColorStop(0, `rgba(249, 115, 22, ${0.22 + tel.kick * 0.34 * react})`);
+    earG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = earG;
+    ctx.beginPath(); ctx.arc(ix(0.768), iy(0.366), sw(0.032 + tel.kick * 0.018 * react), 0, Math.PI * 2); ctx.fill();
+
+    // Reactive drum pad glow on the synth console (right of keyboard)
+    const padG = ctx.createRadialGradient(ix(0.628), iy(0.722), sw(0.006), ix(0.628), iy(0.722), sw(0.056 + tel.kick * 0.024 * react));
+    padG.addColorStop(0, `rgba(249, 115, 22, ${0.24 + tel.kick * 0.42 * react})`);
+    padG.addColorStop(0.6, `rgba(239, 68, 68, ${0.12 + tel.bassSub * 0.22 * react})`);
+    padG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = padG;
+    ctx.beginPath(); ctx.arc(ix(0.628), iy(0.722), sw(0.056 + tel.kick * 0.024 * react), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 5. Foreground Console: Low-Hz Bass CRT Oscilloscope (crimson/amber tint)
+    const crtPal = {
+      primary: '#fb923c',
+      secondary: '#ef4444',
+      accent: '#fde047'
+    };
+    drawLowHzBassScope(
+      ctx,
+      ix(0.244),
+      iy(0.770),
+      sw(0.088),
+      sh(0.145),
+      -0.06,
+      t, tel, speed, react, crtPal, sw
+    );
+
+    // 6. Real MIDI-Lit Synth Keyboard (slanted perspective quad)
+    const activeMidiKeys = getLiveMidiKeys();
+    drawPerspectiveMidiKeys(
+      ctx,
+      [ix(0.398), iy(0.870)], // back-left
+      [ix(0.666), iy(0.768)], // back-right
+      [ix(0.666), iy(0.818)], // front-right
+      [ix(0.431), iy(0.935)], // front-left
+      17,
+      activeMidiKeys,
+      sw
+    );
+
+    // 7. 16-Step Red Console LED Chaser
+    for (let s = 0; s < 16; s++) {
+      const u = s / 15;
+      const lx = ix(0.382 + u * (0.562 - 0.382));
+      const ly = iy(0.770 + u * (0.710 - 0.770));
+      const on = curStep === s;
+      const r = sw(on ? 0.0075 : 0.003);
+      const col = on ? '#fde047' : '#ef4444';
+      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
+      g.addColorStop(0, hexToRgba(col, on ? 0.95 : 0.25));
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 8. Subtle Palette Mood Grading & Brightness Cap
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const tint = ctx.createLinearGradient(0, 0, w, h);
+    tint.addColorStop(0, hexToRgba(pal.primary || '#ef4444', 0.05 + tel.bassSub * 0.05 * react));
+    tint.addColorStop(1, hexToRgba(pal.accent || '#f97316', 0.04 + tel.kick * 0.04 * react));
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+
+    if (bright < 0.99) {
+      ctx.fillStyle = `rgba(2, 4, 10, ${clamp(1 - bright, 0, 0.62, 0.15)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+
   function renderScene(ctx, w, h, sceneId, t, tel) {
     if (!ctx || !Number.isFinite(w) || !Number.isFinite(h) || w < 2 || h < 2) return;
     const rawTel = tel || {};
@@ -852,6 +1095,8 @@ export const SceneEngine = (() => {
       renderMidnightDrive(ctx, w, h, safeT, safeTel, speed, react, bright);
     } else if (sceneId === 'orbital_cabin') {
       renderOrbitalCabin(ctx, w, h, safeT, safeTel, speed, react, bright);
+    } else if (sceneId === 'hellfire_arena') {
+      renderHellfireArena(ctx, w, h, safeT, safeTel, speed, react, bright);
     } else {
       renderLofiRoom(ctx, w, h, safeT, safeTel, speed, react, bright);
     }

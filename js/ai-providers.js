@@ -1,4 +1,4 @@
-import { AetherRelay } from './relay.js?v=2.12.2';
+import { AetherRelay } from './relay.js?v=2.13.0';
 
 // =========================================================================
 // MULTI-AI CONDUCTOR: CLOUD WATERFALL (HELIUM -> FLASH-LITE -> WORKERS AI) + BYOK + IMAGE-TO-VIBE
@@ -107,7 +107,7 @@ function buildSystemPrompt(aiGlslEnabled) {
 "atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf","vol":0,"mute":true},
 "fx":{"filter":0.3-0.95,"resonance":0-0.6,"reverb":0.2-0.9,"delay":0.1-0.7,"chorus":0-0.8,"phaser":0-0.8,"sidechain":0-0.85,"overdrive":0-0.7,"autoPan":0-0.7,"bitcrush":0-0.4,"vinyl":0,"rain":0},
 "palette":{"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"},
-"visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4${aiGlslEnabled ? ',"customShader":"optional WebGL1 GLSL ES 1.00 fragment shader"' : ''}}}
+"visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin"|"hellfire_arena","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4${aiGlslEnabled ? ',"customShader":"optional WebGL1 GLSL ES 1.00 fragment shader"' : ''}}}
 Rule: match perc.voice to the genre (e.g. bongoSync/woodblock/fingerSnap/tambourine/tablaTap/tapeClick/laserZap/metalPipe) and reserve phonkCowbell strictly for phonk/drift tracks.`;
 }
 

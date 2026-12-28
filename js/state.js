@@ -491,14 +491,14 @@ export const FX_KEYS = Object.keys(FX_RANGES);
 export const VALID_RATES = [2, 4, 8, 16, 32, 64];
 export const VALID_SECTIONS = ['GROOVE', 'BUILD', 'DROP', 'BREAKDOWN'];
 export const VALID_VISUAL_MODES = ['scene', 'procedural', 'world'];
-export const VALID_VISUAL_SCENES = ['lofi_room', 'midnight_drive', 'orbital_cabin'];
+export const VALID_VISUAL_SCENES = ['lofi_room', 'midnight_drive', 'orbital_cabin', 'hellfire_arena'];
 export const VALID_VISUAL_WORLDS = ['neon_rain', 'tunnel_pulse', 'liquid_plasma', 'cyber_grid', 'astral_void', 'fractal_core', 'deep_chamber'];
 
 export const VOICE_CATALOG = {
   drums: {
     label: 'Drums',
-    supports: { kickMap: true, customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
-    notes: 'kickMap controls per-section kick rate (2|4|8|16|32|64 or bar array); explicit BREAKDOWN entry plays kick-only in breakdowns.',
+    supports: { kickMap: true, snareMap: true, hatMap: true, customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'kickMap, snareMap, and hatMap control per-section rates (2|4|8|16|32|64 or bar array) in the active kit tone; explicit BREAKDOWN entries play only the mapped pieces in breakdowns.',
     voices: [
       { id: 'lofi', label: 'Lo-Fi Dusty Kit', tags: ['lofi', 'chill'] },
       { id: 'boomBap', label: 'Boom Bap 90s', tags: ['hiphop', 'lofi'] },
@@ -924,13 +924,13 @@ export function validateVibePatch(patch, opts) {
           const n = checkNum(`${stem}.density`, v, 0, 1);
           if (n !== null) { out.density = n; appliedFields.push(`${stem}.density`); }
         }
-      } else if (k === 'kickMap') {
+      } else if (k === 'kickMap' || k === 'snareMap' || k === 'hatMap') {
         if (stem !== 'drums') {
-          rejected.push({ field: `${stem}.kickMap`, value: v, reason: 'kickMap is only supported on drums.' });
+          rejected.push({ field: `${stem}.${k}`, value: v, reason: `${k} is only supported on drums.` });
         } else {
-          const rm = validateRateMap(v, `${stem}.kickMap`);
+          const rm = validateRateMap(v, `${stem}.${k}`);
           if (rm.rejected.length) rejected.push(...rm.rejected);
-          else { out.kickMap = rm.clean; appliedFields.push(`${stem}.kickMap`); }
+          else { out[k] = rm.clean; appliedFields.push(`${stem}.${k}`); }
         }
       } else if (k === 'rateMap') {
         if (stem !== 'arp') {

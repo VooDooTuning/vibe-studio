@@ -3,7 +3,7 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.12.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+const SYSTEM_PROMPT = `You are VibeStudio v2.13.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass","vol":0-1,"mute":false},
@@ -16,7 +16,7 @@ const SYSTEM_PROMPT = `You are VibeStudio v2.12.0 AI Conductor. Return ONLY vali
 "atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf","vol":0,"mute":true},
 "fx":{"filter":0.3-0.95,"resonance":0-0.6,"reverb":0.2-0.9,"delay":0.1-0.7,"chorus":0-0.8,"phaser":0-0.8,"sidechain":0-0.85,"overdrive":0-0.7,"autoPan":0-0.7,"bitcrush":0-0.4,"vinyl":0,"rain":0},
 "palette":{"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"},
-"visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}
+"visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin"|"hellfire_arena","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}
 Rule: pick perc.voice to match the genre (bongoSync/woodblock/fingerSnap/tambourine/tablaTap/tapeClick/laserZap/metalPipe/etc.) and reserve phonkCowbell strictly for phonk/drift.`;
 
 const VOICE_CATALOG_NOTE =
@@ -32,12 +32,12 @@ const VOICE_CATALOG_NOTE =
   'perc: shakerRim|bongoSync|woodblock|fingerSnap|tambourine|tablaTap|tapeClick|glitchClicks|tribalConga|riserHits|taiko|orchestraHit|scratchHit|laserZap|metalPipe|phonkCowbell (reserve phonkCowbell for phonk/drift); ' +
   'atmo: rain|subRumble|cyberCity|underwaterSonar|arcticWind|spaceshipHum|forestFloor|fireplace|oceanSurf (keep vol 0 / muted for clean electronic tracks). ' +
   'Visual worlds: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber. ' +
-  'Animated scenes (mode: "scene"): lofi_room|midnight_drive|orbital_cabin.';
+  'Animated scenes (mode: "scene"): lofi_room|midnight_drive|orbital_cabin|hellfire_arena.';
 
 const MCP_TOOLS = [
   {
     name: 'list_voices',
-    description: 'List the complete canonical menu of valid voices per stem (with labels, style tags, and supported live controls like kickMap, rateMap, euclidean, breathe, fade, density, customPatterns, polymeter), plus valid scales, progressions, FX ranges, visual scenes/worlds/warps/generators, and presets. Call this before picking unfamiliar voices so apply_vibe/set_stem never reject.',
+    description: 'List the complete canonical menu of valid voices per stem (with labels, style tags, and supported live controls like kickMap, snareMap, hatMap, rateMap, euclidean, breathe, fade, density, customPatterns, polymeter), plus valid scales, progressions, FX ranges, visual scenes/worlds/warps/generators, and presets. Call this before picking unfamiliar voices so apply_vibe/set_stem never reject.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
@@ -47,7 +47,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'apply_vibe',
-    description: 'Atomically validate and apply a complete or partial VibeStudio vibe JSON patch. Strict validation: if ANY field is invalid (wrong voice ID, unknown FX key, locked palette, failed GLSL shader), NOTHING is applied and a per-field rejected[] report is returned with validOptions. Supports stems (voice, vol, mute, density, kickMap, rateMap, euclidean, breathe), fx, sectionFX ({enabled, filterSweep, densityScale, fxThrow}), palette, visual, and customPatterns (with polymeter steps 4-32, per-step prob 0.05-1, ratchet 1-4). Pass immediate:true to skip bar-quantize delay. ' + VOICE_CATALOG_NOTE,
+    description: 'Atomically validate and apply a complete or partial VibeStudio vibe JSON patch. IMPORTANT: stems are FLAT keys inside vibe ({vibe:{drums:{...}, bass:{...}}}) — NEVER nest under a "stems" key! Strict validation: if ANY field is invalid (wrong voice ID, unknown FX key, locked palette, failed GLSL shader), NOTHING is applied and a per-field rejected[] report is returned. Supports stems (voice, vol, mute, density, kickMap, snareMap, hatMap, rateMap, euclidean, breathe), fx, sectionFX ({enabled, filterSweep, densityScale, fxThrow}), palette, visual, and customPatterns ({stem:{enabled, locked, bars:1|2, steps:4-32, notes:[{step, midi, dur, vel, prob, ratchet, drumType?}]}}). Note: omitting customPatterns resets them to {}; use set_stem for small tweaks. Pass immediate:true to skip bar-quantize delay. ' + VOICE_CATALOG_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -74,7 +74,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'set_stem',
-    description: 'Atomically validate and update voice, volume (0-1), mute, solo, density, breathe LFO ({depth: 0-0.9, bars: 0.5-32} or null), Euclidean rhythm on perc/arp ({hits, steps: 2-32, rot?} or null), kickMap on drums, or rateMap on arp. BREAKDOWN kickMap rule (Option B): BREAKDOWN stays drums-out by default; if drums.kickMap explicitly defines BREAKDOWN, ONLY the kick plays in breakdowns at that mapped rate while snare/hats/bass stay out. ' + VOICE_CATALOG_NOTE,
+    description: 'Atomically validate and update voice, volume (0-1), mute, solo, density, breathe LFO ({depth: 0-0.9, bars: 0.5-32} or null), Euclidean rhythm on perc/arp ({hits, steps: 2-32, rot?} or null), kickMap/snareMap/hatMap on drums, or rateMap on arp. BREAKDOWN rule (Option B): BREAKDOWN stays drums-out by default; if drums.kickMap/snareMap/hatMap explicitly defines BREAKDOWN, ONLY those mapped pieces play in breakdowns at their mapped rate while unmapped pieces and bass stay out. ' + VOICE_CATALOG_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -87,6 +87,14 @@ const MCP_TOOLS = [
         kickMap: {
           type: ['object', 'null'],
           description: 'Drums stem only: per-section kick rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array). Explicit BREAKDOWN plays kick-only in breakdowns. Pass null to clear.'
+        },
+        snareMap: {
+          type: ['object', 'null'],
+          description: 'Drums stem only: per-section snare rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array). Fires in active kit tone (metalKit keeps clang); suppresses built-in snare in mapped sections. Pass null to clear.'
+        },
+        hatMap: {
+          type: ['object', 'null'],
+          description: 'Drums stem only: per-section hi-hat rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array). Suppresses built-in hats in mapped sections. Pass null to clear.'
         },
         rateMap: {
           type: ['object', 'null'],
@@ -132,7 +140,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'set_visuals',
-    description: 'Atomically validate and update visuals (mode: scene|procedural|world, scene: lofi_room|midnight_drive|orbital_cabin, warp: 0-5, generator: 0-5, world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings). Custom GLSL shaders (visual.customShader) are synchronously compiled & validated BEFORE applying — a compile error rejects atomically and returns the exact GLSL error instead of silently rolling back.',
+    description: 'Atomically validate and update visuals (mode: scene|procedural|world, scene: lofi_room|midnight_drive|orbital_cabin|hellfire_arena, warp: 0-5, generator: 0-5, world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings). Custom GLSL shaders (visual.customShader) are synchronously compiled & validated BEFORE applying — a compile error rejects atomically and returns the exact GLSL error instead of silently rolling back.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -428,7 +436,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.8.3',
+        version: '2.9.0',
         aiEngine: env.GEMINI_API_KEY ? `gemini:${env.GEMINI_MODEL || 'gemini-helium'}` : (env.AI ? 'workers-ai' : 'none'),
         aiWaterfall: waterfall,
         multimodal: Boolean(env.GEMINI_API_KEY),
@@ -519,7 +527,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.8.3',
+          version: '2.9.0',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -658,8 +666,16 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.8.3' },
-            instructions: 'You are connected to a live VibeStudio browser synthesizer. Call list_voices to inspect exact voice IDs and capabilities, and get_session_state to inspect the current vibe. All mutation tools (apply_vibe, set_stem, fade_stem, set_fx, set_visuals, load_preset) validate atomically and return a per-field appliedFields/rejected report — zero silent no-ops. For bar-quantized swaps while playing, check scheduled:"next_bar" (or pass immediate:true).'
+            serverInfo: { name: 'aether-studio-mcp', version: '2.9.0' },
+            instructions:
+              'You are connected to a live VibeStudio browser synthesizer. Call list_voices (includes full producerGuide & voice IDs) and get_session_state first. ' +
+              'ALL mutation tools validate atomically and return appliedFields/rejected — if rejected is non-empty, NOTHING was applied; fix and resend. Bar-quantized swaps return the old vibe name immediately; wait 5-15s and verify with get_session_state (or pass immediate:true). ' +
+              'PRODUCER PLAYBOOK — ' +
+              'MIX & GAIN: Run 4-7 stems active (up to 8 for dense metal/EDM; all 9 = mud unless disciplined; sparse is a sound). Proven vols: drums 0.8-0.95 (0.66-0.74 bg), bass 0.85-1.0, chords 0.3-0.6, lead 0.5-0.8, arp 0.4-1.0, bells 0.1-0.45, choir 0.25-0.5, perc 0.2-0.5, atmo 0.3-0.5 (keep atmo/vinyl/rain 0 for clean club/EDM/rap). Mud = chords+choir+atmo all >0.5 with reverb >0.6. Punch = bass ~1.0, sidechain 0.4-0.6, filter 0.55-0.7. ' +
+              'VOICES & FX: Go-to pairings: metalKit+djentBass (metal/DOOM), phonk+clippedPhonk808 (dark phonk), berlinRumble+rollingTrance (techno), boomBap+uprightBass+rhodes (lofi), festivalEDM+offbeatEDM+supersaw+edmVocalChops (EDM), dnbBreak+reese+lofiKeysArp (liquid DnB), techno909+fmBass+tapeBrass+vocoderChords (synthwave), rhodes+angelicAhh+handpan+oceanSurf/fireplace (ambient). tubularBell is quiet (0.08-0.2 seasoning); orchestraHit is loud (accent, not bed); phonkCowbell strictly for phonk/drift; acidSeq & synthGuitar cut hard (density 0.5-0.8); slow/floating vibes use rhodes (never futureSwell). Dirt that breathes: overdrive 0.55-0.72 + bitcrush 0.22-0.28 + filter ~0.6 (OD+bitcrush both >0.7 eats bass). Haze: reverb 0.55-0.68 + delay 0.3-0.55. Phaser 0.5-0.62 smears unison hits into a phasey wash deliberately. ' +
+              'MOVEMENT: Swing 0-0.02 metal/techno, 0.05-0.06 phonk/lofi, up to 0.18 funk (metal never swings). kickMap/snareMap/hatMap (drums) and rateMap (arp) map {GROOVE,BUILD,DROP,BREAKDOWN}->2|4|8|16|32|64 or per-bar arrays; BREAKDOWN is drums-out unless a piece is explicitly mapped there (plays only mapped pieces). Combine kickMap:32 + snareMap:32 for native unison blast beats, or hatMap:{BUILD:16} for rolls. Euclidean on perc/arp: start {3,8} or {5,16}. breathe {depth:0.2-0.35, bars:8-16} on bells/chords/atmo for slow swells. sectionFX {filterSweep:0.7-0.8, densityScale:0.65-0.75, fxThrow:0.7-0.8} makes drumless/ambient vibes build & drop. Prefer fade_stem (4-8 bars) over hard cuts. transport_control "section" restarts the named section. ' +
+              'DAW customPatterns: Default to the generator (sections, kit maps, unison blast beats & evolution live there). Hand-write customPatterns when needed (polymeter steps 4-32, exact motifs, prob/ratchets) and set locked:true so mutate/longEvolution will not re-roll them. Note: a drums customPattern replaces the generated drum block (ignores sections & kit maps); max 2 bars (32 steps). ' +
+              'ROOKIE MISTAKES TO AVOID: (1) Stems are FLAT keys inside {vibe:{drums:..., bass:...}} — NEVER nest under a "stems" key. (2) Any apply_vibe omitting customPatterns resets them to {} — re-include them or use set_stem. (3) Match visual scene to genre (lofi_room, midnight_drive, orbital_cabin, hellfire_arena) or worlds (neon_rain, fractal_core, etc.) with 4-hex dark-bg palette. (4) NEVER call export_midi unless the user explicitly asks. (5) Respect user-locked stems/patterns and protected presets; jam like a producer (1-2 deliberate changes at a time, let bars play out).'
           }
         }, 200);
       }

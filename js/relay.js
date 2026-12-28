@@ -1,11 +1,11 @@
 import {
   clamp, PRESETS, PROGRESSION_LIST, SCALES, FX_RANGES, VOICE_CATALOG, STEM_KEYS,
   getActiveChords, chordSymbol, generateChaosVibe, validateVibePatch, state, Arrangement
-} from './state.js?v=2.12.2';
-import { AudioEngine } from './audio-engine.js?v=2.12.2';
-import { VisualEngine } from './visuals.js?v=2.12.2';
-import { exportMidiFile } from './midi-export.js?v=2.12.2';
-import { DawEditor } from './daw-editor.js?v=2.12.2';
+} from './state.js?v=2.13.0';
+import { AudioEngine } from './audio-engine.js?v=2.13.0';
+import { VisualEngine } from './visuals.js?v=2.13.0';
+import { exportMidiFile } from './midi-export.js?v=2.13.0';
+import { DawEditor } from './daw-editor.js?v=2.13.0';
 
 // =========================================================================
 // CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + GUEST VIEW-ONLY + AGENT API (v2.8.2)
@@ -242,7 +242,73 @@ export const AetherRelay = (() => {
         visualWorlds: VisualEngine.WORLDS,
         visualWarps: VisualEngine.WARPS.map((name, id) => ({ id, name })),
         visualGenerators: VisualEngine.GENS.map((name, id) => ({ id, name })),
-        presets: PRESETS.map(p => ({ id: p.id, vibeName: p.vibeName, bpm: p.bpm }))
+        presets: PRESETS.map(p => ({ id: p.id, vibeName: p.vibeName, bpm: p.bpm })),
+        producerGuide: {
+          mixAndGain: {
+            activeStems: 'Run 4-7 stems active (up to 8 for dense metal/EDM; all 9 at once = mud unless vols are disciplined). Sparse is a sound.',
+            volRanges: {
+              drums: '0.80-0.95 (0.66-0.74 as background)',
+              bass: '0.85-1.0',
+              chords: '0.30-0.60',
+              lead: '0.50-0.80',
+              arp: '0.40-1.0',
+              bells: '0.10-0.45',
+              choir: '0.25-0.50',
+              perc: '0.20-0.50',
+              atmo: '0.30-0.50 (keep 0 / muted for clean club/EDM/rap)'
+            },
+            mudRule: 'chords + choir + atmo all >0.5 with reverb >0.6 = mud.',
+            punchRule: 'bass anchored near 1.0, sidechain 0.4-0.6, filter 0.55-0.7 leaves headroom.'
+          },
+          voiceQuirksAndPairings: {
+            goToPairings: [
+              'metalKit + djentBass (tech-metal / DOOM)',
+              'phonk + clippedPhonk808 (dark phonk)',
+              'berlinRumble + rollingTrance (techno)',
+              'boomBap + uprightBass + rhodes (lofi)',
+              'festivalEDM + offbeatEDM + supersaw + edmVocalChops (EDM)',
+              'dnbBreak + reese + lofiKeysArp (liquid DnB)',
+              'techno909 + fmBass + tapeBrass + vocoderChords (synthwave)',
+              'drumless/ambient: rhodes + angelicAhh + handpan + oceanSurf or fireplace'
+            ],
+            quirks: [
+              'tubularBell is quiet (0.08-0.2 seasoning, not a layer)',
+              'orchestraHit is loud (1.0 works as an accent, not a bed)',
+              'phonkCowbell cuts hard — reserve strictly for phonk/drift',
+              'acidSeq and synthGuitar cut hard — budget density 0.5-0.8',
+              'slow/floating vibes: use rhodes chords, never futureSwell'
+            ],
+            fxStacks: [
+              'dirt that breathes: overdrive 0.55-0.72 + bitcrush 0.22-0.28 + filter ~0.6 (OD+bitcrush both >0.7 eats bass)',
+              'haze: reverb 0.55-0.68 + delay 0.30-0.55',
+              'phaser 0.50-0.62 smears unison hits into a phasey wash (use deliberately)'
+            ]
+          },
+          movementAndArrangement: {
+            swing: '0-0.02 metal/techno (metal never swings), 0.05-0.06 phonk/lofi, up to ~0.18 funk/UKG',
+            kickMap: '{GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar arrays like [32,16,32,8]. BREAKDOWN is drums-out unless explicitly mapped.',
+            snareMap: 'Same per-section/per-bar rate map for snare (fires in active kit tone; metalKit keeps clang layer). Combine kickMap:32 + snareMap:32 for native unison blast beats with full section awareness!',
+            hatMap: 'Same per-section/per-bar rate map for hi-hats (e.g. hatMap:{BUILD:16} for hat rolls, or hatMap:{DROP:64} over blast beats).',
+            rateMap: 'Same per-section/per-bar rate map for arp.',
+            euclidean: 'On perc/arp: start with {hits:3, steps:8} or {hits:5, steps:16}.',
+            breathe: '{depth: 0.2-0.35, bars: 8-16} on bells/chords/atmo for slow organic swells.',
+            sectionFX: '{enabled:true, filterSweep:0.7-0.8, densityScale:0.65-0.75, fxThrow:0.7-0.8} is THE lever that makes drumless/ambient vibes build and drop.',
+            fadesAndEvolution: 'Prefer fade_stem over 4-8 bars instead of hard volume cuts. longEvolution drifts densities/FX/palette — lock anything that must not wander. transport_control "section" restarts the target section; sections cycle automatically.'
+          },
+          customPatternsSchema: {
+            whenToUse: 'Default to the generator (sections, kickMap/snareMap/hatMap unison blast beats & hat rolls, and evolution all live there). Hand-write customPatterns for polymeter (steps 4-32), exact motifs, or per-step prob/ratchets.',
+            tradeoffs: 'A drums customPattern replaces the entire generated drum block (ignores sections & kit maps). Max 2 bars (32 steps). Always set locked:true or mutate/longEvolution will re-roll it.',
+            shape: '{ "<stem>": { "enabled": true, "locked": true, "bars": 1|2, "steps": 4..32, "notes": [{ "step": 0..31, "midi": 36..84, "dur": 0.5..16, "vel": 0.2..1.2, "prob": 0.05..1, "ratchet": 1..4, "drumType": "kick|snare|hat|openHat|clap|tom|crash|perc (drums only)" }] } }'
+          },
+          rookieMistakes: [
+            'Nesting stems under a "stems" key in apply_vibe — stems are FLAT keys inside {vibe:{drums:..., bass:...}}.',
+            'Trusting instant read-back after bar-quantized apply_vibe — wait 5-15s and verify with get_session_state (or pass immediate:true).',
+            'Omitting customPatterns in apply_vibe resets them to {} — re-include them or use set_stem for small tweaks.',
+            'Calling export_midi unasked — NEVER export .mid unless the user explicitly requests it.',
+            'Overwriting user-locked stems/patterns or protected presets — respect locks and jam 1-2 deliberate changes at a time.'
+          ],
+          visualsEtiquette: 'Match Animated Set to genre: lofi_room (lofi/chill), midnight_drive (synthwave/drive), orbital_cabin (ambient/techno), hellfire_arena (metal/DOOM/dark trap); worlds (neon_rain, fractal_core, etc.) for abstract. Keep palette bg dark. Suffix original compositions "(YourName\'s Version)".'
+        }
       };
     }
 
@@ -375,7 +441,7 @@ export const AetherRelay = (() => {
         };
       }
       const stemPatch = {};
-      const allowedStemArgs = ['voice', 'vol', 'mute', 'density', 'kickMap', 'rateMap', 'euclidean', 'breathe'];
+      const allowedStemArgs = ['voice', 'vol', 'mute', 'density', 'kickMap', 'snareMap', 'hatMap', 'rateMap', 'euclidean', 'breathe'];
       for (const k of Object.keys(a)) {
         if (k === 'stem' || k === 'solo') continue;
         stemPatch[k] = a[k];
@@ -396,6 +462,14 @@ export const AetherRelay = (() => {
       if (Object.prototype.hasOwnProperty.call(clean, 'kickMap')) {
         if (clean.kickMap === null) delete state[stem].kickMap;
         else state[stem].kickMap = clean.kickMap;
+      }
+      if (Object.prototype.hasOwnProperty.call(clean, 'snareMap')) {
+        if (clean.snareMap === null) delete state[stem].snareMap;
+        else state[stem].snareMap = clean.snareMap;
+      }
+      if (Object.prototype.hasOwnProperty.call(clean, 'hatMap')) {
+        if (clean.hatMap === null) delete state[stem].hatMap;
+        else state[stem].hatMap = clean.hatMap;
       }
       if (Object.prototype.hasOwnProperty.call(clean, 'rateMap')) {
         if (clean.rateMap === null) delete state[stem].rateMap;
@@ -476,7 +550,20 @@ export const AetherRelay = (() => {
 
     if (tool === 'set_visuals') {
       const patch = {};
-      if (a.visual !== undefined) patch.visual = a.visual;
+      if (a.visual !== undefined) {
+        patch.visual = Object.assign({}, a.visual);
+      } else {
+        // Also accept flat visual keys (e.g. { mode: 'scene', scene: 'lofi_room' }) just like set_fx
+        const flatVisKeys = ['mode', 'scene', 'world', 'warp', 'generator', 'speed', 'reactivity', 'maxBrightness', 'customShader', 'autoVj', 'quality'];
+        const flatVis = {};
+        for (const k of flatVisKeys) {
+          if (a[k] !== undefined) flatVis[k] = a[k];
+        }
+        if (Object.keys(flatVis).length) patch.visual = flatVis;
+      }
+      if (patch.visual && patch.visual.scene !== undefined && patch.visual.mode === undefined) {
+        patch.visual.mode = 'scene';
+      }
       if (a.palette !== undefined) patch.palette = a.palette;
       const val = validateVibePatch(patch, { paletteLocked: state.paletteLocked });
       if (val.normalized.visual && val.normalized.visual.customShader !== undefined) {
@@ -690,7 +777,7 @@ export const AetherRelay = (() => {
   function init() {
     // Expose clean browser-agent API for Claude-in-Chrome / Gemini / Antigravity
     const api = {
-      version: '2.8.3',
+      version: '2.9.0',
       listVoices: () => executeTool('list_voices'),
       getState: () => executeTool('get_session_state'),
       applyVibe: (vibe, opts) => executeTool('apply_vibe', Object.assign({ vibe }, opts || {})),

@@ -4,6 +4,21 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-28, by Neon (Antigravity), v2.13.0 + Worker v2.9.0
+
+22. **v2.13.0 + Worker v2.9.0 — Hellfire Metal Pit Set (`hellfire_arena`), Kit-Map Family (`snareMap` + `hatMap`), and MCP Producer Playbook (deployed Pages + Worker v2.9.0):**
+    - **4th Painted Animated Set: Hellfire Metal Pit (`hellfire_arena`, `js/scenes.js`, `assets/hellfire-arena.jpg`):**
+      - Original 16:9 dark retro-anime heavy-metal illustration (1344×756, 195.7 KB) featuring a horned Cyberdemon over twin volcanic drum monoliths, molten lava chasm, gothic iron pillars, and an olive-armored space marine slayer at an obsidian synth console.
+      - Live 60fps overlays: Cyberdemon glowing crimson eyes with beat headbob, chest plasma reactor core + expanding pulse rings, alternating left/right shockwave bursts on twin lava hell-drums (`kick` + `bassHit`), flanking pillar hellfire EQ bars, rising volcanic embers, `DROP` hell-lightning flashes, slayer visor & headphone aura, reactive drum pad glow, crimson/amber low-Hz bass CRT oscilloscope, perspective MIDI-lit synth keyboard (`MidiState.events`), and 16-step red console LED chaser.
+    - **Generalized Kit-Map Family (`snareMap` + `hatMap` alongside `kickMap` — `js/audio-engine.js`, `js/state.js`, `js/ui.js`, `js/midi-export.js`, `js/relay.js`, `worker/src/index.js`):**
+      - Shared `runDrumRateMap` helper drives `kickMap`, `snareMap`, and `hatMap` (`2|4|8|16|32|64` or per-bar arrays) across all 15 drum kits in each kit's own tone (`metalKit` keeps its clang + snare layer; built-in snare/hat hits suppressed when mapped, zero doubling). Enables native unison blast beats (`kickMap: 32 + snareMap: 32`), offset maps, and `BUILD` hat rolls with full section awareness.
+      - Option B `BREAKDOWN` parity: stays drums-out by default; explicit `BREAKDOWN` entries in `kickMap`/`snareMap`/`hatMap` play only those mapped pieces while unmapped pieces, toms, crash, and bass stay silent.
+      - Full parity in `VOICE_CATALOG.drums.supports`, `validateVibePatch` (atomic rejection + `validOptions`), `applyVibeObject` stale-map clearing, `set_stem`/`apply_vibe`, Worker MCP schemas, and `.mid` export.
+      - Scope audit: crash hits and 4-bar tom fills remain kit character; the `BUILD` snare ramp is bypassed whenever `snareMap.BUILD` is set.
+    - **MCP Producer Playbook & `set_visuals` Scene Fix (`worker/src/index.js`, `js/relay.js`):**
+      - Distilled Muse's live-producing lessons (widened to **4–7 active stems** and multi-genre Voice Pack 2 pairings across metal/DOOM, phonk, techno, lo-fi, EDM, liquid DnB, synthwave, and ambient) into MCP `initialize.instructions` and structured `list_voices.producerGuide` (with exact `customPatterns` note schema and `apply_vibe` flat-key warning).
+      - Fixed `set_visuals` in `js/relay.js` to accept flat visual keys (e.g. `{ mode: 'scene', scene: 'lofi_room' }`) in addition to nested `{ visual: {...} }`, auto-setting `mode: 'scene'` when `scene` is passed without `mode`.
+
 ## Done — 2026-12-28, by Neon (Antigravity), v2.12.2 + Worker v2.8.3
 
 21. **v2.12.2 + Worker v2.8.3 — Fast Gemini Waterfall, Per-Tier Timeouts, 503 Cooldown & Model Toast Badge (`worker/src/index.js`, `js/ai-providers.js`, `js/ui.js`, `index.html`):**

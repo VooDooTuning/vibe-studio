@@ -3,14 +3,14 @@ import {
   getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.12.2';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.12.2';
-import { AudioEngine } from './audio-engine.js?v=2.12.2';
-import { VisualEngine } from './visuals.js?v=2.12.2';
-import { MidiVisualizer } from './midi-viz.js?v=2.12.2';
-import { exportMidiFile } from './midi-export.js?v=2.12.2';
-import { AetherRelay } from './relay.js?v=2.12.2';
-import { DawEditor } from './daw-editor.js?v=2.12.2';
+} from './state.js?v=2.13.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.13.0';
+import { AudioEngine } from './audio-engine.js?v=2.13.0';
+import { VisualEngine } from './visuals.js?v=2.13.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.13.0';
+import { exportMidiFile } from './midi-export.js?v=2.13.0';
+import { AetherRelay } from './relay.js?v=2.13.0';
+import { DawEditor } from './daw-editor.js?v=2.13.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -287,11 +287,13 @@ export const UI = (() => {
       if (obj[k]) {
         state[k] = Object.assign({}, state[k], obj[k]);
         if (k === 'drums' && (!Object.prototype.hasOwnProperty.call(obj[k], 'kickMap') || obj[k].kickMap === null)) delete state.drums.kickMap;
+        if (k === 'drums' && (!Object.prototype.hasOwnProperty.call(obj[k], 'snareMap') || obj[k].snareMap === null)) delete state.drums.snareMap;
+        if (k === 'drums' && (!Object.prototype.hasOwnProperty.call(obj[k], 'hatMap') || obj[k].hatMap === null)) delete state.drums.hatMap;
         if (k === 'arp' && (!Object.prototype.hasOwnProperty.call(obj[k], 'rateMap') || obj[k].rateMap === null)) delete state.arp.rateMap;
         if ((k === 'perc' || k === 'arp') && ((!Object.prototype.hasOwnProperty.call(obj[k], 'euclidean') && obj.vibeName) || obj[k].euclidean === null)) delete state[k].euclidean;
         if (((!Object.prototype.hasOwnProperty.call(obj[k], 'breathe') && obj.vibeName) || obj[k].breathe === null)) delete state[k].breathe;
       } else if (obj.vibeName) {
-        if (k === 'drums') delete state.drums.kickMap;
+        if (k === 'drums') { delete state.drums.kickMap; delete state.drums.snareMap; delete state.drums.hatMap; }
         if (k === 'arp') { delete state.arp.rateMap; delete state.arp.euclidean; }
         if (k === 'perc') delete state.perc.euclidean;
         delete state[k].breathe;
@@ -1461,7 +1463,7 @@ Reply ONLY with a valid JSON object (no extra explanation) using these valid opt
 - atmo.voice: "rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf" (keep mute:true, vol:0 for clean electronic tracks)
 - fx: filter(0.08-1), resonance(0-1), reverb(0-1), delay(0-0.85), chorus(0-1), phaser(0-1), sidechain(0-1), overdrive(0-1), autoPan(0-1), bitcrush(0-1), vinyl(0 for clean), rain(0 for clean)
 - palette: {"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"}
-- visual: {"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin","warp":0-5,"generator":0-5,"world":"neon_rain"|"tunnel_pulse"|"liquid_plasma"|"cyber_grid"|"astral_void"|"fractal_core"|"deep_chamber","speed":0.3-1.6,"reactivity":0.6-1.5}`;
+- visual: {"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin"|"hellfire_arena","warp":0-5,"generator":0-5,"world":"neon_rain"|"tunnel_pulse"|"liquid_plasma"|"cyber_grid"|"astral_void"|"fractal_core"|"deep_chamber","speed":0.3-1.6,"reactivity":0.6-1.5}`;
     }
 
     function extractPastedVibeJson(rawText) {
