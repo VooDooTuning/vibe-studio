@@ -1,6 +1,6 @@
-import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.14.0';
-import { MidiState } from './midi-viz.js?v=2.14.0';
-import { AudioEngine } from './audio-engine.js?v=2.14.0';
+import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.14.1';
+import { MidiState } from './midi-viz.js?v=2.14.1';
+import { AudioEngine } from './audio-engine.js?v=2.14.1';
 
 // =========================================================================
 // ANIMATED SCENES ENGINE v2.12.2 (4 PAINTED ANIME/LO-FI/METAL SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
@@ -21,10 +21,10 @@ export const SceneEngine = (() => {
     return entry;
   }
 
-  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.14.0');
-  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.14.0');
-  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.14.0');
-  const artHell = loadArt('./assets/hellfire-arena.jpg?v=2.14.0');
+  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.14.1');
+  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.14.1');
+  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.14.1');
+  const artHell = loadArt('./assets/hellfire-arena.jpg?v=2.14.1');
 
   // Deterministic particle pools (zero per-frame GC churn)
   const rainDrops = Array.from({ length: 90 }, (_, i) => ({
@@ -877,36 +877,28 @@ export const SceneEngine = (() => {
       ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, w, h);
     }
 
-    // 1b. Music-synced Doomguy head bob / nod (pivots cleanly at neck)
+    // 1b. Music-synced Doomguy head bob / nod (zero-seam upward/expanding beat-pop anchored at neck)
     const bpmHell = clamp(state.bpm, 40, 300, 136);
     const beatNod = 0.5 + 0.5 * Math.sin(((t * bpmHell) / 60) * Math.PI * 2);
-    const nodAmt = clamp(beatNod * (0.28 + tel.bassSub * 0.42) + tel.kick * 0.55, 0, 1.15, 0) * react;
-    const nodY = sh(0.011 * nodAmt);
-    const nodRot = -0.048 * nodAmt;
+    const nodAmt = clamp(beatNod * (0.25 + tel.bassSub * 0.40) + tel.kick * 0.50, 0, 1.0, 0) * react;
+    const nodY = -sh(0.006 * nodAmt);
+    const nodRot = -0.022 * nodAmt;
     if (artHell.ready && nodAmt > 0.005) {
       const pivX = ix(0.762), pivY = iy(0.452);
-      // Soft dark cavern-toned shadow along upper crown so dipping never leaves a ghost top edge
       ctx.save();
-      ctx.fillStyle = 'rgba(18, 12, 12, 0.72)';
-      ctx.beginPath();
-      ctx.ellipse(ix(0.774), iy(0.244), sw(0.068), sh(0.022), 0.14, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(pivX - sw(0.002 * nodAmt), pivY + nodY);
+      ctx.translate(pivX, pivY + nodY);
       ctx.rotate(nodRot);
+      ctx.scale(1 + 0.016 * nodAmt, 1 + 0.026 * nodAmt);
       ctx.translate(-pivX, -pivY);
       ctx.beginPath();
-      ctx.moveTo(ix(0.702), iy(0.340));
-      ctx.lineTo(ix(0.710), iy(0.260));
-      ctx.lineTo(ix(0.765), iy(0.228));
-      ctx.lineTo(ix(0.822), iy(0.245));
-      ctx.lineTo(ix(0.846), iy(0.310));
-      ctx.lineTo(ix(0.842), iy(0.388));
-      ctx.lineTo(ix(0.790), iy(0.445));
-      ctx.lineTo(ix(0.722), iy(0.468));
-      ctx.lineTo(ix(0.702), iy(0.420));
+      ctx.moveTo(ix(0.768), iy(0.236));
+      ctx.bezierCurveTo(ix(0.798), iy(0.236), ix(0.816), iy(0.246), ix(0.822), iy(0.262));
+      ctx.bezierCurveTo(ix(0.836), iy(0.292), ix(0.841), iy(0.330), ix(0.838), iy(0.365));
+      ctx.bezierCurveTo(ix(0.833), iy(0.398), ix(0.814), iy(0.422), ix(0.790), iy(0.435));
+      ctx.bezierCurveTo(ix(0.768), iy(0.448), ix(0.742), iy(0.456), ix(0.724), iy(0.452));
+      ctx.bezierCurveTo(ix(0.711), iy(0.436), ix(0.706), iy(0.408), ix(0.706), iy(0.382));
+      ctx.bezierCurveTo(ix(0.705), iy(0.348), ix(0.708), iy(0.312), ix(0.715), iy(0.285));
+      ctx.bezierCurveTo(ix(0.724), iy(0.254), ix(0.744), iy(0.236), ix(0.768), iy(0.236));
       ctx.closePath();
       ctx.clip();
       ctx.drawImage(artHell.img, panX, panY, drawW, drawH);
