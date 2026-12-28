@@ -1,5 +1,5 @@
-import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, getEuclideanPattern, state, Arrangement } from './state.js?v=2.12.1';
-import { MidiState } from './midi-viz.js?v=2.12.1';
+import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, getEuclideanPattern, state, Arrangement } from './state.js?v=2.12.2';
+import { MidiState } from './midi-viz.js?v=2.12.2';
 
 // =========================================================================
 // 4. WEB AUDIO ENGINE v2.12.0 (9 STEMS, VOICE PACK 2, SECTION FX, FADES, EUCLIDEAN, RECORDER)

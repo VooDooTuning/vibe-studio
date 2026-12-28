@@ -1,4 +1,4 @@
-import { AetherRelay } from './relay.js?v=2.12.1';
+import { AetherRelay } from './relay.js?v=2.12.2';
 
 // =========================================================================
 // MULTI-AI CONDUCTOR: CLOUD WATERFALL (HELIUM -> FLASH-LITE -> WORKERS AI) + BYOK + IMAGE-TO-VIBE
@@ -215,11 +215,14 @@ export const AIConductor = (() => {
     persist();
   }
 
+  let lastMeta = null;
+
   async function callCloudRelay(promptText, aiGlslEnabled, overrideRelayUrl, imagePayload) {
     const base = (overrideRelayUrl || AetherRelay.getRelayUrl() || '').trim().replace(/\/+$/, '');
     if (!base) {
       throw new Error('Aether Cloud Relay URL is not configured yet. Set it in Connect AI or switch to a BYOK provider.');
     }
+    const t0 = performance.now();
     try {
       const payload = { prompt: promptText, aiGlslEnabled: Boolean(aiGlslEnabled) };
       if (imagePayload && imagePayload.data) payload.image = imagePayload;
@@ -231,6 +234,11 @@ export const AIConductor = (() => {
       if (!res.ok) throw new Error(diagnoseHttpError('cloud', res.status, await parseErrorDetail(res)));
       const data = await res.json();
       if (!data || !data.vibe) throw new Error('Cloud Relay returned empty vibe.');
+      lastMeta = {
+        engine: data.engine || 'cloud',
+        latencyMs: data.latencyMs || Math.round(performance.now() - t0),
+        fallbackFromGemini: Boolean(data.fallbackFromGemini)
+      };
       return data.vibe;
     } catch (err) {
       if (err && err.name === 'TypeError') {
@@ -277,9 +285,12 @@ export const AIConductor = (() => {
                   { type: 'text', text: imgText }
                 ]
               : userPrompt,
-            generation_config: isPing
-              ? { max_output_tokens: 16, thinking_level: 'minimal' }
-              : { thinking_level: 'minimal' }
+            generation_config: (() => {
+              const tLvl = /helium|^gemini-4|3\.8-flash/i.test(model) ? 'low' : 'minimal';
+              return isPing
+                ? { max_output_tokens: 16, thinking_level: tLvl }
+                : { max_output_tokens: 1400, thinking_level: tLvl };
+            })()
           })
         });
         if (!res.ok) throw new Error(diagnoseHttpError(providerId, res.status, await parseErrorDetail(res)));
@@ -392,9 +403,15 @@ export const AIConductor = (() => {
     }
     const pCfg = cfg.providers[providerId] || {};
     const sysPrompt = buildSystemPrompt(cfg.aiGlslEnabled);
+    const t0 = performance.now();
     const raw = await callProvider(providerId, pCfg, sysPrompt, promptText, false, imagePayload);
     const parsed = extractJsonObject(raw);
     if (!cfg.aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
+    lastMeta = {
+      engine: `${providerId}:${pCfg.model || AI_PROVIDERS[providerId].defaultModel}`,
+      latencyMs: Math.round(performance.now() - t0),
+      fallbackFromGemini: false
+    };
     return parsed;
   }
 
@@ -422,5 +439,5 @@ export const AIConductor = (() => {
     }
   }
 
-  return { getConfig, saveConfig, generateVibe, testConnection };
+  return { getConfig, saveConfig, generateVibe, testConnection, getLastMeta: () => lastMeta };
 })();

@@ -4,6 +4,13 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-28, by Neon (Antigravity), v2.12.2 + Worker v2.8.3
+
+21. **v2.12.2 + Worker v2.8.3 — Fast Gemini Waterfall, Per-Tier Timeouts, 503 Cooldown & Model Toast Badge (`worker/src/index.js`, `js/ai-providers.js`, `js/ui.js`, `index.html`):**
+    - Fixed 30–60s+ AI prompt hangs caused by `gemini-helium` ignoring unsupported `thinking_level: "minimal"` (defaulting to high thinking) and sequential overloaded `503` retries without timeouts.
+    - Updated Worker waterfall to `gemini-helium` (`thinking_level: "low"`, 12s cap) → **`gemini-3.6-flash`** (`thinking_level: "minimal"`, 9s cap — full smart Flash before Flash-Lite) → `gemini-3.5-flash-lite` (7s cap) → `gemini-3.1-flash-lite` (7s cap) → Cloudflare Workers AI, with `max_output_tokens: 950` (1800 with AI GLSL) and a 2-minute isolate-level circuit-breaker cooldown on `503`/`429`/timeout.
+    - Applied the same `thinking_level` fix to Gemini BYOK in `js/ai-providers.js` (plus `gemini-3.6-flash` quick-model chip in Settings) and added live model + timing badge to the Vibe toast (`AI Vibe: Title • gemini-3.6-flash (2.1s)`).
+
 ## Done — 2026-12-28, by Neon (Antigravity), v2.12.1 (Hotfix)
 
 20. **v2.12.1 — Lite Visuals Telemetry Hotfix (`js/visuals.js`, `js/scenes.js`):**

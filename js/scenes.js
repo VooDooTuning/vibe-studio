@@ -1,6 +1,6 @@
-import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.12.1';
-import { MidiState } from './midi-viz.js?v=2.12.1';
-import { AudioEngine } from './audio-engine.js?v=2.12.1';
+import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.12.2';
+import { MidiState } from './midi-viz.js?v=2.12.2';
+import { AudioEngine } from './audio-engine.js?v=2.12.2';
 
 // =========================================================================
 // ANIMATED SCENES ENGINE v2.12.0 (3 PAINTED ANIME/LO-FI SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
@@ -20,9 +20,9 @@ export const SceneEngine = (() => {
     return entry;
   }
 
-  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.12.1');
-  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.12.1');
-  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.12.1');
+  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.12.2');
+  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.12.2');
+  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.12.2');
 
   // Deterministic particle pools (zero per-frame GC churn)
   const rainDrops = Array.from({ length: 90 }, (_, i) => ({

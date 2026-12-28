@@ -247,13 +247,29 @@ function sanitizeRoomId(raw) {
   return clean;
 }
 
+// Isolate-level 2-minute circuit-breaker for overloaded (503/429/timeout) Gemini models
+const MODEL_COOLDOWN_MS = 120000;
+const modelCooldownUntil = new Map();
+
 function getGeminiWaterfall(env) {
   const list = [
     String(env.GEMINI_MODEL || 'gemini-helium').trim(),
+    String(env.GEMINI_MID_MODEL || 'gemini-3.6-flash').trim(),
     String(env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite').trim(),
     'gemini-3.1-flash-lite'
   ].filter(Boolean);
   return Array.from(new Set(list));
+}
+
+function thinkingLevelForModel(model) {
+  return /helium|^gemini-4|3\.8-flash/i.test(String(model || '')) ? 'low' : 'minimal';
+}
+
+function timeoutMsForModel(model, hasImage) {
+  const extra = hasImage ? 4000 : 0;
+  if (/helium|^gemini-4/i.test(model)) return 12000 + extra;
+  if (/3\.6-flash|3\.8-flash/i.test(model)) return 9000 + extra;
+  return 7000 + extra;
 }
 
 function extractInteractionText(data) {
@@ -286,7 +302,9 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
 
   const hasImage = Boolean(imagePayload && typeof imagePayload.data === 'string' && imagePayload.data.length > 20);
 
-  // 1. Primary Waterfall: Gemini Helium -> Gemini 3.5 Flash-Lite -> Gemini 3.1 Flash-Lite (v1 Interactions API)
+  // 1. Primary Waterfall: Gemini Helium (low thinking, 12s cap) -> Gemini 3.6 Flash (minimal, 9s cap)
+  //    -> Gemini 3.5 Flash-Lite -> Gemini 3.1 Flash-Lite (with 2-min 503/timeout cooldown)
+  const startedAt = Date.now();
   let geminiErr = null;
   const tierNotes = [];
   if (env.GEMINI_API_KEY) {
@@ -298,10 +316,29 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
         ]
       : `Generate a VibeStudio JSON vibe for: ${promptText}. Return ONLY raw JSON.`;
 
-    for (const model of models) {
+    const nowMs = Date.now();
+    let candidateModels = models.filter(m => {
+      const until = modelCooldownUntil.get(m) || 0;
+      if (until > nowMs) {
+        tierNotes.push(`${m}: skipped (503/timeout cooldown ${Math.ceil((until - nowMs) / 1000)}s)`);
+        return false;
+      }
+      return true;
+    });
+    // If every Gemini tier is on cooldown, still try the one closest to recovery (critical for multimodal)
+    if (!candidateModels.length && models.length) {
+      const earliest = [...models].sort((a, b) => (modelCooldownUntil.get(a) || 0) - (modelCooldownUntil.get(b) || 0))[0];
+      candidateModels = [earliest];
+    }
+
+    for (const model of candidateModels) {
+      const timeoutMs = timeoutMsForModel(model, hasImage);
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort('timeout'), timeoutMs);
       try {
         const res = await fetch('https://generativelanguage.googleapis.com/v1/interactions', {
           method: 'POST',
+          signal: ac.signal,
           headers: {
             'Content-Type': 'application/json',
             'x-goog-api-key': env.GEMINI_API_KEY,
@@ -312,21 +349,36 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
             store: false,
             system_instruction: sys,
             input: inputPayload,
-            generation_config: { thinking_level: 'minimal' }
+            generation_config: {
+              thinking_level: thinkingLevelForModel(model),
+              max_output_tokens: aiGlslEnabled ? 1800 : 950
+            }
           })
         });
+        clearTimeout(timer);
         if (!res.ok) {
           const detail = (await res.text().catch(() => '')).slice(0, 140);
+          if (res.status === 503 || res.status === 429) {
+            modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+          }
           throw new Error(`Gemini (${model}) HTTP ${res.status}${detail ? ': ' + detail : ''}`);
         }
         const data = await res.json();
         const raw = extractInteractionText(data);
         const parsed = extractJsonObject(raw);
         if (!aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
-        return { vibe: parsed, engine: `gemini:${model}`, multimodal: hasImage, tierNotes };
+        modelCooldownUntil.delete(model);
+        return { vibe: parsed, engine: `gemini:${model}`, multimodal: hasImage, tierNotes, latencyMs: Date.now() - startedAt };
       } catch (err) {
-        geminiErr = err;
-        tierNotes.push(`${model}: ${(err && err.message) ? err.message.slice(0, 90) : 'failed'}`);
+        clearTimeout(timer);
+        const isTimeout = Boolean(ac.signal.aborted || (err && (err.name === 'AbortError' || err.name === 'TimeoutError')));
+        if (isTimeout) {
+          modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+          geminiErr = new Error(`Gemini (${model}) timed out after ${Math.round(timeoutMs / 1000)}s`);
+        } else {
+          geminiErr = err;
+        }
+        tierNotes.push(`${model}: ${(geminiErr && geminiErr.message) ? geminiErr.message.slice(0, 90) : 'failed'}`);
       }
     }
   }
@@ -356,7 +408,7 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
   const raw = typeof result === 'string' ? result : (result?.response ?? result?.choices?.[0]?.message?.content ?? result);
   const parsed = extractJsonObject(raw);
   if (!aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
-  return { vibe: parsed, engine: `workers-ai:${model}`, fallbackFromGemini: Boolean(geminiErr) };
+  return { vibe: parsed, engine: `workers-ai:${model}`, fallbackFromGemini: Boolean(geminiErr), tierNotes, latencyMs: Date.now() - startedAt };
 }
 
 export default {
@@ -376,7 +428,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.8.2',
+        version: '2.8.3',
         aiEngine: env.GEMINI_API_KEY ? `gemini:${env.GEMINI_MODEL || 'gemini-helium'}` : (env.AI ? 'workers-ai' : 'none'),
         aiWaterfall: waterfall,
         multimodal: Boolean(env.GEMINI_API_KEY),
@@ -424,6 +476,7 @@ export default {
         return jsonResponse({
           vibe: out.vibe,
           engine: out.engine,
+          latencyMs: out.latencyMs || 0,
           multimodal: Boolean(out.multimodal),
           fallbackFromGemini: Boolean(out.fallbackFromGemini),
           tierNotes: out.tierNotes || [],
@@ -466,7 +519,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.8.2',
+          version: '2.8.3',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -605,7 +658,7 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.8.2' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.8.3' },
             instructions: 'You are connected to a live VibeStudio browser synthesizer. Call list_voices to inspect exact voice IDs and capabilities, and get_session_state to inspect the current vibe. All mutation tools (apply_vibe, set_stem, fade_stem, set_fx, set_visuals, load_preset) validate atomically and return a per-field appliedFields/rejected report — zero silent no-ops. For bar-quantized swaps while playing, check scheduled:"next_bar" (or pass immediate:true).'
           }
         }, 200);

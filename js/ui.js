@@ -3,14 +3,14 @@ import {
   getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.12.1';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.12.1';
-import { AudioEngine } from './audio-engine.js?v=2.12.1';
-import { VisualEngine } from './visuals.js?v=2.12.1';
-import { MidiVisualizer } from './midi-viz.js?v=2.12.1';
-import { exportMidiFile } from './midi-export.js?v=2.12.1';
-import { AetherRelay } from './relay.js?v=2.12.1';
-import { DawEditor } from './daw-editor.js?v=2.12.1';
+} from './state.js?v=2.12.2';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.12.2';
+import { AudioEngine } from './audio-engine.js?v=2.12.2';
+import { VisualEngine } from './visuals.js?v=2.12.2';
+import { MidiVisualizer } from './midi-viz.js?v=2.12.2';
+import { exportMidiFile } from './midi-export.js?v=2.12.2';
+import { AetherRelay } from './relay.js?v=2.12.2';
+import { DawEditor } from './daw-editor.js?v=2.12.2';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -1105,7 +1105,12 @@ export const UI = (() => {
         AudioEngine.requestSwap(() => { applyVibeObject(vibe); updatePlayBtn(true); AetherRelay.broadcastGuestSync(true); });
         updatePlayBtn(true);
         if (hasImg) clearAttachedImage();
-        toast((hasImg ? '📷 Image Vibe: ' : 'AI Vibe: ') + (vibe.vibeName || 'Loaded'));
+        const meta = AIConductor.getLastMeta ? AIConductor.getLastMeta() : null;
+        const engShort = meta && meta.engine
+          ? meta.engine.replace(/^gemini:/, '').replace(/^workers-ai:@cf\/meta\//, 'llama:')
+          : '';
+        const secTxt = meta && meta.latencyMs ? ` (${(meta.latencyMs / 1000).toFixed(1)}s)` : '';
+        toast((hasImg ? '📷 Image Vibe: ' : 'AI Vibe: ') + (vibe.vibeName || 'Loaded') + (engShort ? ` • ${engShort}${secTxt}` : ''));
       } catch (err) {
         window.__showAetherError('AI Error: ' + err.message, 6000);
       } finally {
