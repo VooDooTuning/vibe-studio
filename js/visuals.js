@@ -1,6 +1,6 @@
-import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.12.0';
-import { AudioEngine } from './audio-engine.js?v=2.12.0';
-import { SCENES, SceneEngine } from './scenes.js?v=2.12.0';
+import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.12.1';
+import { AudioEngine } from './audio-engine.js?v=2.12.1';
+import { SCENES, SceneEngine } from './scenes.js?v=2.12.1';
 
 // =========================================================================
 // 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + ANIMATED SCENES + 2D FALLBACK (v2.12.0)
@@ -431,7 +431,9 @@ export const VisualEngine = (() => {
     }
     const v = state.visual, pal = state.palette, tel = AudioEngine.getTelemetry();
     const t = liteMode ? (performance.now() - startTime) * 0.00005 : (performance.now() - startTime) * 0.001;
-    const eTel = liteMode ? { sub: 0, mid: 0, high: 0, kick: 0 } : tel;
+    const eTel = liteMode
+      ? { sub: 0, mid: 0, high: 0, kick: 0, bassSub: 0, bassFreq: 55, bassHit: 0 }
+      : tel;
     const hasCustomShader = Boolean(v.customShader && v.customShader.trim());
     const useScene = !hasCustomShader && v.mode === 'scene' && Boolean(sceneCtx);
 

@@ -4,6 +4,11 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-28, by Neon (Antigravity), v2.12.1 (Hotfix)
+
+20. **v2.12.1 — Lite Visuals Telemetry Hotfix (`js/visuals.js`, `js/scenes.js`):**
+    - Fixed `TypeError: Failed to execute 'createRadialGradient'` when toggling `Lite Visuals (tablet saver)` ON while an Animated Set is active: `visuals.js` `liteMode` telemetry object was missing the new `bassSub`, `bassFreq`, `bassHit` fields, producing `NaN` radii in `scenes.js`. Added the fields to `visuals.js` and added full finite-number telemetry normalization at the entry of `SceneEngine.renderScene()`. Bumped `?v=2.12.1` uniformly across all frontend files and pushed together.
+
 ## Done — 2026-12-28, by Neon (Antigravity), v2.12.0 + Worker v2.8.2
 
 19. **v2.12.0 + Worker v2.8.2 — Voice Pack 2 (+21 Voices), Painted Animated Sets + MIDI-Lit Keys & Low-Hz Bass Scope, and Curated 10-Preset Overhaul (deployed Pages + Worker v2.8.2):**

@@ -1,6 +1,6 @@
-import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.12.0';
-import { MidiState } from './midi-viz.js?v=2.12.0';
-import { AudioEngine } from './audio-engine.js?v=2.12.0';
+import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.12.1';
+import { MidiState } from './midi-viz.js?v=2.12.1';
+import { AudioEngine } from './audio-engine.js?v=2.12.1';
 
 // =========================================================================
 // ANIMATED SCENES ENGINE v2.12.0 (3 PAINTED ANIME/LO-FI SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
@@ -20,9 +20,9 @@ export const SceneEngine = (() => {
     return entry;
   }
 
-  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.12.0');
-  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.12.0');
-  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.12.0');
+  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.12.1');
+  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.12.1');
+  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.12.1');
 
   // Deterministic particle pools (zero per-frame GC churn)
   const rainDrops = Array.from({ length: 90 }, (_, i) => ({
@@ -833,15 +833,27 @@ export const SceneEngine = (() => {
   }
 
   function renderScene(ctx, w, h, sceneId, t, tel) {
+    if (!ctx || !Number.isFinite(w) || !Number.isFinite(h) || w < 2 || h < 2) return;
+    const rawTel = tel || {};
+    const safeTel = {
+      sub: clamp(rawTel.sub, 0, 2, 0),
+      mid: clamp(rawTel.mid, 0, 2, 0),
+      high: clamp(rawTel.high, 0, 2, 0),
+      kick: clamp(rawTel.kick, 0, 2, 0),
+      bassSub: clamp(rawTel.bassSub !== undefined ? rawTel.bassSub : rawTel.sub, 0, 2, 0),
+      bassFreq: clamp(rawTel.bassFreq, 20, 260, 55),
+      bassHit: clamp(rawTel.bassHit, 0, 2, 0)
+    };
+    const safeT = Number.isFinite(t) ? t : 0;
     const speed = clamp(state.visual.speed, 0.2, 2.0, 0.85);
     const react = clamp(state.visual.reactivity, 0.2, 2.0, 1.0);
     const bright = clamp(state.visual.maxBrightness, 0.35, 1.0, 0.85);
     if (sceneId === 'midnight_drive') {
-      renderMidnightDrive(ctx, w, h, t, tel, speed, react, bright);
+      renderMidnightDrive(ctx, w, h, safeT, safeTel, speed, react, bright);
     } else if (sceneId === 'orbital_cabin') {
-      renderOrbitalCabin(ctx, w, h, t, tel, speed, react, bright);
+      renderOrbitalCabin(ctx, w, h, safeT, safeTel, speed, react, bright);
     } else {
-      renderLofiRoom(ctx, w, h, t, tel, speed, react, bright);
+      renderLofiRoom(ctx, w, h, safeT, safeTel, speed, react, bright);
     }
   }
 
