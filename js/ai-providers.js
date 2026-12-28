@@ -1,4 +1,4 @@
-import { AetherRelay } from './relay.js?v=2.13.0';
+import { AetherRelay } from './relay.js?v=2.14.0';
 
 // =========================================================================
 // MULTI-AI CONDUCTOR: CLOUD WATERFALL (HELIUM -> FLASH-LITE -> WORKERS AI) + BYOK + IMAGE-TO-VIBE
@@ -94,21 +94,21 @@ function extractJsonObject(rawText) {
 }
 
 function buildSystemPrompt(aiGlslEnabled) {
-  return `You are VibeStudio v2.12.0 AI Conductor. Return ONLY valid JSON matching:
+  return `You are VibeStudio v2.14.0 AI Conductor. Return ONLY valid JSON matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
-"drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
-"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass","vol":0-1,"mute":false},
-"chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar","vol":0-1,"mute":false},
-"lead":{"voice":"flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead","vol":0-1,"mute":false,"density":0.2-0.85},
+"drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit"|"oneDrop"|"cumbiaKit","vol":0-1,"mute":false},
+"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass"|"dubSub"|"tubaOompah"|"chainsawBass","vol":0-1,"mute":false},
+"chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar"|"reggaeSkank"|"argentChug","vol":0-1,"mute":false},
+"lead":{"voice":"flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead"|"melodica"|"accordion"|"hellScream","vol":0-1,"mute":false,"density":0.2-0.85},
 "arp":{"voice":"trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse"|"harpGliss"|"chipArp"|"kotoArp"|"lofiKeysArp"|"dubPingArp","vol":0-1,"mute":false,"density":0.3-0.85},
 "bells":{"voice":"kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"|"vibraphone"|"handpan"|"chipBell"|"celesta"|"windChime","vol":0-1,"mute":false},
 "choir":{"voice":"edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone"|"gregorian"|"formantChoir"|"angelicAhh"|"vocoderChords","vol":0-1,"mute":false},
-"perc":{"voice":"shakerRim"|"bongoSync"|"woodblock"|"fingerSnap"|"tambourine"|"tablaTap"|"tapeClick"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit"|"laserZap"|"metalPipe"|"phonkCowbell","vol":0-1,"mute":false,"density":0.3-0.8},
-"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf","vol":0,"mute":true},
+"perc":{"voice":"shakerRim"|"bongoSync"|"woodblock"|"fingerSnap"|"tambourine"|"tablaTap"|"tapeClick"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit"|"laserZap"|"metalPipe"|"phonkCowbell"|"dubSiren"|"anvilSlam","vol":0-1,"mute":false,"density":0.3-0.8},
+"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf"|"hellForge","vol":0,"mute":true},
 "fx":{"filter":0.3-0.95,"resonance":0-0.6,"reverb":0.2-0.9,"delay":0.1-0.7,"chorus":0-0.8,"phaser":0-0.8,"sidechain":0-0.85,"overdrive":0-0.7,"autoPan":0-0.7,"bitcrush":0-0.4,"vinyl":0,"rain":0},
 "palette":{"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"},
 "visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin"|"hellfire_arena","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4${aiGlslEnabled ? ',"customShader":"optional WebGL1 GLSL ES 1.00 fragment shader"' : ''}}}
-Rule: match perc.voice to the genre (e.g. bongoSync/woodblock/fingerSnap/tambourine/tablaTap/tapeClick/laserZap/metalPipe) and reserve phonkCowbell strictly for phonk/drift tracks.`;
+Rule: match perc.voice to the genre and reserve phonkCowbell strictly for phonk/drift. Recipes: Reggae/Dub=oneDrop+dubSub+reggaeSkank+melodica+dubSiren (74-86 BPM, swing 0.12-0.18, delay 0.45-0.65); Cumbia/Latin=cumbiaKit+tubaOompah+accordion (90-108 BPM) or Reggaeton=dembowKit+nylonPluck+bongoSync; Argent DOOM Metal=metalKit+chainsawBass+argentChug+hellScream+anvilSlam+hellForge (120-165 BPM, hellfire_arena).`;
 }
 
 async function parseErrorDetail(res) {

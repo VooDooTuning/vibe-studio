@@ -4,6 +4,17 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-28, by Neon (Antigravity), v2.14.0 + Worker v2.9.1
+
+23. **v2.14.0 + Worker v2.9.1 — Genre Voice Expansion (+13 Voices → 124 Total), Hellfire Arena Polish, Varied Prompt Randomizer, and Shared-Edge DO Cooldown (deployed Pages + Worker v2.9.1):**
+    - **Hellfire Metal Pit Polish (`js/scenes.js`):** Perspective-skewed CRT oscilloscope (`skew: { x: 0.13, y: -0.19 }`) flush inside the angled monitor bezel, plus BPM/kick-synced Doomguy head bob / nod pivoting at neck `(0.762, 0.452)` with tracking visor & headphone glows.
+    - **Reggae / Dub Voice Pack (+5 voices):** `oneDrop` (drums — true beat-3 one-drop, no beat-1 kick), `dubSub` (bass), `reggaeSkank` (chords — offbeats 4/12/14), `melodica` (lead), `dubSiren` (perc).
+    - **Latin / Cumbia / Regional Voice Pack (+3 voices):** `cumbiaKit` (drums — güiro chika-chika), `tubaOompah` (bass — root-5th oom-pah), `accordion` (lead), plus Reggaeton (`dembowKit + nylonPluck + bongoSync`) recipes.
+    - **Mick Gordon / Argent DOOM Metal Pack (+5 voices):** `chainsawBass` (bass — hard-clipped Polivoks sub-octave pitch dive), `argentChug` (chords — 9-string palm-muted power-chord chugs), `hellScream` (lead — ring-mod/FM industrial feedback), `anvilSlam` (perc), `hellForge` (atmo — strictly on-demand, zero-hiss at idle).
+    - Full parity across `VOICE_CATALOG`, `validateVibePatch`, `generateChaosVibe`, `captureGenerativePattern`, `.mid` GM export, Mixer dropdowns, AI prompts, and MCP Producer Playbook.
+    - **Expanded `🎲 Prompt` Randomizer (`js/state.js`):** Broadened `PROMPT_POOLS` across reggae/dub, cumbia/norteño/reggaeton, argent metal, boom-bap jazz-hop, funk/nu-disco, afrobeats/amapiano, shoegaze, R&B, chiptune, synthwave, DnB, UKG, techno, and ambient.
+    - **Shared-Edge 503 Cooldown (`worker/src/index.js`):** Added `model_cooldowns` table to the existing `RATE_LIMIT_GLOBAL` SQLite Durable Object, piggybacked onto `/ratelimit` (zero extra hop) + `POST /cooldown`, so all Cloudflare edge isolates share the 2-minute Gemini `503`/429/timeout cooldown.
+
 ## Done — 2026-12-28, by Neon (Antigravity), v2.13.0 + Worker v2.9.0
 
 22. **v2.13.0 + Worker v2.9.0 — Hellfire Metal Pit Set (`hellfire_arena`), Kit-Map Family (`snareMap` + `hatMap`), and MCP Producer Playbook (deployed Pages + Worker v2.9.0):**

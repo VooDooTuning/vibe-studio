@@ -1,6 +1,6 @@
-import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.13.0';
-import { MidiState } from './midi-viz.js?v=2.13.0';
-import { AudioEngine } from './audio-engine.js?v=2.13.0';
+import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.14.0';
+import { MidiState } from './midi-viz.js?v=2.14.0';
+import { AudioEngine } from './audio-engine.js?v=2.14.0';
 
 // =========================================================================
 // ANIMATED SCENES ENGINE v2.12.2 (4 PAINTED ANIME/LO-FI/METAL SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
@@ -21,10 +21,10 @@ export const SceneEngine = (() => {
     return entry;
   }
 
-  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.13.0');
-  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.13.0');
-  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.13.0');
-  const artHell = loadArt('./assets/hellfire-arena.jpg?v=2.13.0');
+  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.14.0');
+  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.14.0');
+  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.14.0');
+  const artHell = loadArt('./assets/hellfire-arena.jpg?v=2.14.0');
 
   // Deterministic particle pools (zero per-frame GC churn)
   const rainDrops = Array.from({ length: 90 }, (_, i) => ({
@@ -180,10 +180,11 @@ export const SceneEngine = (() => {
   }
 
   // Draw a crisp CRT oscilloscope tuned STRICTLY to low-Hz bass & kick energy (20-260 Hz)
-  function drawLowHzBassScope(ctx, cx, cy, crtW, crtH, rot, t, tel, speed, react, pal, sw) {
+  function drawLowHzBassScope(ctx, cx, cy, crtW, crtH, rot, t, tel, speed, react, pal, sw, skew) {
     ctx.save();
     ctx.translate(cx, cy);
     if (rot) ctx.rotate(rot);
+    if (skew && (skew.x || skew.y)) ctx.transform(1, skew.y || 0, skew.x || 0, 1, 0, 0);
 
     const scrGrad = ctx.createRadialGradient(0, 0, crtW * 0.05, 0, 0, crtW * 0.72);
     scrGrad.addColorStop(0, 'rgba(10, 36, 48, 0.94)');
@@ -876,6 +877,42 @@ export const SceneEngine = (() => {
       ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, w, h);
     }
 
+    // 1b. Music-synced Doomguy head bob / nod (pivots cleanly at neck)
+    const bpmHell = clamp(state.bpm, 40, 300, 136);
+    const beatNod = 0.5 + 0.5 * Math.sin(((t * bpmHell) / 60) * Math.PI * 2);
+    const nodAmt = clamp(beatNod * (0.28 + tel.bassSub * 0.42) + tel.kick * 0.55, 0, 1.15, 0) * react;
+    const nodY = sh(0.011 * nodAmt);
+    const nodRot = -0.048 * nodAmt;
+    if (artHell.ready && nodAmt > 0.005) {
+      const pivX = ix(0.762), pivY = iy(0.452);
+      // Soft dark cavern-toned shadow along upper crown so dipping never leaves a ghost top edge
+      ctx.save();
+      ctx.fillStyle = 'rgba(18, 12, 12, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(ix(0.774), iy(0.244), sw(0.068), sh(0.022), 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(pivX - sw(0.002 * nodAmt), pivY + nodY);
+      ctx.rotate(nodRot);
+      ctx.translate(-pivX, -pivY);
+      ctx.beginPath();
+      ctx.moveTo(ix(0.702), iy(0.340));
+      ctx.lineTo(ix(0.710), iy(0.260));
+      ctx.lineTo(ix(0.765), iy(0.228));
+      ctx.lineTo(ix(0.822), iy(0.245));
+      ctx.lineTo(ix(0.846), iy(0.310));
+      ctx.lineTo(ix(0.842), iy(0.388));
+      ctx.lineTo(ix(0.790), iy(0.445));
+      ctx.lineTo(ix(0.722), iy(0.468));
+      ctx.lineTo(ix(0.702), iy(0.420));
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(artHell.img, panX, panY, drawW, drawH);
+      ctx.restore();
+    }
+
     // 2. Volcanic Chasm Atmosphere (lava river glow, sky hell-lightning, rising embers)
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
@@ -992,19 +1029,19 @@ export const SceneEngine = (() => {
       ctx.beginPath(); ctx.arc(ex, ey, rad, 0, Math.PI * 2); ctx.fill();
     }
 
-    // 4. Slayer Visor & Headphone Earcup Glow Pulse
-    const visorG = ctx.createRadialGradient(ix(0.722), iy(0.398), 0, ix(0.722), iy(0.398), sw(0.042 + tel.kick * 0.016 * react));
+    // 4. Slayer Visor & Headphone Earcup Glow Pulse (tracks head bob)
+    const visorG = ctx.createRadialGradient(ix(0.722), iy(0.398) + nodY, 0, ix(0.722), iy(0.398) + nodY, sw(0.042 + tel.kick * 0.016 * react));
     visorG.addColorStop(0, `rgba(251, 191, 36, ${0.28 + tel.mid * 0.25 * react})`);
     visorG.addColorStop(0.55, `rgba(249, 115, 22, ${0.14 + tel.kick * 0.16 * react})`);
     visorG.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = visorG;
-    ctx.beginPath(); ctx.arc(ix(0.722), iy(0.398), sw(0.042 + tel.kick * 0.016 * react), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ix(0.722), iy(0.398) + nodY, sw(0.042 + tel.kick * 0.016 * react), 0, Math.PI * 2); ctx.fill();
 
-    const earG = ctx.createRadialGradient(ix(0.768), iy(0.366), sw(0.004), ix(0.768), iy(0.366), sw(0.032 + tel.kick * 0.018 * react));
+    const earG = ctx.createRadialGradient(ix(0.768), iy(0.366) + nodY, sw(0.004), ix(0.768), iy(0.366) + nodY, sw(0.032 + tel.kick * 0.018 * react));
     earG.addColorStop(0, `rgba(249, 115, 22, ${0.22 + tel.kick * 0.34 * react})`);
     earG.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = earG;
-    ctx.beginPath(); ctx.arc(ix(0.768), iy(0.366), sw(0.032 + tel.kick * 0.018 * react), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(ix(0.768), iy(0.366) + nodY, sw(0.032 + tel.kick * 0.018 * react), 0, Math.PI * 2); ctx.fill();
 
     // Reactive drum pad glow on the synth console (right of keyboard)
     const padG = ctx.createRadialGradient(ix(0.628), iy(0.722), sw(0.006), ix(0.628), iy(0.722), sw(0.056 + tel.kick * 0.024 * react));
@@ -1023,12 +1060,13 @@ export const SceneEngine = (() => {
     };
     drawLowHzBassScope(
       ctx,
-      ix(0.244),
-      iy(0.770),
-      sw(0.088),
-      sh(0.145),
-      -0.06,
-      t, tel, speed, react, crtPal, sw
+      ix(0.246),
+      iy(0.768),
+      sw(0.080),
+      sh(0.118),
+      0,
+      t, tel, speed, react, crtPal, sw,
+      { x: 0.13, y: -0.19 }
     );
 
     // 6. Real MIDI-Lit Synth Keyboard (slanted perspective quad)

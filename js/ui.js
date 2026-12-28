@@ -3,14 +3,14 @@ import {
   getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.13.0';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.13.0';
-import { AudioEngine } from './audio-engine.js?v=2.13.0';
-import { VisualEngine } from './visuals.js?v=2.13.0';
-import { MidiVisualizer } from './midi-viz.js?v=2.13.0';
-import { exportMidiFile } from './midi-export.js?v=2.13.0';
-import { AetherRelay } from './relay.js?v=2.13.0';
-import { DawEditor } from './daw-editor.js?v=2.13.0';
+} from './state.js?v=2.14.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.14.0';
+import { AudioEngine } from './audio-engine.js?v=2.14.0';
+import { VisualEngine } from './visuals.js?v=2.14.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.14.0';
+import { exportMidiFile } from './midi-export.js?v=2.14.0';
+import { AetherRelay } from './relay.js?v=2.14.0';
+import { DawEditor } from './daw-editor.js?v=2.14.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -56,15 +56,15 @@ export const Tooltips = (() => {
 // =========================================================================
 export const UI = (() => {
   const STEMS_META = [
-    ['drums', 'Drums', ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage', 'metalKit', 'breakcore', 'boomBap', 'brushKit', 'dembowKit']],
-    ['bass', 'Bass', ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808', 'djentBass', 'slapBass', 'slide808', 'pureSub', 'wobbleBass', 'uprightBass', 'fmBass']],
-    ['chords', 'Chords', ['rhodes', 'supersaw', 'tranceGate', 'futureSwell', 'darkDrone', 'dubStab', 'houseOrgan', 'tapeBrass', 'grandPiano', 'trancePiano', 'nylonPluck', 'stringSection', 'strumGuitar']],
-    ['lead', 'Lead', ['flute', 'talkboxLead', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar', 'supersawLead', 'saxLead', 'theremin', 'nylonLead', 'grandPiano', 'vocalLead']],
+    ['drums', 'Drums', ['lofi', 'techno909', 'festivalEDM', 'berlinRumble', 'melodicHouse', 'trapFuture', 'phonk', 'dnbBreak', 'industrial', 'ukGarage', 'metalKit', 'breakcore', 'boomBap', 'brushKit', 'dembowKit', 'oneDrop', 'cumbiaKit']],
+    ['bass', 'Bass', ['sub808', 'reese', 'offbeatEDM', 'rollingTrance', 'acid303', 'neuroGrowl', 'synthwavePluck', 'clippedPhonk808', 'djentBass', 'slapBass', 'slide808', 'pureSub', 'wobbleBass', 'uprightBass', 'fmBass', 'dubSub', 'tubaOompah', 'chainsawBass']],
+    ['chords', 'Chords', ['rhodes', 'supersaw', 'tranceGate', 'futureSwell', 'darkDrone', 'dubStab', 'houseOrgan', 'tapeBrass', 'grandPiano', 'trancePiano', 'nylonPluck', 'stringSection', 'strumGuitar', 'reggaeSkank', 'argentChug']],
+    ['lead', 'Lead', ['flute', 'talkboxLead', 'acidLead', 'retroSquare', 'karplusPluck', 'chiptune', 'synthGuitar', 'supersawLead', 'saxLead', 'theremin', 'nylonLead', 'grandPiano', 'vocalLead', 'melodica', 'accordion', 'hellScream']],
     ['arp', 'Arp / Seq', ['trance16th', 'synthwaveArp', 'acidSeq', 'glassArp', 'cyberPulse', 'harpGliss', 'chipArp', 'kotoArp', 'lofiKeysArp', 'dubPingArp']],
     ['bells', 'Bells', ['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox', 'vibraphone', 'handpan', 'chipBell', 'celesta', 'windChime']],
     ['choir', 'Vocals / Choir', ['edmVocalChops', 'vocalStabs', 'vocalChops', 'whisperPad', 'darkOoh', 'vocoderDrone', 'gregorian', 'formantChoir', 'angelicAhh', 'vocoderChords']],
-    ['perc', 'Perc / FX', ['shakerRim', 'bongoSync', 'woodblock', 'fingerSnap', 'tambourine', 'tablaTap', 'tapeClick', 'glitchClicks', 'tribalConga', 'riserHits', 'taiko', 'orchestraHit', 'scratchHit', 'laserZap', 'metalPipe', 'phonkCowbell']],
-    ['atmo', 'Atmo', ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind', 'spaceshipHum', 'forestFloor', 'fireplace', 'oceanSurf']]
+    ['perc', 'Perc / FX', ['shakerRim', 'bongoSync', 'woodblock', 'fingerSnap', 'tambourine', 'tablaTap', 'tapeClick', 'glitchClicks', 'tribalConga', 'riserHits', 'taiko', 'orchestraHit', 'scratchHit', 'laserZap', 'metalPipe', 'phonkCowbell', 'dubSiren', 'anvilSlam']],
+    ['atmo', 'Atmo', ['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind', 'spaceshipHum', 'forestFloor', 'fireplace', 'oceanSurf', 'hellForge']]
   ];
 
   const FX_META = [
@@ -1444,7 +1444,7 @@ export const UI = (() => {
         visual: { mode: state.visual.mode, scene: state.visual.scene, warp: state.visual.warp, generator: state.visual.generator, world: state.visual.world, speed: state.visual.speed, reactivity: state.visual.reactivity }
       };
       const goal = String(goalText || '').trim() || 'Evolve or remix my current session into a fresh, cohesive musical direction.';
-      return `You are my AI music producer for VibeStudio v2.12.0 (a 9-stem browser synthesizer & WebGL studio).
+      return `You are my AI music producer for VibeStudio v2.14.0 (a 9-stem browser synthesizer & WebGL studio).
 My goal: ${goal}
 
 Current live session state:
@@ -1452,15 +1452,15 @@ ${JSON.stringify(snapshot, null, 2)}
 
 Reply ONLY with a valid JSON object (no extra explanation) using these valid options:
 - bpm: 40-300, keyRoot: 0-11 (0=C..11=B), scale: "minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major", progression: "auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive" or degree array [0,5,3,4], swing: 0-0.35
-- drums.voice: "lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit"
-- bass.voice: "sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass"
-- chords.voice: "rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar"
-- lead.voice: "flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead" (plus density 0.2-0.85)
+- drums.voice: "lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit"|"oneDrop"|"cumbiaKit"
+- bass.voice: "sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass"|"dubSub"|"tubaOompah"|"chainsawBass"
+- chords.voice: "rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar"|"reggaeSkank"|"argentChug"
+- lead.voice: "flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead"|"melodica"|"accordion"|"hellScream" (plus density 0.2-0.85)
 - arp.voice: "trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse"|"harpGliss"|"chipArp"|"kotoArp"|"lofiKeysArp"|"dubPingArp" (plus density 0.3-0.85)
 - bells.voice: "kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"|"vibraphone"|"handpan"|"chipBell"|"celesta"|"windChime"
 - choir.voice: "edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone"|"gregorian"|"formantChoir"|"angelicAhh"|"vocoderChords"
-- perc.voice: "shakerRim"|"bongoSync"|"woodblock"|"fingerSnap"|"tambourine"|"tablaTap"|"tapeClick"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit"|"laserZap"|"metalPipe"|"phonkCowbell" (reserve phonkCowbell for phonk/drift; plus density 0.3-0.8)
-- atmo.voice: "rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf" (keep mute:true, vol:0 for clean electronic tracks)
+- perc.voice: "shakerRim"|"bongoSync"|"woodblock"|"fingerSnap"|"tambourine"|"tablaTap"|"tapeClick"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit"|"laserZap"|"metalPipe"|"phonkCowbell"|"dubSiren"|"anvilSlam" (reserve phonkCowbell for phonk/drift; plus density 0.3-0.8)
+- atmo.voice: "rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf"|"hellForge" (keep mute:true, vol:0 for clean electronic tracks)
 - fx: filter(0.08-1), resonance(0-1), reverb(0-1), delay(0-0.85), chorus(0-1), phaser(0-1), sidechain(0-1), overdrive(0-1), autoPan(0-1), bitcrush(0-1), vinyl(0 for clean), rain(0 for clean)
 - palette: {"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"}
 - visual: {"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin"|"hellfire_arena","warp":0-5,"generator":0-5,"world":"neon_rain"|"tunnel_pulse"|"liquid_plasma"|"cyber_grid"|"astral_void"|"fractal_core"|"deep_chamber","speed":0.3-1.6,"reactivity":0.6-1.5}`;

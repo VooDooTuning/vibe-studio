@@ -3,34 +3,34 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.13.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+const SYSTEM_PROMPT = `You are VibeStudio v2.14.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
-"drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
-"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass","vol":0-1,"mute":false},
-"chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar","vol":0-1,"mute":false},
-"lead":{"voice":"flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead","vol":0-1,"mute":false,"density":0.2-0.85},
+"drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit"|"oneDrop"|"cumbiaKit","vol":0-1,"mute":false},
+"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass"|"dubSub"|"tubaOompah"|"chainsawBass","vol":0-1,"mute":false},
+"chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar"|"reggaeSkank"|"argentChug","vol":0-1,"mute":false},
+"lead":{"voice":"flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead"|"melodica"|"accordion"|"hellScream","vol":0-1,"mute":false,"density":0.2-0.85},
 "arp":{"voice":"trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse"|"harpGliss"|"chipArp"|"kotoArp"|"lofiKeysArp"|"dubPingArp","vol":0-1,"mute":false,"density":0.3-0.85},
 "bells":{"voice":"kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"|"vibraphone"|"handpan"|"chipBell"|"celesta"|"windChime","vol":0-1,"mute":false},
 "choir":{"voice":"edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone"|"gregorian"|"formantChoir"|"angelicAhh"|"vocoderChords","vol":0-1,"mute":false},
-"perc":{"voice":"shakerRim"|"bongoSync"|"woodblock"|"fingerSnap"|"tambourine"|"tablaTap"|"tapeClick"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit"|"laserZap"|"metalPipe"|"phonkCowbell","vol":0-1,"mute":false,"density":0.3-0.8},
-"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf","vol":0,"mute":true},
+"perc":{"voice":"shakerRim"|"bongoSync"|"woodblock"|"fingerSnap"|"tambourine"|"tablaTap"|"tapeClick"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit"|"laserZap"|"metalPipe"|"phonkCowbell"|"dubSiren"|"anvilSlam","vol":0-1,"mute":false,"density":0.3-0.8},
+"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf"|"hellForge","vol":0,"mute":true},
 "fx":{"filter":0.3-0.95,"resonance":0-0.6,"reverb":0.2-0.9,"delay":0.1-0.7,"chorus":0-0.8,"phaser":0-0.8,"sidechain":0-0.85,"overdrive":0-0.7,"autoPan":0-0.7,"bitcrush":0-0.4,"vinyl":0,"rain":0},
 "palette":{"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"},
 "visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin"|"hellfire_arena","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}
-Rule: pick perc.voice to match the genre (bongoSync/woodblock/fingerSnap/tambourine/tablaTap/tapeClick/laserZap/metalPipe/etc.) and reserve phonkCowbell strictly for phonk/drift.`;
+Rule: pick perc.voice to match the genre and reserve phonkCowbell strictly for phonk/drift. Recipes: Reggae/Dub=oneDrop+dubSub+reggaeSkank+melodica+dubSiren (74-86 BPM, swing 0.12-0.18, delay 0.45-0.65); Cumbia/Latin=cumbiaKit+tubaOompah+accordion (90-108 BPM) or Reggaeton=dembowKit+nylonPluck+bongoSync; Argent DOOM Metal=metalKit+chainsawBass+argentChug+hellScream+anvilSlam+hellForge (120-165 BPM, hellfire_arena).`;
 
 const VOICE_CATALOG_NOTE =
   'Valid scales: minor|dorian|phrygian|lydian|mixolydian|harmonic_minor|melodic_minor|pentatonic|major. ' +
   'Valid progressions: auto|anthemic_minor|melodic_house|emotional_edm|berlin_hypnotic|festival_drop|future_lift|andalusian|progressive_afterlife|euphoric_uplift|dark_acid|deep_liquid|synthwave_drive (or custom degree array like [0,5,3,4]). ' +
-  'Voices by stem — drums: lofi|techno909|festivalEDM|berlinRumble|melodicHouse|trapFuture|phonk|dnbBreak|industrial|ukGarage|metalKit|breakcore|boomBap|brushKit|dembowKit; ' +
-  'bass: sub808|reese|offbeatEDM|rollingTrance|acid303|neuroGrowl|synthwavePluck|clippedPhonk808|djentBass|slapBass|slide808|pureSub|wobbleBass|uprightBass|fmBass; ' +
-  'chords: rhodes|supersaw|tranceGate|futureSwell|darkDrone|dubStab|houseOrgan|tapeBrass|grandPiano|trancePiano|nylonPluck|stringSection|strumGuitar; ' +
-  'lead: flute|talkboxLead|acidLead|retroSquare|karplusPluck|chiptune|synthGuitar|supersawLead|saxLead|theremin|nylonLead|grandPiano|vocalLead; ' +
+  'Voices by stem — drums: lofi|techno909|festivalEDM|berlinRumble|melodicHouse|trapFuture|phonk|dnbBreak|industrial|ukGarage|metalKit|breakcore|boomBap|brushKit|dembowKit|oneDrop|cumbiaKit; ' +
+  'bass: sub808|reese|offbeatEDM|rollingTrance|acid303|neuroGrowl|synthwavePluck|clippedPhonk808|djentBass|slapBass|slide808|pureSub|wobbleBass|uprightBass|fmBass|dubSub|tubaOompah|chainsawBass; ' +
+  'chords: rhodes|supersaw|tranceGate|futureSwell|darkDrone|dubStab|houseOrgan|tapeBrass|grandPiano|trancePiano|nylonPluck|stringSection|strumGuitar|reggaeSkank|argentChug; ' +
+  'lead: flute|talkboxLead|acidLead|retroSquare|karplusPluck|chiptune|synthGuitar|supersawLead|saxLead|theremin|nylonLead|grandPiano|vocalLead|melodica|accordion|hellScream; ' +
   'arp: trance16th|synthwaveArp|acidSeq|glassArp|cyberPulse|harpGliss|chipArp|kotoArp|lofiKeysArp|dubPingArp; ' +
   'bells: kalimba|cyberChime|tubularBell|glassMarimba|musicBox|vibraphone|handpan|chipBell|celesta|windChime; ' +
   'choir: edmVocalChops|vocalStabs|vocalChops|whisperPad|darkOoh|vocoderDrone|gregorian|formantChoir|angelicAhh|vocoderChords; ' +
-  'perc: shakerRim|bongoSync|woodblock|fingerSnap|tambourine|tablaTap|tapeClick|glitchClicks|tribalConga|riserHits|taiko|orchestraHit|scratchHit|laserZap|metalPipe|phonkCowbell (reserve phonkCowbell for phonk/drift); ' +
-  'atmo: rain|subRumble|cyberCity|underwaterSonar|arcticWind|spaceshipHum|forestFloor|fireplace|oceanSurf (keep vol 0 / muted for clean electronic tracks). ' +
+  'perc: shakerRim|bongoSync|woodblock|fingerSnap|tambourine|tablaTap|tapeClick|glitchClicks|tribalConga|riserHits|taiko|orchestraHit|scratchHit|laserZap|metalPipe|phonkCowbell|dubSiren|anvilSlam (reserve phonkCowbell for phonk/drift); ' +
+  'atmo: rain|subRumble|cyberCity|underwaterSonar|arcticWind|spaceshipHum|forestFloor|fireplace|oceanSurf|hellForge (keep vol 0 / muted for clean electronic tracks). ' +
   'Visual worlds: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber. ' +
   'Animated scenes (mode: "scene"): lofi_room|midnight_drive|orbital_cabin|hellfire_arena.';
 
@@ -303,7 +303,7 @@ function extractInteractionText(data) {
   return '';
 }
 
-async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) {
+async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload, rlStub) {
   const sys = aiGlslEnabled
     ? SYSTEM_PROMPT.replace('}}', ',"customShader":"optional WebGL1 GLSL ES 1.00 fragment shader"}}')
     : SYSTEM_PROMPT;
@@ -367,7 +367,9 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
         if (!res.ok) {
           const detail = (await res.text().catch(() => '')).slice(0, 140);
           if (res.status === 503 || res.status === 429) {
-            modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+            const until = Date.now() + MODEL_COOLDOWN_MS;
+            modelCooldownUntil.set(model, until);
+            if (rlStub) rlStub.fetch('https://internal/cooldown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, until }) }).catch(() => {});
           }
           throw new Error(`Gemini (${model}) HTTP ${res.status}${detail ? ': ' + detail : ''}`);
         }
@@ -375,13 +377,18 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) 
         const raw = extractInteractionText(data);
         const parsed = extractJsonObject(raw);
         if (!aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
-        modelCooldownUntil.delete(model);
+        if (modelCooldownUntil.has(model)) {
+          modelCooldownUntil.delete(model);
+          if (rlStub) rlStub.fetch('https://internal/cooldown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, until: 0 }) }).catch(() => {});
+        }
         return { vibe: parsed, engine: `gemini:${model}`, multimodal: hasImage, tierNotes, latencyMs: Date.now() - startedAt };
       } catch (err) {
         clearTimeout(timer);
         const isTimeout = Boolean(ac.signal.aborted || (err && (err.name === 'AbortError' || err.name === 'TimeoutError')));
         if (isTimeout) {
-          modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+          const until = Date.now() + MODEL_COOLDOWN_MS;
+          modelCooldownUntil.set(model, until);
+          if (rlStub) rlStub.fetch('https://internal/cooldown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, until }) }).catch(() => {});
           geminiErr = new Error(`Gemini (${model}) timed out after ${Math.round(timeoutMs / 1000)}s`);
         } else {
           geminiErr = err;
@@ -436,7 +443,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.9.0',
+        version: '2.9.1',
         aiEngine: env.GEMINI_API_KEY ? `gemini:${env.GEMINI_MODEL || 'gemini-helium'}` : (env.AI ? 'workers-ai' : 'none'),
         aiWaterfall: waterfall,
         multimodal: Boolean(env.GEMINI_API_KEY),
@@ -479,8 +486,15 @@ export default {
             remaining: 0
           }, 429, cors);
         }
+        // Seed isolate cooldown map from shared SQLite Durable Object state (zero extra hop)
+        if (rl.cooldowns && typeof rl.cooldowns === 'object') {
+          const nowSeed = Date.now();
+          for (const [m, until] of Object.entries(rl.cooldowns)) {
+            if (Number(until) > nowSeed) modelCooldownUntil.set(m, Math.max(modelCooldownUntil.get(m) || 0, Number(until)));
+          }
+        }
 
-        const out = await generateVibeWithAI(prompt, aiGlslEnabled, env, imagePayload);
+        const out = await generateVibeWithAI(prompt, aiGlslEnabled, env, imagePayload, rlStub);
         return jsonResponse({
           vibe: out.vibe,
           engine: out.engine,
@@ -527,7 +541,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.9.0',
+          version: '2.9.1',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -569,6 +583,10 @@ export class AetherRoom {
           count INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (ip, day)
         );
+        CREATE TABLE IF NOT EXISTS model_cooldowns (
+          model TEXT PRIMARY KEY,
+          until INTEGER NOT NULL
+        );
       `);
     });
   }
@@ -595,22 +613,45 @@ export class AetherRoom {
   async fetch(request) {
     const url = new URL(request.url);
 
-    // Rate-limit counter (SQLite persisted per UTC day)
+    // Shared-edge Gemini model 503/timeout cooldown writer
+    if (url.pathname === '/cooldown' && request.method === 'POST') {
+      const { model, until } = await request.json().catch(() => ({}));
+      const cleanModel = String(model || '').trim().slice(0, 80);
+      if (cleanModel) {
+        if (Number(until) > Date.now()) {
+          this.ctx.storage.sql.exec(
+            'INSERT INTO model_cooldowns (model, until) VALUES (?, ?) ON CONFLICT(model) DO UPDATE SET until = excluded.until',
+            cleanModel, Math.round(Number(until))
+          );
+        } else {
+          this.ctx.storage.sql.exec('DELETE FROM model_cooldowns WHERE model = ?', cleanModel);
+        }
+      }
+      return jsonResponse({ ok: true }, 200);
+    }
+
+    // Rate-limit counter + active shared model cooldowns (SQLite persisted)
     if (url.pathname === '/ratelimit' && request.method === 'POST') {
       const { ip, limit } = await request.json();
       const day = new Date().toISOString().slice(0, 10);
+      const nowMs = Date.now();
+      const cooldownRows = [...this.ctx.storage.sql.exec(
+        'SELECT model, until FROM model_cooldowns WHERE until > ?', nowMs
+      )];
+      const cooldowns = {};
+      for (const r of cooldownRows) cooldowns[r.model] = Number(r.until);
       const rows = [...this.ctx.storage.sql.exec(
         'SELECT count FROM rate_limits WHERE ip = ? AND day = ?', ip, day
       )];
       const cur = rows.length ? Number(rows[0].count) : 0;
       if (cur >= limit) {
-        return jsonResponse({ allowed: false, remaining: 0 }, 200);
+        return jsonResponse({ allowed: false, remaining: 0, cooldowns }, 200);
       }
       this.ctx.storage.sql.exec(
         'INSERT INTO rate_limits (ip, day, count) VALUES (?, ?, 1) ON CONFLICT(ip, day) DO UPDATE SET count = count + 1',
         ip, day
       );
-      return jsonResponse({ allowed: true, remaining: Math.max(0, limit - (cur + 1)) }, 200);
+      return jsonResponse({ allowed: true, remaining: Math.max(0, limit - (cur + 1)), cooldowns }, 200);
     }
 
     // Room WebSocket connection status
@@ -666,13 +707,13 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.9.0' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.9.1' },
             instructions:
               'You are connected to a live VibeStudio browser synthesizer. Call list_voices (includes full producerGuide & voice IDs) and get_session_state first. ' +
               'ALL mutation tools validate atomically and return appliedFields/rejected — if rejected is non-empty, NOTHING was applied; fix and resend. Bar-quantized swaps return the old vibe name immediately; wait 5-15s and verify with get_session_state (or pass immediate:true). ' +
               'PRODUCER PLAYBOOK — ' +
               'MIX & GAIN: Run 4-7 stems active (up to 8 for dense metal/EDM; all 9 = mud unless disciplined; sparse is a sound). Proven vols: drums 0.8-0.95 (0.66-0.74 bg), bass 0.85-1.0, chords 0.3-0.6, lead 0.5-0.8, arp 0.4-1.0, bells 0.1-0.45, choir 0.25-0.5, perc 0.2-0.5, atmo 0.3-0.5 (keep atmo/vinyl/rain 0 for clean club/EDM/rap). Mud = chords+choir+atmo all >0.5 with reverb >0.6. Punch = bass ~1.0, sidechain 0.4-0.6, filter 0.55-0.7. ' +
-              'VOICES & FX: Go-to pairings: metalKit+djentBass (metal/DOOM), phonk+clippedPhonk808 (dark phonk), berlinRumble+rollingTrance (techno), boomBap+uprightBass+rhodes (lofi), festivalEDM+offbeatEDM+supersaw+edmVocalChops (EDM), dnbBreak+reese+lofiKeysArp (liquid DnB), techno909+fmBass+tapeBrass+vocoderChords (synthwave), rhodes+angelicAhh+handpan+oceanSurf/fireplace (ambient). tubularBell is quiet (0.08-0.2 seasoning); orchestraHit is loud (accent, not bed); phonkCowbell strictly for phonk/drift; acidSeq & synthGuitar cut hard (density 0.5-0.8); slow/floating vibes use rhodes (never futureSwell). Dirt that breathes: overdrive 0.55-0.72 + bitcrush 0.22-0.28 + filter ~0.6 (OD+bitcrush both >0.7 eats bass). Haze: reverb 0.55-0.68 + delay 0.3-0.55. Phaser 0.5-0.62 smears unison hits into a phasey wash deliberately. ' +
+              'VOICES & FX: Go-to pairings: metalKit+djentBass (tech-metal), metalKit+chainsawBass+argentChug+hellScream+anvilSlam+hellForge (Argent DOOM metal, 120-165 BPM, hellfire_arena), phonk+clippedPhonk808 (dark phonk), berlinRumble+rollingTrance (techno), boomBap+uprightBass+rhodes (lofi), festivalEDM+offbeatEDM+supersaw+edmVocalChops (EDM), dnbBreak+reese+lofiKeysArp (liquid DnB), techno909+fmBass+tapeBrass+vocoderChords (synthwave), oneDrop+dubSub+reggaeSkank+melodica+dubSiren (reggae/dub, 74-86 BPM, swing 0.12-0.18, delay 0.45-0.65), cumbiaKit+tubaOompah+accordion (cumbia/norteño, 90-108 BPM) or dembowKit+nylonPluck+bongoSync (reggaeton), rhodes+angelicAhh+handpan+oceanSurf/fireplace (ambient). tubularBell is quiet (0.08-0.2 seasoning); orchestraHit is loud (accent, not bed); phonkCowbell strictly for phonk/drift; acidSeq & synthGuitar cut hard (density 0.5-0.8); slow/floating vibes use rhodes (never futureSwell). Dirt that breathes: overdrive 0.55-0.72 + bitcrush 0.22-0.28 + filter ~0.6 (OD+bitcrush both >0.7 eats bass). Haze: reverb 0.55-0.68 + delay 0.3-0.55. Phaser 0.5-0.62 smears unison hits into a phasey wash deliberately. ' +
               'MOVEMENT: Swing 0-0.02 metal/techno, 0.05-0.06 phonk/lofi, up to 0.18 funk (metal never swings). kickMap/snareMap/hatMap (drums) and rateMap (arp) map {GROOVE,BUILD,DROP,BREAKDOWN}->2|4|8|16|32|64 or per-bar arrays; BREAKDOWN is drums-out unless a piece is explicitly mapped there (plays only mapped pieces). Combine kickMap:32 + snareMap:32 for native unison blast beats, or hatMap:{BUILD:16} for rolls. Euclidean on perc/arp: start {3,8} or {5,16}. breathe {depth:0.2-0.35, bars:8-16} on bells/chords/atmo for slow swells. sectionFX {filterSweep:0.7-0.8, densityScale:0.65-0.75, fxThrow:0.7-0.8} makes drumless/ambient vibes build & drop. Prefer fade_stem (4-8 bars) over hard cuts. transport_control "section" restarts the named section. ' +
               'DAW customPatterns: Default to the generator (sections, kit maps, unison blast beats & evolution live there). Hand-write customPatterns when needed (polymeter steps 4-32, exact motifs, prob/ratchets) and set locked:true so mutate/longEvolution will not re-roll them. Note: a drums customPattern replaces the generated drum block (ignores sections & kit maps); max 2 bars (32 steps). ' +
               'ROOKIE MISTAKES TO AVOID: (1) Stems are FLAT keys inside {vibe:{drums:..., bass:...}} — NEVER nest under a "stems" key. (2) Any apply_vibe omitting customPatterns resets them to {} — re-include them or use set_stem. (3) Match visual scene to genre (lofi_room, midnight_drive, orbital_cabin, hellfire_arena) or worlds (neon_rain, fractal_core, etc.) with 4-hex dark-bg palette. (4) NEVER call export_midi unless the user explicitly asks. (5) Respect user-locked stems/patterns and protected presets; jam like a producer (1-2 deliberate changes at a time, let bars play out).'

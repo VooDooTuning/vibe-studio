@@ -368,13 +368,20 @@ export const PROMPT_POOLS = {
     'submerged obsidian cathedral', 'sun-bleached desert radio tower', 'frozen Arctic research outpost',
     'underground London subway tunnel', 'bioluminescent cavern', 'retro VHS basement studio',
     'holographic night market', 'zero-gravity botanical dome', 'stormy Pacific cargo ship',
-    'gothic candlelit observatory', 'neon-drenched Osaka rooftop', 'midnight mountain drift pass'
+    'gothic candlelit observatory', 'neon-drenched Osaka rooftop', 'midnight mountain drift pass',
+    'smoky Kingston analog dub studio', 'warm sunlit Tijuana street festival', 'molten hellfire foundry pit',
+    'late-night Brooklyn jazz loft', 'rainy rooftop terrace in Lagos', 'velvet 1970s disco roller rink'
   ],
   subgenres: [
     'dark phonk drift', 'liquid jungle DnB', 'Berlin dub techno', 'astral dungeon synth',
     'hypnotic acid 303 rave', 'UK garage 2-step', 'industrial EBM', 'outrun 1984 synthwave',
     'midnight dusty lo-fi', 'deep space ambient', 'neurofunk bass music', 'glitch hop',
-    'hyper-trance', 'cyberpunk electro', 'minimal microhouse', 'vaporwave dreamscape'
+    'hyper-trance', 'cyberpunk electro', 'minimal microhouse', 'vaporwave dreamscape',
+    'roots reggae one-drop dub', 'King Tubby analog dub', 'cumbia sonidera dance groove',
+    'corridos tumbados / norteño bounce', 'reggaeton perreo dembow', 'Mick Gordon argent DOOM metal',
+    'dusty 90s boom-bap jazz-hop', 'slap-bass funk / nu-disco', 'afrobeats / amapiano log-drum groove',
+    'melodic festival EDM anthem', 'math-rock Polyphia trap-guitar', 'shoegaze dream-pop haze',
+    'late-night R&B neo-soul', 'chiptune retro boss-battle arcade'
   ],
   hooks: [
     'squelching resonant 303 acid slides', 'clipped 808 sub with pitched cowbell',
@@ -384,13 +391,20 @@ export const PROMPT_POOLS = {
     'warm tape-drifting Rhodes chords', 'fast 16th-note trance arpeggios',
     'overdriven cyberpunk synth-guitar riffs', 'FM neuro growl basslines',
     'dark cathedral tubular bells', 'classic percussive M1 house organ',
-    'micro-glitch laser zaps and clicks', 'talkbox vocoder harmonic drones'
+    'micro-glitch laser zaps and clicks', 'talkbox vocoder harmonic drones',
+    'offbeat skank guitar chops & breathy dub melodica', 'deep one-drop sub with spring-delay dub sirens',
+    'bouncy root-5th tuba oompah & button accordion lead', 'güiro chika-chika percussion & nylon guitar plucks',
+    'chainsaw Polivoks sub-bass & palm-muted 9-string argent chugs', 'screaming industrial feedback lead & forge anvil slams',
+    'native 32nd-note blast beats with double-kick swells', 'syncopated bongos, Euclidean woodblocks & finger snaps',
+    'angelic euphoric choir pads with celesta sparkle', 'walking upright bass & smoky midnight sax lead'
   ],
   visuals: [
     'kaleidoscope neon tunnel', 'bioluminescent liquid plasma', 'CRT scanline retro grid',
     'hypnotic fractal interference', 'aurora ribbons in deep space', 'polar warp starfield',
     'hyperbolic folded geometry', 'cybernetic wireframe horizon', 'pulsing obsidian rings',
-    'chromatic orbital spiral', 'glowing acid rain trails', 'liquid chrome ripples'
+    'chromatic orbital spiral', 'glowing acid rain trails', 'liquid chrome ripples',
+    'hellfire lava pit with Cyberdemon drums', 'rainy lo-fi synth room at dusk',
+    'midnight JDM highway drift cockpit', 'orbital space cabin overlooking a ringed planet'
   ]
 };
 
@@ -404,7 +418,9 @@ export function generateChaosVibe() {
     { name: 'Festival EDM', bpm: [126, 132], scales: ['major', 'minor', 'dorian'], drums: ['festivalEDM', 'melodicHouse'], bass: ['offbeatEDM', 'rollingTrance', 'fmBass'], chords: ['grandPiano', 'trancePiano', 'tranceGate', 'supersaw'], lead: ['supersawLead', 'vocalLead', 'talkboxLead', 'synthGuitar'], arp: ['trance16th', 'synthwaveArp', 'chipArp'], choir: ['angelicAhh', 'formantChoir', 'edmVocalChops', 'vocalStabs'], perc: ['tambourine', 'riserHits', 'shakerRim', 'bongoSync'], sc: 0.72, clean: true },
     { name: 'Berlin Techno', bpm: [134, 146], scales: ['phrygian', 'minor', 'melodic_minor'], drums: ['berlinRumble', 'techno909', 'industrial'], bass: ['rollingTrance', 'acid303', 'reese', 'fmBass'], chords: ['darkDrone', 'dubStab', 'tranceGate'], lead: ['acidLead', 'talkboxLead', 'synthGuitar'], arp: ['dubPingArp', 'cyberPulse', 'acidSeq'], choir: ['vocalStabs', 'vocoderDrone', 'vocoderChords'], perc: ['woodblock', 'metalPipe', 'glitchClicks', 'laserZap'], sc: 0.72, clean: true },
     { name: 'Melodic House', bpm: [120, 128], scales: ['melodic_minor', 'dorian', 'lydian'], drums: ['melodicHouse', 'festivalEDM'], bass: ['fmBass', 'rollingTrance', 'offbeatEDM', 'slapBass'], chords: ['supersaw', 'grandPiano', 'rhodes', 'houseOrgan'], lead: ['saxLead', 'karplusPluck', 'vocalLead', 'flute'], arp: ['synthwaveArp', 'glassArp', 'kotoArp', 'harpGliss'], choir: ['angelicAhh', 'edmVocalChops', 'vocoderChords', 'vocalChops'], perc: ['bongoSync', 'tambourine', 'shakerRim', 'tribalConga'], sc: 0.60, clean: true },
-    { name: 'Tech Metal', bpm: [152, 220], scales: ['harmonic_minor', 'phrygian'], drums: ['metalKit', 'industrial'], bass: ['djentBass', 'reese'], chords: ['darkDrone', 'stringSection', 'nylonPluck'], lead: ['synthGuitar', 'nylonLead', 'retroSquare'], arp: ['chipArp', 'acidSeq', 'cyberPulse'], choir: ['gregorian', 'darkOoh'], perc: ['metalPipe', 'taiko', 'orchestraHit', 'glitchClicks'], sc: 0.35, clean: true },
+    { name: 'Tech / Argent Metal', bpm: [130, 220], scales: ['harmonic_minor', 'phrygian'], drums: ['metalKit', 'industrial'], bass: ['chainsawBass', 'djentBass', 'reese'], chords: ['argentChug', 'darkDrone', 'stringSection'], lead: ['hellScream', 'synthGuitar', 'nylonLead'], arp: ['chipArp', 'acidSeq', 'cyberPulse'], choir: ['gregorian', 'darkOoh'], perc: ['anvilSlam', 'metalPipe', 'taiko', 'orchestraHit'], sc: 0.35, clean: false },
+    { name: 'Roots Reggae / Dub', bpm: [74, 88], scales: ['minor', 'dorian', 'major'], drums: ['oneDrop'], bass: ['dubSub', 'pureSub'], chords: ['reggaeSkank', 'dubStab', 'rhodes'], lead: ['melodica', 'flute', 'saxLead'], arp: ['dubPingArp', 'lofiKeysArp'], choir: ['whisperPad', 'vocalChops'], perc: ['dubSiren', 'bongoSync', 'shakerRim'], sc: 0.18, clean: true },
+    { name: 'Latin / Cumbia', bpm: [88, 108], scales: ['minor', 'harmonic_minor', 'major'], drums: ['cumbiaKit', 'dembowKit'], bass: ['tubaOompah', 'sub808', 'slapBass'], chords: ['strumGuitar', 'nylonPluck', 'tapeBrass'], lead: ['accordion', 'nylonLead', 'saxLead'], arp: ['kotoArp', 'lofiKeysArp'], choir: ['vocalChops', 'edmVocalChops'], perc: ['bongoSync', 'tribalConga', 'woodblock'], sc: 0.25, clean: true },
     { name: 'Dubstep Wobble', bpm: [140, 150], scales: ['phrygian', 'minor'], drums: ['trapFuture', 'dnbBreak'], bass: ['wobbleBass', 'neuroGrowl', 'pureSub'], chords: ['darkDrone', 'supersaw'], lead: ['talkboxLead', 'acidLead', 'vocalLead'], arp: ['cyberPulse', 'chipArp', 'trance16th'], choir: ['vocalStabs', 'edmVocalChops'], perc: ['laserZap', 'metalPipe', 'riserHits', 'orchestraHit'], sc: 0.68, clean: true },
     { name: 'Dark Trap / Phonk', bpm: [130, 148], scales: ['harmonic_minor', 'phrygian'], drums: ['trapFuture', 'phonk', 'boomBap'], bass: ['slide808', 'clippedPhonk808', 'sub808'], chords: ['darkDrone', 'grandPiano', 'tapeBrass'], lead: ['retroSquare', 'acidLead', 'synthGuitar'], arp: ['chipArp', 'acidSeq', 'cyberPulse'], choir: ['darkOoh', 'vocalStabs'], perc: ['metalPipe', 'orchestraHit', 'scratchHit', 'phonkCowbell'], sc: 0.45, clean: true },
     { name: 'Liquid / Breakcore DnB', bpm: [168, 185], scales: ['dorian', 'minor', 'phrygian'], drums: ['dnbBreak', 'breakcore'], bass: ['reese', 'neuroGrowl', 'pureSub'], chords: ['rhodes', 'stringSection', 'tapeBrass'], lead: ['vocalLead', 'karplusPluck', 'theremin'], arp: ['kotoArp', 'trance16th', 'harpGliss'], choir: ['angelicAhh', 'edmVocalChops', 'formantChoir'], perc: ['bongoSync', 'tablaTap', 'glitchClicks', 'shakerRim'], sc: 0.35, clean: true },
@@ -431,7 +447,7 @@ export function generateChaosVibe() {
     bells: { voice: pick(['kalimba', 'cyberChime', 'tubularBell', 'glassMarimba', 'musicBox', 'vibraphone', 'handpan', 'chipBell', 'celesta', 'windChime']), vol: 0.40, mute: Math.random() < 0.4 },
     choir: { voice: pick(arch.choir), vol: 0.56, mute: Math.random() < 0.25 },
     perc: { voice: pick(arch.perc), vol: 0.52, mute: false, density: +(0.4 + Math.random() * 0.35).toFixed(2) },
-    atmo: { voice: pick(['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind', 'spaceshipHum', 'forestFloor', 'fireplace', 'oceanSurf']), vol: arch.clean ? 0.0 : 0.20, mute: arch.clean },
+    atmo: { voice: pick(['rain', 'subRumble', 'cyberCity', 'underwaterSonar', 'arcticWind', 'spaceshipHum', 'forestFloor', 'fireplace', 'oceanSurf', 'hellForge']), vol: arch.clean ? 0.0 : 0.20, mute: arch.clean },
     fx: makeFx({
       filter: +(0.65 + Math.random() * 0.28).toFixed(2),
       resonance: +(0.12 + Math.random() * 0.32).toFixed(2),
@@ -514,7 +530,9 @@ export const VOICE_CATALOG = {
       { id: 'industrial', label: 'Industrial Clang', tags: ['industrial', 'dark'] },
       { id: 'metalKit', label: 'Metal Double-Kick', tags: ['metal', 'blast'] },
       { id: 'breakcore', label: 'Breakcore Glitch', tags: ['breakcore', 'idm'] },
-      { id: 'dembowKit', label: 'Dembow / Reggaeton', tags: ['latin', 'dembow'] }
+      { id: 'dembowKit', label: 'Dembow / Reggaeton', tags: ['latin', 'dembow'] },
+      { id: 'oneDrop', label: 'Reggae One-Drop Kit', tags: ['reggae', 'dub', 'roots'] },
+      { id: 'cumbiaKit', label: 'Cumbia / Latin Güiro Kit', tags: ['latin', 'cumbia', 'norteno'] }
     ]
   },
   bass: {
@@ -536,7 +554,10 @@ export const VOICE_CATALOG = {
       { id: 'slide808', label: 'Glide Slide 808', tags: ['drill', 'trap'] },
       { id: 'wobbleBass', label: 'Dubstep Wobble', tags: ['dubstep', 'wobble'] },
       { id: 'uprightBass', label: 'Acoustic Upright', tags: ['jazz', 'lofi', 'warm'] },
-      { id: 'fmBass', label: 'Classic DX7 FM Bass', tags: ['house', 'ukg', 'synthwave', '90s'] }
+      { id: 'fmBass', label: 'Classic DX7 FM Bass', tags: ['house', 'ukg', 'synthwave', '90s'] },
+      { id: 'dubSub', label: 'Roots Dub Sub Bass', tags: ['reggae', 'dub', 'sub'] },
+      { id: 'tubaOompah', label: 'Banda / Norteño Tuba', tags: ['latin', 'cumbia', 'corridos'] },
+      { id: 'chainsawBass', label: 'Chainsaw Argent Bass', tags: ['metal', 'doom', 'industrial'] }
     ]
   },
   chords: {
@@ -556,7 +577,9 @@ export const VOICE_CATALOG = {
       { id: 'tapeBrass', label: 'Analog Tape Brass', tags: ['synthwave', 'retro'] },
       { id: 'nylonPluck', label: 'Nylon Pluck Chords', tags: ['acoustic', 'math'] },
       { id: 'stringSection', label: 'Lush String Section', tags: ['cinematic', 'ambient'] },
-      { id: 'strumGuitar', label: 'Strummed Guitar', tags: ['lofi', 'acoustic'] }
+      { id: 'strumGuitar', label: 'Strummed Guitar', tags: ['lofi', 'acoustic'] },
+      { id: 'reggaeSkank', label: 'Reggae Offbeat Skank', tags: ['reggae', 'dub', 'ska'] },
+      { id: 'argentChug', label: 'Argent 9-String Chug', tags: ['metal', 'doom', 'djent'] }
     ]
   },
   lead: {
@@ -576,7 +599,10 @@ export const VOICE_CATALOG = {
       { id: 'theremin', label: 'Sci-Fi Theremin', tags: ['ambient', 'space'] },
       { id: 'nylonLead', label: 'Nylon Solo Pluck', tags: ['math', 'acoustic'] },
       { id: 'grandPiano', label: 'Solo Piano Lead', tags: ['piano', 'melodic'] },
-      { id: 'vocalLead', label: 'Formant Vocal Lead', tags: ['vocal', 'ukg', 'house'] }
+      { id: 'vocalLead', label: 'Formant Vocal Lead', tags: ['vocal', 'ukg', 'house'] },
+      { id: 'melodica', label: 'Dub Reed Melodica', tags: ['reggae', 'dub', 'lofi'] },
+      { id: 'accordion', label: 'Button Accordion', tags: ['latin', 'cumbia', 'norteno'] },
+      { id: 'hellScream', label: 'Argent Feedback Scream', tags: ['metal', 'doom', 'industrial'] }
     ]
   },
   arp: {
@@ -650,7 +676,9 @@ export const VOICE_CATALOG = {
       { id: 'scratchHit', label: 'Turntable Scratch', tags: ['hiphop', 'boomBap', 'rap'] },
       { id: 'laserZap', label: '8-Bit Laser / Dub Zap', tags: ['synthwave', 'dub', '8bit'] },
       { id: 'metalPipe', label: 'Industrial FM Pipe', tags: ['industrial', 'trap', 'techno'] },
-      { id: 'phonkCowbell', label: 'Phonk 808 Cowbell', tags: ['phonk', 'drift'] }
+      { id: 'phonkCowbell', label: 'Phonk 808 Cowbell', tags: ['phonk', 'drift'] },
+      { id: 'dubSiren', label: 'Sound-System Dub Siren', tags: ['reggae', 'dub'] },
+      { id: 'anvilSlam', label: 'Forge Anvil Slam', tags: ['metal', 'doom', 'industrial'] }
     ]
   },
   atmo: {
@@ -666,7 +694,8 @@ export const VOICE_CATALOG = {
       { id: 'spaceshipHum', label: 'Orbital Cabin Hum', tags: ['space', 'ambient'] },
       { id: 'forestFloor', label: 'Night Forest Floor', tags: ['organic', 'ambient'] },
       { id: 'fireplace', label: 'Cozy Fireplace Crackle', tags: ['lofi', 'cozy', 'warm'] },
-      { id: 'oceanSurf', label: 'Breathing Ocean Surf', tags: ['ambient', 'chill', 'dnb'] }
+      { id: 'oceanSurf', label: 'Breathing Ocean Surf', tags: ['ambient', 'chill', 'dnb'] },
+      { id: 'hellForge', label: 'Hellfire Foundry Drone', tags: ['metal', 'doom', 'dark'] }
     ]
   }
 };
@@ -1182,6 +1211,14 @@ export function captureGenerativePattern(stem, bars, section) {
           if (st === 0 || st === 3 || st === 6 || st === 8 || st === 11 || st === 14) addD(36, 'kick', 0.95);
           if (st === 4 || st === 12) addD(38, 'snare', 0.72);
           if (st % 2 === 0) addD(42, 'hat', 0.40);
+        } else if (dv === 'oneDrop') {
+          if (st === 8 || (bar === 1 && st === 14)) addD(36, 'kick', st === 8 ? 0.96 : 0.62);
+          if (st === 8) addD(37, 'snare', 0.72);
+          if (st % 2 === 0) addD(st === 6 ? 46 : 42, st === 6 ? 'ohat' : 'hat', 0.40);
+        } else if (dv === 'cumbiaKit') {
+          if (st === 0 || st === 6 || st === 8 || st === 14) addD(36, 'kick', st % 8 === 0 ? 0.92 : 0.72);
+          if (st === 4 || st === 12) addD(37, 'snare', 0.62);
+          if (st % 4 === 2 || st % 4 === 3) addD(42, 'hat', 0.44);
         } else {
           if (st === 0 || st === 7 || st === 10) addD(36, 'kick', st === 0 ? 1.0 : 0.74);
           if (st === 4 || st === 12) addD(38, 'snare', 0.80);
@@ -1208,6 +1245,10 @@ export function captureGenerativePattern(stem, bars, section) {
           notes.push({ step: gStep, midi: 81, dur: 1, vel: 0.84, drumType: 'perc' });
         } else if (pv === 'taiko' && (st === 0 || st === 8 || st === 14)) {
           notes.push({ step: gStep, midi: 45, dur: 2, vel: 0.90, drumType: 'tom' });
+        } else if (pv === 'anvilSlam' && (st === 0 || st === 8 || st === 14)) {
+          notes.push({ step: gStep, midi: 57, dur: 1, vel: 0.92, drumType: 'perc' });
+        } else if (pv === 'dubSiren' && (st === 0 || st === 14)) {
+          notes.push({ step: gStep, midi: st === 0 ? 79 : 37, dur: 1, vel: 0.80, drumType: 'perc' });
         } else if (pv === 'orchestraHit' && st === 0) {
           notes.push({ step: gStep, midi: 55, dur: 2, vel: 0.92, drumType: 'perc' });
         } else if (pv === 'scratchHit' && (st === 0 || st === 8)) {
@@ -1398,7 +1439,7 @@ export const SavedTracks = (() => {
   }
 
   function exportPackJson() {
-    return JSON.stringify({ app: 'VibeStudio', version: '2.12.0', tracks: readAll() }, null, 2);
+    return JSON.stringify({ app: 'VibeStudio', version: '2.14.0', tracks: readAll() }, null, 2);
   }
 
   function importPackJson(rawJson) {
