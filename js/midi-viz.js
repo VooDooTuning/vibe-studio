@@ -1,4 +1,4 @@
-import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.10.1';
+import { clamp, midiToNoteName, STEM_COLORS, state } from './state.js?v=2.11.0';
 
 // =========================================================================
 // 3. REAL-TIME MIDI EVENT RING BUFFER & 16-STEP MATRIX STATE
@@ -9,7 +9,7 @@ export const MidiState = (() => {
   const events = [];
   const matrix = {};
   const lastNoteName = {};
-  let currentStep = 0, currentBar = 0;
+  let currentStep = 0, currentBar = 0, currentTotalSteps = 0;
 
   function resetMatrix() {
     STEMS.forEach(s => {
@@ -35,13 +35,14 @@ export const MidiState = (() => {
     if (noteName) lastNoteName[stem] = noteName;
   }
 
-  function setPlayhead(st, bar) {
+  function setPlayhead(st, bar, totalSteps) {
     if (st === 0 && currentStep !== 0) clearBarMatrix();
     currentStep = st;
     currentBar = bar;
+    if (totalSteps !== undefined) currentTotalSteps = totalSteps;
   }
 
-  return { STEMS, events, matrix, lastNoteName, record, setPlayhead, getPlayhead: () => ({ step: currentStep, bar: currentBar }) };
+  return { STEMS, events, matrix, lastNoteName, record, setPlayhead, getPlayhead: () => ({ step: currentStep, bar: currentBar, totalSteps: currentTotalSteps }) };
 })();
 
 // =========================================================================

@@ -3,14 +3,14 @@ import {
   getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.10.1';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.10.1';
-import { AudioEngine } from './audio-engine.js?v=2.10.1';
-import { VisualEngine } from './visuals.js?v=2.10.1';
-import { MidiVisualizer } from './midi-viz.js?v=2.10.1';
-import { exportMidiFile } from './midi-export.js?v=2.10.1';
-import { AetherRelay } from './relay.js?v=2.10.1';
-import { DawEditor } from './daw-editor.js?v=2.10.1';
+} from './state.js?v=2.11.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.11.0';
+import { AudioEngine } from './audio-engine.js?v=2.11.0';
+import { VisualEngine } from './visuals.js?v=2.11.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.11.0';
+import { exportMidiFile } from './midi-export.js?v=2.11.0';
+import { AetherRelay } from './relay.js?v=2.11.0';
+import { DawEditor } from './daw-editor.js?v=2.11.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -85,6 +85,69 @@ export const UI = (() => {
   let toastTimer = null;
   let exportBars = 4;
   let exportScope = 'unmuted';
+  let pendingImagePayload = null; // { mimeType, data, name, previewUrl } for Image -> Vibe
+  let guestAudioUnlocked = false;
+  let recTimerInterval = null;
+
+  function formatRecTime(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function updateRecordButtonUI(recState) {
+    const st = recState || AudioEngine.getRecordingState();
+    const btn = document.getElementById('recAudioBtn');
+    const dot = document.getElementById('recAudioDot');
+    const lbl = document.getElementById('recAudioLabel');
+    if (!btn) return;
+    if (st.recording) {
+      btn.className = 'glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-rose-100 bg-rose-600/40 border border-rose-400/60 hover:bg-rose-600/55 active:scale-95 transition flex items-center gap-1.5';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-ping';
+      if (lbl) { lbl.className = 'inline'; lbl.textContent = formatRecTime(st.elapsedMs); }
+    } else {
+      btn.className = 'glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-rose-300 hover:bg-white/10 active:scale-95 transition flex items-center gap-1.5';
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+      if (lbl) { lbl.className = 'hidden sm:inline'; lbl.textContent = 'Rec'; }
+    }
+  }
+
+  function handleRecordChange(recState, result) {
+    if (recTimerInterval) { clearInterval(recTimerInterval); recTimerInterval = null; }
+    if (recState && recState.recording) {
+      updateRecordButtonUI(recState);
+      recTimerInterval = setInterval(() => updateRecordButtonUI(AudioEngine.getRecordingState()), 350);
+    } else {
+      updateRecordButtonUI({ recording: false, elapsedMs: 0 });
+    }
+    if (result && result.recorded && result.url) {
+      const a = document.createElement('a');
+      a.href = result.url;
+      a.download = result.filename || 'VibeStudio_Capture.webm';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => { try { URL.revokeObjectURL(result.url); } catch (e) {} }, 4000);
+      const sec = (result.durationMs / 1000).toFixed(1);
+      toast(`🎙 Saved ${result.filename} (${sec}s)`);
+    }
+  }
+
+  async function toggleAudioRecording() {
+    try {
+      const cur = AudioEngine.getRecordingState();
+      if (cur.recording) {
+        await AudioEngine.stopRecording();
+      } else {
+        AudioEngine.startRecording();
+        updatePlayBtn(AudioEngine.isPlaying());
+        toast('🔴 Recording live audio...');
+      }
+    } catch (err) {
+      window.__showAetherError('Audio Recorder: ' + err.message, 5000);
+    }
+  }
 
   function syncExportControlsUI() {
     const is8 = exportBars === 8;
@@ -213,22 +276,41 @@ export const UI = (() => {
       state.progression = 'auto';
     }
     if (typeof obj.longEvolution === 'boolean') state.longEvolution = obj.longEvolution;
+    if (typeof obj.autoArrange === 'boolean') state.autoArrange = obj.autoArrange;
+    if (typeof obj.barQuantize === 'boolean') state.barQuantize = obj.barQuantize;
     if (obj.swing !== undefined) state.swing = clamp(obj.swing, 0, 0.35, 0);
+    if (obj.sectionFX && typeof obj.sectionFX === 'object') {
+      state.sectionFX = Object.assign({}, state.sectionFX || { enabled: true, filterSweep: 0.75, densityScale: 0.65, fxThrow: 0.65 }, obj.sectionFX);
+    }
+    if (obj.vibeName) AudioEngine.cancelStemFade();
     ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'].forEach(k => {
       if (obj[k]) {
         state[k] = Object.assign({}, state[k], obj[k]);
-        if (k === 'drums' && !Object.prototype.hasOwnProperty.call(obj[k], 'kickMap')) delete state.drums.kickMap;
-        if (k === 'arp' && !Object.prototype.hasOwnProperty.call(obj[k], 'rateMap')) delete state.arp.rateMap;
+        if (k === 'drums' && (!Object.prototype.hasOwnProperty.call(obj[k], 'kickMap') || obj[k].kickMap === null)) delete state.drums.kickMap;
+        if (k === 'arp' && (!Object.prototype.hasOwnProperty.call(obj[k], 'rateMap') || obj[k].rateMap === null)) delete state.arp.rateMap;
+        if ((k === 'perc' || k === 'arp') && ((!Object.prototype.hasOwnProperty.call(obj[k], 'euclidean') && obj.vibeName) || obj[k].euclidean === null)) delete state[k].euclidean;
+        if (((!Object.prototype.hasOwnProperty.call(obj[k], 'breathe') && obj.vibeName) || obj[k].breathe === null)) delete state[k].breathe;
+      } else if (obj.vibeName) {
+        if (k === 'drums') delete state.drums.kickMap;
+        if (k === 'arp') { delete state.arp.rateMap; delete state.arp.euclidean; }
+        if (k === 'perc') delete state.perc.euclidean;
+        delete state[k].breathe;
       }
     });
-    if (obj.vibeName && !obj.drums) delete state.drums.kickMap;
-    if (obj.vibeName && !obj.arp) delete state.arp.rateMap;
     if (obj.fx) state.fx = Object.assign({}, state.fx, obj.fx);
     if (obj.palette && !keepPal) state.palette = Object.assign({}, state.palette, obj.palette);
     if (obj.visual) state.visual = Object.assign({}, state.visual, obj.visual);
     if (obj.customPatterns && typeof obj.customPatterns === 'object') {
-      state.customPatterns = JSON.parse(JSON.stringify(obj.customPatterns));
-    } else {
+      if (obj.vibeName) {
+        state.customPatterns = JSON.parse(JSON.stringify(obj.customPatterns));
+      } else {
+        if (!state.customPatterns || typeof state.customPatterns !== 'object') state.customPatterns = {};
+        for (const [sk, pat] of Object.entries(obj.customPatterns)) {
+          if (pat === null) delete state.customPatterns[sk];
+          else state.customPatterns[sk] = JSON.parse(JSON.stringify(pat));
+        }
+      }
+    } else if (obj.vibeName) {
       state.customPatterns = {};
     }
     if (obj.mutateSeed !== undefined) {
@@ -372,6 +454,11 @@ export const UI = (() => {
       pg.appendChild(btn);
     });
 
+    const fadeSel = document.getElementById('fadeStemSelect');
+    if (fadeSel) {
+      fadeSel.innerHTML = STEMS_META.map(([k, lbl]) => `<option value="${k}">${lbl}</option>`).join('');
+    }
+
     const sc = document.getElementById('stemsContainer');
     sc.innerHTML = '';
     STEMS_META.forEach(([key, label, voices]) => {
@@ -389,11 +476,11 @@ export const UI = (() => {
     sc.addEventListener('click', e => {
       const m = e.target?.dataset?.mute;
       const s = e.target?.dataset?.solo;
-      if (m) { state[m].mute = !state[m].mute; AudioEngine.syncParams(); syncUI(); }
-      else if (s) { state.soloStem = (state.soloStem === s) ? null : s; AudioEngine.syncParams(); syncUI(); }
+      if (m) { state[m].mute = !state[m].mute; AudioEngine.syncParams(); syncUI(); AetherRelay.broadcastGuestSync(); }
+      else if (s) { state.soloStem = (state.soloStem === s) ? null : s; AudioEngine.syncParams(); syncUI(); AetherRelay.broadcastGuestSync(); }
     });
-    sc.addEventListener('change', e => { const k = e.target?.dataset?.voice; if (!k) return; state[k].voice = e.target.value; AudioEngine.syncParams(); });
-    sc.addEventListener('input', e => { const k = e.target?.dataset?.vol; if (!k) return; state[k].vol = parseFloat(e.target.value); AudioEngine.syncParams(); });
+    sc.addEventListener('change', e => { const k = e.target?.dataset?.voice; if (!k) return; state[k].voice = e.target.value; AudioEngine.syncParams(); AetherRelay.broadcastGuestSync(); });
+    sc.addEventListener('input', e => { const k = e.target?.dataset?.vol; if (!k) return; AudioEngine.cancelStemFade(k); state[k].vol = parseFloat(e.target.value); AudioEngine.syncParams(); AetherRelay.broadcastGuestSync(); });
 
     const fxGrid = document.getElementById('fxRackGrid');
     fxGrid.innerHTML = '';
@@ -477,6 +564,43 @@ export const UI = (() => {
       if (lbl) lbl.textContent = Math.round((state.fx[k] || 0) * 100) + '%';
     });
 
+    // Sync SectionFX Levers
+    const sfx = state.sectionFX || { enabled: true, filterSweep: 0.75, densityScale: 0.65, fxThrow: 0.65 };
+    const sfxTog = document.getElementById('sectionFxToggle');
+    if (sfxTog) sfxTog.checked = sfx.enabled !== false;
+    const sfxF = document.getElementById('sfxFilterSlider');
+    const sfxD = document.getElementById('sfxDensitySlider');
+    const sfxT = document.getElementById('sfxThrowSlider');
+    if (sfxF) { sfxF.value = sfx.filterSweep ?? 0.75; document.getElementById('sfxFilterVal').textContent = Math.round((sfx.filterSweep ?? 0.75) * 100) + '%'; }
+    if (sfxD) { sfxD.value = sfx.densityScale ?? 0.65; document.getElementById('sfxDensityVal').textContent = Math.round((sfx.densityScale ?? 0.65) * 100) + '%'; }
+    if (sfxT) { sfxT.value = sfx.fxThrow ?? 0.65; document.getElementById('sfxThrowVal').textContent = Math.round((sfx.fxThrow ?? 0.65) * 100) + '%'; }
+
+    // Sync Breathe & Euclidean strips
+    const fStem = document.getElementById('fadeStemSelect')?.value || 'chords';
+    const br = state[fStem] && state[fStem].breathe;
+    const brTog = document.getElementById('breatheToggle');
+    const brDep = document.getElementById('breatheDepthSlider');
+    const brVal = document.getElementById('breatheDepthVal');
+    const brBars = document.getElementById('breatheBarsSelect');
+    if (brTog) brTog.checked = Boolean(br && br.depth > 0.005);
+    if (brDep) { const d = br ? br.depth : 0.4; brDep.value = d; if (brVal) brVal.textContent = Math.round(d * 100) + '%'; }
+    if (brBars && br && br.bars) brBars.value = String(br.bars);
+
+    const eStem = document.getElementById('eucStemSelect')?.value || 'perc';
+    const euc = state[eStem] && state[eStem].euclidean;
+    const eTog = document.getElementById('eucEnableToggle');
+    const eHits = document.getElementById('eucHitsInput');
+    const eSteps = document.getElementById('eucStepsInput');
+    const eOut = document.getElementById('eucReadout');
+    if (eTog) eTog.checked = Boolean(euc && euc.steps >= 2);
+    if (euc) {
+      if (eHits) eHits.value = String(euc.hits);
+      if (eSteps) eSteps.value = String(euc.steps);
+      if (eOut) eOut.textContent = `E(${euc.hits},${euc.steps})`;
+    } else if (eOut) {
+      eOut.textContent = 'OFF';
+    }
+
     const vMode = state.visual.mode === 'scene' ? 'scene' : (state.visual.mode === 'world' ? 'world' : 'procedural');
     document.getElementById('sceneControls')?.classList.toggle('hidden', vMode !== 'scene');
     document.getElementById('procControls').classList.toggle('hidden', vMode !== 'procedural');
@@ -517,7 +641,106 @@ export const UI = (() => {
 
   function bindEvents() {
     document.getElementById('errorBannerClose').addEventListener('click', window.__hideAetherError);
-    document.getElementById('playBtn').addEventListener('click', () => updatePlayBtn(AudioEngine.togglePlay()));
+    document.getElementById('playBtn').addEventListener('click', () => {
+      const playing = AudioEngine.togglePlay();
+      updatePlayBtn(playing);
+      AetherRelay.broadcastGuestSync(true);
+    });
+    document.getElementById('recAudioBtn')?.addEventListener('click', toggleAudioRecording);
+
+    // Guest View-Only Banner Controls (v2.11.0)
+    document.getElementById('guestListenBtn')?.addEventListener('click', () => {
+      guestAudioUnlocked = true;
+      AudioEngine.unlockSync();
+      if (!AudioEngine.isPlaying()) AudioEngine.start();
+      updatePlayBtn(AudioEngine.isPlaying());
+      const btn = document.getElementById('guestListenBtn');
+      if (btn) btn.textContent = '🔊 Synced';
+      toast('Synced live guest audio');
+    });
+    document.getElementById('guestExitBtn')?.addEventListener('click', () => {
+      guestAudioUnlocked = false;
+      AetherRelay.leaveGuestRoom();
+      try {
+        const cleanUrl = window.location.href.split('?')[0] + (window.location.hash || '');
+        history.replaceState(null, '', cleanUrl);
+      } catch (e) {}
+      toast('Exited Guest View-Only mode');
+    });
+
+    // Mixer Fades, Breathe LFO & Euclidean Controls
+    const applyBreatheFromUI = () => {
+      const stem = document.getElementById('fadeStemSelect')?.value || 'chords';
+      const on = document.getElementById('breatheToggle')?.checked;
+      const depth = parseFloat(document.getElementById('breatheDepthSlider')?.value || '0.4');
+      const bars = parseFloat(document.getElementById('breatheBarsSelect')?.value || '4');
+      const valEl = document.getElementById('breatheDepthVal');
+      if (valEl) valEl.textContent = Math.round(depth * 100) + '%';
+      if (on) state[stem].breathe = { depth: +depth.toFixed(2), bars };
+      else delete state[stem].breathe;
+      AudioEngine.syncParams();
+      AetherRelay.broadcastGuestSync();
+    };
+    document.getElementById('fadeStemSelect')?.addEventListener('change', syncUI);
+    document.getElementById('fadeInStemBtn')?.addEventListener('click', () => {
+      const stem = document.getElementById('fadeStemSelect')?.value || 'chords';
+      AudioEngine.fadeStem(stem, 0.80, 4, { unmute: true });
+      toast(`↗ Fading ${stem.toUpperCase()} in over 4 bars`);
+    });
+    document.getElementById('fadeOutStemBtn')?.addEventListener('click', () => {
+      const stem = document.getElementById('fadeStemSelect')?.value || 'chords';
+      AudioEngine.fadeStem(stem, 0.0, 4, { unmute: false });
+      toast(`↘ Fading ${stem.toUpperCase()} out over 4 bars`);
+    });
+    document.getElementById('breatheToggle')?.addEventListener('change', applyBreatheFromUI);
+    document.getElementById('breatheDepthSlider')?.addEventListener('input', applyBreatheFromUI);
+    document.getElementById('breatheBarsSelect')?.addEventListener('change', applyBreatheFromUI);
+
+    const applyEuclideanFromUI = () => {
+      const stem = document.getElementById('eucStemSelect')?.value || 'perc';
+      const on = document.getElementById('eucEnableToggle')?.checked;
+      const steps = clamp(parseInt(document.getElementById('eucStepsInput')?.value || '16', 10), 2, 32, 16);
+      const hits = clamp(parseInt(document.getElementById('eucHitsInput')?.value || '5', 10), 0, steps, 5);
+      if (on) state[stem].euclidean = { hits, steps, rot: 0 };
+      else delete state[stem].euclidean;
+      syncUI();
+      AetherRelay.broadcastGuestSync();
+    };
+    document.getElementById('eucStemSelect')?.addEventListener('change', syncUI);
+    document.getElementById('eucEnableToggle')?.addEventListener('change', applyEuclideanFromUI);
+    document.getElementById('eucHitsInput')?.addEventListener('change', () => { const t = document.getElementById('eucEnableToggle'); if (t) t.checked = true; applyEuclideanFromUI(); });
+    document.getElementById('eucStepsInput')?.addEventListener('change', () => { const t = document.getElementById('eucEnableToggle'); if (t) t.checked = true; applyEuclideanFromUI(); });
+    document.querySelectorAll('[data-euc-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [h, s] = btn.dataset.eucPreset.split(',').map(Number);
+        const hIn = document.getElementById('eucHitsInput');
+        const sIn = document.getElementById('eucStepsInput');
+        const t = document.getElementById('eucEnableToggle');
+        if (hIn) hIn.value = String(h);
+        if (sIn) sIn.value = String(s);
+        if (t) t.checked = true;
+        applyEuclideanFromUI();
+        toast(`Euclidean E(${h},${s}) active`);
+      });
+    });
+
+    // Arrangement SectionFX Levers
+    const applySectionFxFromUI = () => {
+      if (!state.sectionFX) state.sectionFX = { enabled: true, filterSweep: 0.75, densityScale: 0.65, fxThrow: 0.65 };
+      state.sectionFX.enabled = Boolean(document.getElementById('sectionFxToggle')?.checked);
+      state.sectionFX.filterSweep = clamp(parseFloat(document.getElementById('sfxFilterSlider')?.value || '0.75'), 0, 1, 0.75);
+      state.sectionFX.densityScale = clamp(parseFloat(document.getElementById('sfxDensitySlider')?.value || '0.65'), 0, 1, 0.65);
+      state.sectionFX.fxThrow = clamp(parseFloat(document.getElementById('sfxThrowSlider')?.value || '0.65'), 0, 1, 0.65);
+      document.getElementById('sfxFilterVal').textContent = Math.round(state.sectionFX.filterSweep * 100) + '%';
+      document.getElementById('sfxDensityVal').textContent = Math.round(state.sectionFX.densityScale * 100) + '%';
+      document.getElementById('sfxThrowVal').textContent = Math.round(state.sectionFX.fxThrow * 100) + '%';
+      AudioEngine.syncParams();
+      AetherRelay.broadcastGuestSync();
+    };
+    document.getElementById('sectionFxToggle')?.addEventListener('change', applySectionFxFromUI);
+    document.getElementById('sfxFilterSlider')?.addEventListener('input', applySectionFxFromUI);
+    document.getElementById('sfxDensitySlider')?.addEventListener('input', applySectionFxFromUI);
+    document.getElementById('sfxThrowSlider')?.addEventListener('input', applySectionFxFromUI);
 
     document.getElementById('masterVolSlider').addEventListener('input', e => { AudioEngine.setMasterVolume(parseFloat(e.target.value), true); updateMasterVolUI(); });
     document.getElementById('masterMuteBtn').addEventListener('click', () => { AudioEngine.toggleMasterMute(); updateMasterVolUI(); });
@@ -808,18 +1031,81 @@ export const UI = (() => {
       toast('⚡ Chaos: ' + chaos.vibeName);
     });
 
+    // Multimodal Image -> Vibe attachment (resized client-side to <=768px JPEG)
+    function clearAttachedImage() {
+      if (pendingImagePayload && pendingImagePayload.previewUrl) {
+        try { URL.revokeObjectURL(pendingImagePayload.previewUrl); } catch (e) {}
+      }
+      pendingImagePayload = null;
+      const row = document.getElementById('aiImagePreviewRow');
+      if (row) { row.classList.add('hidden'); row.classList.remove('flex'); }
+      const inp = document.getElementById('aiImageInput');
+      if (inp) inp.value = '';
+    }
+
+    function encodeResizedImage(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 768;
+            let w = img.naturalWidth || 512, h = img.naturalHeight || 512;
+            if (Math.max(w, h) > maxDim) {
+              const s = maxDim / Math.max(w, h);
+              w = Math.max(1, Math.round(w * s));
+              h = Math.max(1, Math.round(h * s));
+            }
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            c.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = c.toDataURL('image/jpeg', 0.82);
+            const base64 = dataUrl.split(',')[1] || '';
+            resolve({ mimeType: 'image/jpeg', data: base64, name: file.name || 'image.jpg', previewUrl: url });
+          } catch (err) {
+            URL.revokeObjectURL(url);
+            reject(err);
+          }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not decode image file.')); };
+        img.src = url;
+      });
+    }
+
+    document.getElementById('aiImageBtn')?.addEventListener('click', () => document.getElementById('aiImageInput')?.click());
+    document.getElementById('aiImageClearBtn')?.addEventListener('click', clearAttachedImage);
+    document.getElementById('aiImageInput')?.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        clearAttachedImage();
+        pendingImagePayload = await encodeResizedImage(f);
+        const row = document.getElementById('aiImagePreviewRow');
+        const thumb = document.getElementById('aiImageThumb');
+        const nameEl = document.getElementById('aiImageName');
+        if (thumb) thumb.src = pendingImagePayload.previewUrl;
+        if (nameEl) nameEl.textContent = `📷 ${pendingImagePayload.name} — click AI to compose`;
+        if (row) { row.classList.remove('hidden'); row.classList.add('flex'); }
+        toast('Image attached — click AI to generate matching vibe');
+      } catch (err) {
+        window.__showAetherError('Image error: ' + err.message, 5000);
+      }
+    });
+
     async function submitAI() {
       const inp = document.getElementById('aiPromptInput');
-      const txt = inp.value.trim() || generateCombinatorialPrompt();
-      inp.value = txt;
+      const hasImg = Boolean(pendingImagePayload && pendingImagePayload.data);
+      const txt = inp.value.trim() || (hasImg ? '' : generateCombinatorialPrompt());
+      if (!hasImg) inp.value = txt;
       AudioEngine.unlockSync();
       document.getElementById('aiSpinner').classList.remove('hidden');
       document.getElementById('aiSubmitText').textContent = '...';
       try {
-        const vibe = await AIConductor.generateVibe(txt);
-        AudioEngine.requestSwap(() => { applyVibeObject(vibe); updatePlayBtn(true); });
+        const vibe = await AIConductor.generateVibe(txt, hasImg ? { image: { mimeType: pendingImagePayload.mimeType, data: pendingImagePayload.data } } : null);
+        AudioEngine.requestSwap(() => { applyVibeObject(vibe); updatePlayBtn(true); AetherRelay.broadcastGuestSync(true); });
         updatePlayBtn(true);
-        toast('AI Vibe: ' + (vibe.vibeName || 'Loaded'));
+        if (hasImg) clearAttachedImage();
+        toast((hasImg ? '📷 Image Vibe: ' : 'AI Vibe: ') + (vibe.vibeName || 'Loaded'));
       } catch (err) {
         window.__showAetherError('AI Error: ' + err.message, 6000);
       } finally {
@@ -946,6 +1232,7 @@ export const UI = (() => {
       document.getElementById('cloudProviderNote').classList.toggle('hidden', !meta.isCloud);
       document.getElementById('byokKeyGroup').classList.toggle('hidden', !meta.needsKey);
       document.getElementById('customBaseUrlField').classList.toggle('hidden', !meta.needsBaseUrl);
+      document.getElementById('geminiQuickModels')?.classList.toggle('hidden', activeDraftProvider !== 'gemini');
       if (meta.needsKey) {
         const keyIn = document.getElementById('aiApiKeyInput');
         keyIn.type = 'password';
@@ -974,6 +1261,11 @@ export const UI = (() => {
     document.getElementById('aiProviderSelect').addEventListener('change', e => {
       captureCurrentProviderInputs();
       renderProviderFields(e.target.value);
+    });
+    document.getElementById('geminiQuickModels')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-quick-model]');
+      if (!btn) return;
+      document.getElementById('aiModelInput').value = btn.dataset.quickModel;
     });
     document.getElementById('toggleApiKeyVisBtn').addEventListener('click', () => {
       const keyIn = document.getElementById('aiApiKeyInput');
@@ -1040,6 +1332,18 @@ export const UI = (() => {
       if (urlIn) urlIn.value = s.mcpUrl || 'Configure Relay Worker URL below';
       if (toggle) toggle.checked = !!s.mcpEnabled;
       if (relayIn && document.activeElement !== relayIn) relayIn.value = s.relayUrl || '';
+      const gCodeEl = document.getElementById('guestCodeDisplay');
+      const gCntEl = document.getElementById('guestCountBadge');
+      if (gCodeEl) gCodeEl.value = s.guestCode || 'WATCH-0000';
+      if (gCntEl) gCntEl.textContent = `${s.guestCount || 0} guest${(s.guestCount || 0) === 1 ? '' : 's'}`;
+
+      // Guest View-Only Banner & Read-Only Studio Lock
+      const gBanner = document.getElementById('guestBanner');
+      const gText = document.getElementById('guestBannerText');
+      const dock = document.getElementById('controlDock');
+      if (gBanner) gBanner.classList.toggle('hidden', !s.guestMode);
+      if (gText && s.guestMode) gText.textContent = `GUEST VIEW-ONLY • ${s.watchingCode || 'WATCH'} (${s.status})`;
+      if (dock) dock.classList.toggle('hidden', Boolean(s.guestMode));
 
       if (s.mcpEnabled && s.status === 'connected') {
         if (topDot) topDot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
@@ -1059,6 +1363,7 @@ export const UI = (() => {
         if (lbl) lbl.textContent = 'Bridge Off (toggle Live to pair)';
       }
     }
+    relayUiUpdater = updateRelayUI;
 
     async function refreshCloudHealthBadge() {
       const badge = document.getElementById('cloudHealthBadge');
@@ -1096,6 +1401,25 @@ export const UI = (() => {
       if (!url) { toast('Configure Relay URL first'); return; }
       copyText(url, 'Copied MCP Server URL!');
     });
+    document.getElementById('copyGuestLinkBtn')?.addEventListener('click', () => {
+      if (!AetherRelay.getConfig().mcpEnabled) {
+        AetherRelay.saveConfig({ mcpEnabled: true });
+        updateRelayUI();
+      }
+      copyText(AetherRelay.getGuestWatchUrl(), 'Copied Guest View-Only watch link!');
+    });
+    document.getElementById('joinGuestBtn')?.addEventListener('click', () => {
+      const inp = document.getElementById('joinGuestCodeInput');
+      const code = (inp && inp.value.trim()) || '';
+      if (!code) { toast('Enter a WATCH-XXXX room code'); return; }
+      try {
+        AetherRelay.joinGuestRoom(code);
+        connectAiModal.classList.add('hidden');
+        toast(`Joined ${code.toUpperCase()} (View-Only)`);
+      } catch (err) {
+        window.__showAetherError(err.message, 4000);
+      }
+    });
     // Universal AI Chat Bridge (Muse, Claude, ChatGPT, Gemini — Zero Setup)
     function buildChatBridgePrompt(goalText) {
       const snapshot = {
@@ -1109,11 +1433,11 @@ export const UI = (() => {
         drums: state.drums, bass: state.bass, chords: state.chords,
         lead: state.lead, arp: state.arp, bells: state.bells,
         choir: state.choir, perc: state.perc, atmo: state.atmo,
-        fx: state.fx, palette: state.palette,
-        visual: { mode: state.visual.mode, warp: state.visual.warp, generator: state.visual.generator, world: state.visual.world, speed: state.visual.speed, reactivity: state.visual.reactivity }
+        fx: state.fx, sectionFX: state.sectionFX, palette: state.palette,
+        visual: { mode: state.visual.mode, scene: state.visual.scene, warp: state.visual.warp, generator: state.visual.generator, world: state.visual.world, speed: state.visual.speed, reactivity: state.visual.reactivity }
       };
       const goal = String(goalText || '').trim() || 'Evolve or remix my current session into a fresh, cohesive musical direction.';
-      return `You are my AI music producer for VibeStudio v2.5.1 (a 9-stem browser synthesizer & WebGL studio).
+      return `You are my AI music producer for VibeStudio v2.11.0 (a 9-stem browser synthesizer & WebGL studio).
 My goal: ${goal}
 
 Current live session state:
@@ -1288,6 +1612,9 @@ Reply ONLY with a valid JSON object (no extra explanation) using these valid opt
       } else if (k === 'e') {
         e.preventDefault();
         triggerMidiExport();
+      } else if (k === 'r') {
+        e.preventDefault();
+        toggleAudioRecording();
       } else if (k === '1') {
         e.preventDefault();
         jumpSection('GROOVE');
@@ -1327,5 +1654,30 @@ Reply ONLY with a valid JSON object (no extra explanation) using these valid opt
     if (tabName === 'daw') DawEditor.refresh();
   }
 
-  return { init, syncUI, toast, updatePlayBtn, updateArrangementHUD, applyVibeObject, undoVibe, redoVibe, openTab };
+  function handleGuestSync(payload) {
+    if (!payload || !payload.state) return;
+    applyVibeObject(payload.state, { skipHistory: true });
+    if (payload.arrangement && payload.arrangement.name) {
+      Arrangement.forceSection(payload.arrangement.name);
+      updateArrangementHUD();
+    }
+    if (guestAudioUnlocked) {
+      if (payload.isPlaying && !AudioEngine.isPlaying()) AudioEngine.start();
+      else if (!payload.isPlaying && AudioEngine.isPlaying()) AudioEngine.stop();
+      updatePlayBtn(AudioEngine.isPlaying());
+    }
+    AudioEngine.syncParams();
+  }
+
+  let relayUiUpdater = () => {};
+
+  function updateRelayStatus(st) {
+    relayUiUpdater(st);
+  }
+
+  return {
+    init, syncUI, toast, updatePlayBtn, updateArrangementHUD,
+    applyVibeObject, undoVibe, redoVibe, openTab,
+    handleRecordChange, handleGuestSync, updateRelayStatus
+  };
 })();

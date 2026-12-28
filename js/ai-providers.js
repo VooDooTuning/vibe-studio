@@ -1,8 +1,7 @@
-import { AetherRelay } from './relay.js?v=2.10.1';
+import { AetherRelay } from './relay.js?v=2.11.0';
 
 // =========================================================================
-// MULTI-AI CONDUCTOR: AETHER CLOUD (ZERO-KEY DEFAULT) + BYOK PROVIDERS
-// Providers: Aether Cloud (Free), Gemini, Claude, OpenRouter, Custom OpenAI
+// MULTI-AI CONDUCTOR: CLOUD WATERFALL (HELIUM -> FLASH-LITE -> WORKERS AI) + BYOK + IMAGE-TO-VIBE
 // =========================================================================
 
 const STORAGE_KEY = 'aether_v251_ai_settings';
@@ -13,7 +12,7 @@ export const AI_PROVIDERS = {
     id: 'cloud',
     label: 'VibeStudio Cloud (Free — No API Key)',
     keyPlaceholder: '',
-    defaultModel: 'auto (Gemini Free → Cloudflare Workers AI)',
+    defaultModel: 'auto (Gemini Helium → Flash-Lite → Workers AI)',
     needsBaseUrl: false,
     needsKey: false,
     keyRequired: false,
@@ -23,7 +22,8 @@ export const AI_PROVIDERS = {
     id: 'gemini',
     label: 'Gemini (Google AI Studio — BYOK)',
     keyPlaceholder: 'AIza...',
-    defaultModel: 'gemini-2.5-flash',
+    defaultModel: 'gemini-helium',
+    quickModels: ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
     needsBaseUrl: false,
     needsKey: true,
     keyRequired: true
@@ -94,7 +94,7 @@ function extractJsonObject(rawText) {
 }
 
 function buildSystemPrompt(aiGlslEnabled) {
-  return `You are VibeStudio v2.10.0 AI Conductor. Return ONLY valid JSON matching:
+  return `You are VibeStudio v2.11.0 AI Conductor. Return ONLY valid JSON matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
@@ -214,16 +214,18 @@ export const AIConductor = (() => {
     persist();
   }
 
-  async function callCloudRelay(promptText, aiGlslEnabled, overrideRelayUrl) {
+  async function callCloudRelay(promptText, aiGlslEnabled, overrideRelayUrl, imagePayload) {
     const base = (overrideRelayUrl || AetherRelay.getRelayUrl() || '').trim().replace(/\/+$/, '');
     if (!base) {
       throw new Error('Aether Cloud Relay URL is not configured yet. Set it in Connect AI or switch to a BYOK provider.');
     }
     try {
+      const payload = { prompt: promptText, aiGlslEnabled: Boolean(aiGlslEnabled) };
+      if (imagePayload && imagePayload.data) payload.image = imagePayload;
       const res = await fetch(base + '/api/vibe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: promptText, aiGlslEnabled: Boolean(aiGlslEnabled) })
+        body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error(diagnoseHttpError('cloud', res.status, await parseErrorDetail(res)));
       const data = await res.json();
@@ -237,7 +239,7 @@ export const AIConductor = (() => {
     }
   }
 
-  async function callProvider(providerId, pCfg, sysPrompt, userPrompt, isPing) {
+  async function callProvider(providerId, pCfg, sysPrompt, userPrompt, isPing, imagePayload) {
     const meta = AI_PROVIDERS[providerId];
     if (!meta) throw new Error('Unknown AI provider: ' + providerId);
 
@@ -250,11 +252,19 @@ export const AIConductor = (() => {
       throw new Error('Enter a valid Model ID.');
     }
 
+    const hasImage = Boolean(!isPing && imagePayload && imagePayload.data);
+    const imgText = hasImage
+      ? `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Additional guidance: ${userPrompt || 'Match the image aesthetic naturally.'}`
+      : userPrompt;
+
     try {
       if (providerId === 'gemini') {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const parts = hasImage
+          ? [{ inlineData: { mimeType: imagePayload.mimeType || 'image/jpeg', data: imagePayload.data } }, { text: imgText }]
+          : [{ text: userPrompt }];
         const body = {
-          contents: [{ parts: [{ text: userPrompt }] }],
+          contents: [{ parts }],
           generationConfig: isPing
             ? { maxOutputTokens: 16, temperature: 0 }
             : { responseMimeType: 'application/json', temperature: 0.85 }
@@ -271,6 +281,12 @@ export const AIConductor = (() => {
       }
 
       if (providerId === 'claude') {
+        const content = hasImage
+          ? [
+              { type: 'image', source: { type: 'base64', media_type: imagePayload.mimeType || 'image/jpeg', data: imagePayload.data } },
+              { type: 'text', text: imgText }
+            ]
+          : userPrompt;
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {
@@ -284,7 +300,7 @@ export const AIConductor = (() => {
             max_tokens: isPing ? 16 : 1400,
             temperature: isPing ? 0 : 0.85,
             ...(sysPrompt ? { system: sysPrompt } : {}),
-            messages: [{ role: 'user', content: userPrompt }]
+            messages: [{ role: 'user', content }]
           })
         });
         if (!res.ok) throw new Error(diagnoseHttpError(providerId, res.status, await parseErrorDetail(res)));
@@ -309,7 +325,17 @@ export const AIConductor = (() => {
 
         const messages = [];
         if (sysPrompt) messages.push({ role: 'system', content: sysPrompt });
-        messages.push({ role: 'user', content: userPrompt });
+        if (hasImage) {
+          messages.push({
+            role: 'user',
+            content: [
+              { type: 'text', text: imgText },
+              { type: 'image_url', image_url: { url: `data:${imagePayload.mimeType || 'image/jpeg'};base64,${imagePayload.data}` } }
+            ]
+          });
+        } else {
+          messages.push({ role: 'user', content: userPrompt });
+        }
 
         const res = await fetch(url, {
           method: 'POST',
@@ -335,14 +361,15 @@ export const AIConductor = (() => {
     }
   }
 
-  async function generateVibe(promptText) {
+  async function generateVibe(promptText, opts) {
+    const imagePayload = opts && opts.image ? opts.image : null;
     const providerId = cfg.provider;
     if (providerId === 'cloud') {
-      return callCloudRelay(promptText, cfg.aiGlslEnabled);
+      return callCloudRelay(promptText, cfg.aiGlslEnabled, null, imagePayload);
     }
     const pCfg = cfg.providers[providerId] || {};
     const sysPrompt = buildSystemPrompt(cfg.aiGlslEnabled);
-    const raw = await callProvider(providerId, pCfg, sysPrompt, promptText, false);
+    const raw = await callProvider(providerId, pCfg, sysPrompt, promptText, false, imagePayload);
     const parsed = extractJsonObject(raw);
     if (!cfg.aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
     return parsed;

@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getActiveChords, getScaleNotes, getLeadMotif, leadNoteForCell, state } from './state.js?v=2.10.1';
+import { clamp, KEY_NAMES, getActiveChords, getScaleNotes, getLeadMotif, leadNoteForCell, getEuclideanPattern, state } from './state.js?v=2.11.0';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -208,17 +208,27 @@ export function buildMidiBytes(options) {
     const evs = [metaTrackName(`${trackLabel} [Custom]`)];
     if (prog !== null && prog !== undefined) evs.push(programChangeEvent(ch, prog));
     const patBars = cp.bars === 2 ? 2 : 1;
+    const patLen = clamp(Math.round(cp.steps || (patBars * 16)), 4, 32, patBars * 16);
+    const totalExportSteps = bars * 16;
     let count = 0;
-    for (let bar = 0; bar < bars; bar++) {
-      const pBar = bar % patBars;
-      (cp.notes || []).forEach(n => {
-        if (!n) return;
-        const nBar = Math.floor(n.step / 16);
-        if (nBar !== pBar) return;
-        const st = n.step % 16;
+    for (let g = 0; g < totalExportSteps; g++) {
+      const pStep = g % patLen;
+      const bar = Math.floor(g / 16);
+      const st = g % 16;
+      const hits = (cp.notes || []).filter(n => n && n.step === pStep);
+      hits.forEach(n => {
+        const prob = clamp(n.prob ?? 1, 0.05, 1, 1);
+        if (prob < 0.999 && rng() > prob) return;
+        const r = [1, 2, 3, 4].includes(Number(n.ratchet)) ? Number(n.ratchet) : 1;
+        const baseTick = stepTick(bar, st);
         const durSteps = (stem === 'drums' || stem === 'perc') ? 0.75 : clamp(n.dur, 0.5, 16, 1.5);
-        addNote(evs, ch, n.midi, stemVel(stem, clamp(n.vel, 0.25, 1.1, 0.85)), stepTick(bar, st), STEP_TICKS * durSteps, totalTicks);
-        count++;
+        for (let i = 0; i < r; i++) {
+          const subTick = baseTick + Math.round((STEP_TICKS / r) * i);
+          const subDur = r > 1 ? Math.max(20, Math.round((STEP_TICKS / r) * 0.9)) : STEP_TICKS * durSteps;
+          const subVel = stemVel(stem, clamp(n.vel, 0.25, 1.1, 0.85) * Math.pow(0.92, i));
+          addNote(evs, ch, n.midi, subVel, subTick, subDur, totalTicks);
+          count++;
+        }
       });
     }
     if (count > 0) { tracks.push(buildTrackChunk(evs)); totalNotes += count; }
@@ -463,7 +473,14 @@ export function buildMidiBytes(options) {
         count++;
       };
       for (let st = 0; st < 16; st++) {
-        if (aSpec === undefined) {
+        const gStep = bar * 16 + st;
+        const aEuc = state.arp.euclidean;
+        if (aEuc && aEuc.steps >= 2) {
+          const pat = getEuclideanPattern(aEuc.hits, aEuc.steps, aEuc.rot || 0);
+          if (pat[gStep % pat.length] && rng() < clamp(dens + 0.18, 0.25, 1, 0.85)) {
+            emitArp(stepTick(bar, st), 1.15);
+          }
+        } else if (aSpec === undefined) {
           const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq')
             ? (rng() < dens)
             : (st % 2 === 0 && rng() < dens + 0.15);
@@ -548,16 +565,21 @@ export function buildMidiBytes(options) {
     const evs = [metaTrackName(`Perc (${pv})`)];
     let count = 0;
     const pDens = state.perc.density !== undefined ? state.perc.density : 0.55;
+    const pEuc = state.perc.euclidean;
+    const pEucPat = (pEuc && pEuc.steps >= 2) ? getEuclideanPattern(pEuc.hits, pEuc.steps, pEuc.rot || 0) : null;
     for (let bar = 0; bar < bars; bar++) {
       for (let st = 0; st < 16; st++) {
-        if (pv !== 'riserHits' && rng() >= pDens) continue;
+        const gStep = bar * 16 + st;
+        if (pEucPat) {
+          if (!pEucPat[gStep % pEucPat.length]) continue;
+        } else if (pv !== 'riserHits' && rng() >= pDens) continue;
         let note = null, durSteps = 0.65, velScale = 0.8;
         if (pv === 'phonkCowbell') { note = 56; durSteps = 0.8; velScale = 0.9; }
         else if (pv === 'tribalConga') { note = st % 4 === 0 ? 64 : 63; durSteps = 0.75; }
         else if (pv === 'glitchClicks') { note = 75; durSteps = 0.4; }
-        else if (pv === 'taiko') { if (st === 0 || st === 8) { note = 35; durSteps = 1.6; velScale = 0.92; } }
-        else if (pv === 'orchestraHit') { if (st === 0) { note = 55; durSteps = 1.4; velScale = 0.92; } }
-        else if (pv === 'scratchHit') { if (st === 0 || st === 8) { note = 74; durSteps = 0.8; velScale = 0.82; } }
+        else if (pv === 'taiko') { if (pEucPat || st === 0 || st === 8) { note = 35; durSteps = 1.6; velScale = 0.92; } }
+        else if (pv === 'orchestraHit') { if (pEucPat || st === 0) { note = 55; durSteps = 1.4; velScale = 0.92; } }
+        else if (pv === 'scratchHit') { if (pEucPat || st === 0 || st === 8) { note = 74; durSteps = 0.8; velScale = 0.82; } }
         else if (pv === 'riserHits') {
           if (st === 14) { note = 46; durSteps = 1.2; velScale = 0.65; }
           else if (bar === bars - 1 && st === 0) { note = 49; durSteps = 3.0; velScale = 0.75; }

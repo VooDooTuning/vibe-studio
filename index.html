@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-title" content="VibeStudio" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22VibeStudio%22%2C%22short_name%22%3A%22VibeStudio%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%2305060b%22%2C%22theme_color%22%3A%22%2305060b%22%7D" />
-  <title>VibeStudio v2.10.1 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
+  <title>VibeStudio v2.11.0 — 9-Stem AI Synth, DIY DAW &amp; MIDI Studio</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./css/styles.css?v=2.10.1" />
+  <link rel="stylesheet" href="./css/styles.css?v=2.11.0" />
 
   <!-- STANDALONE BOOT WATCHDOG -->
   <script>
@@ -71,6 +71,14 @@
   <!-- Toast Notification -->
   <div id="toastEl" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full glass text-xs font-medium text-sky-200 pointer-events-none"></div>
 
+  <!-- Guest View-Only Room Banner -->
+  <div id="guestBanner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-2xl bg-cyan-950/90 border border-cyan-400/45 text-cyan-100 shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs">
+    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
+    <span id="guestBannerText" class="font-mono text-[11px] font-semibold">GUEST VIEW-ONLY • WATCH-0000</span>
+    <button id="guestListenBtn" type="button" class="px-2.5 py-1 rounded-xl bg-emerald-500/30 hover:bg-emerald-500/40 border border-emerald-400/45 text-emerald-100 font-semibold text-[11px]">🔊 Listen</button>
+    <button id="guestExitBtn" type="button" class="px-2 py-1 rounded-xl bg-white/10 hover:bg-rose-500/30 text-slate-200 text-[11px]">Exit</button>
+  </div>
+
   <!-- Floating Exit Zen Button -->
   <button id="exitZenBtn" class="hidden fixed top-3 right-3 z-40 px-3 py-1.5 rounded-full glass text-xs font-medium text-slate-200 hover:bg-white/10">
     Exit Zen
@@ -88,7 +96,7 @@
         <div class="flex items-center gap-1.5">
           <span id="trackTitle" class="text-xs sm:text-sm font-semibold text-white truncate">Midnight Lo-Fi</span>
           <span id="sectionBadge" class="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">GROOVE</span>
-          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.10.1</span>
+          <span class="hidden md:inline shrink-0 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/25 text-[9px] font-mono text-sky-300">v2.11.0</span>
         </div>
         <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
           <span id="bpmBadge" class="font-mono text-sky-300">76 BPM</span>
@@ -111,7 +119,12 @@
         <span id="masterVolPct" class="hidden md:inline font-mono text-[10px] text-sky-300 w-7 text-right">85%</span>
       </div>
 
-      <button id="connectAiBtn" data-tip="Connect Your AI: Zero-Key Cloud AI & Live Remote MCP Bridge for Claude, ChatGPT, Gemini, or Muse." class="glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-emerald-300 hover:bg-white/10 active:scale-95 transition flex items-center gap-1.5" aria-label="Connect AI">
+      <button id="recAudioBtn" data-tip="Record live audio performance via MediaRecorder and download as audio file. Shortcut: R" class="glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-rose-300 hover:bg-white/10 active:scale-95 transition flex items-center gap-1.5" aria-label="Record Live Audio">
+        <span id="recAudioDot" class="w-2 h-2 rounded-full bg-rose-500"></span>
+        <span id="recAudioLabel" class="hidden sm:inline">Rec</span>
+      </button>
+
+      <button id="connectAiBtn" data-tip="Connect Your AI: Zero-Key Cloud AI, Guest Watch Rooms & Live Remote MCP Bridge for Claude, ChatGPT, Gemini, or Muse." class="glass rounded-xl px-2.5 py-2 text-[11px] font-mono text-emerald-300 hover:bg-white/10 active:scale-95 transition flex items-center gap-1.5" aria-label="Connect AI">
         <span id="mcpStatusDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
         <span class="hidden md:inline">AI</span>
       </button>
@@ -193,11 +206,20 @@
           <button id="chaosVibeBtn" data-tip="Offline Chaos Vibe: Instantly generates a complete, musically coherent 9-stem track + palette locally (no API key needed)." class="shrink-0 px-2.5 py-2.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/35 text-fuchsia-200 active:scale-95 transition text-xs font-semibold flex items-center gap-1">
             <span>⚡</span><span>Chaos</span>
           </button>
-          <input id="aiPromptInput" type="text" placeholder="Describe a vibe or click 🎲 Prompt / ⚡ Chaos..." class="flex-1 min-w-[130px] bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400/70" />
-          <button id="aiSubmitBtn" data-tip="Send your prompt to the Gemini AI Conductor to generate a new 9-stem vibe." class="shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-95 transition text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-indigo-500/25">
+          <input id="aiPromptInput" type="text" placeholder="Describe a vibe, drop an image 📷, or click 🎲 / ⚡..." class="flex-1 min-w-[120px] bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400/70" />
+          <button id="aiImageBtn" type="button" data-tip="Image → Vibe: Attach a photo, album cover, or artwork and let Gemini Helium compose a matching 9-stem track, palette, and visual." class="shrink-0 px-2.5 py-2.5 rounded-xl glass-soft text-cyan-300 hover:bg-white/10 active:scale-95 transition text-xs font-semibold" aria-label="Attach image for Image-to-Vibe">📷</button>
+          <input id="aiImageInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+          <button id="aiSubmitBtn" data-tip="Send your prompt (or attached image) to the AI Conductor (Gemini Helium → Flash-Lite → Workers AI, or your BYOK key)." class="shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-95 transition text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-indigo-500/25">
             <span id="aiSubmitText">AI</span>
             <svg id="aiSpinner" class="hidden w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"/></svg>
           </button>
+        </div>
+        <div id="aiImagePreviewRow" class="hidden items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-400/30 text-[11px]">
+          <div class="flex items-center gap-2 min-w-0">
+            <img id="aiImageThumb" alt="Attached vibe image" class="w-8 h-8 rounded-lg object-cover border border-white/15 shrink-0" />
+            <span id="aiImageName" class="font-mono text-cyan-200 truncate">Image attached for Gemini Helium</span>
+          </div>
+          <button id="aiImageClearBtn" type="button" class="shrink-0 px-2 py-0.5 rounded-lg bg-white/10 hover:bg-rose-500/30 text-slate-200 text-[10px]">✕</button>
         </div>
 
         <!-- Curated Presets Grid + Vibe Undo/Redo History -->
@@ -294,6 +316,69 @@
           </div>
           <div id="stemsContainer" class="space-y-2"></div>
         </div>
+
+        <!-- Per-Stem Fades, Breathe LFO & Euclidean Rhythms (v2.11.0) -->
+        <div class="glass-soft rounded-2xl p-3 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">Stem Fades, Breathe LFO &amp; Euclidean Grooves</span>
+            <span class="text-[10px] font-mono text-slate-400">Live MCP + Manual Levers</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- Fade & Breathe -->
+            <div class="bg-black/35 border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5">
+                <select id="fadeStemSelect" data-tip="Pick any stem to fade smoothly over bars or give a slow Breathe volume LFO." class="bg-black/55 border border-white/15 rounded-lg px-2 py-1 text-[11px] text-white"></select>
+                <div class="flex items-center gap-1">
+                  <button id="fadeInStemBtn" type="button" data-tip="Fade the selected stem smoothly up to 80% over 4 bars." class="px-2 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/35 text-emerald-200 text-[10px] font-semibold">↗ In 4b</button>
+                  <button id="fadeOutStemBtn" type="button" data-tip="Fade the selected stem smoothly down to 0% over 4 bars." class="px-2 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/35 text-rose-200 text-[10px] font-semibold">↘ Out 4b</button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-[10px] text-slate-300">
+                <label class="flex items-center gap-1 cursor-pointer" data-tip="Breathe LFO: Slow musical volume swell on the selected stem.">
+                  <input id="breatheToggle" type="checkbox" class="accent-cyan-400" />
+                  <span>Breathe</span>
+                </label>
+                <div class="flex items-center gap-1 flex-1">
+                  <span class="text-slate-400">Depth</span>
+                  <input id="breatheDepthSlider" type="range" min="0.1" max="0.85" step="0.05" value="0.4" class="flex-1" />
+                  <span id="breatheDepthVal" class="font-mono text-cyan-300 w-7 text-right">40%</span>
+                </div>
+                <select id="breatheBarsSelect" class="bg-black/55 border border-white/15 rounded px-1 py-0.5 font-mono text-[10px] text-white">
+                  <option value="2">2b</option>
+                  <option value="4" selected>4b</option>
+                  <option value="8">8b</option>
+                  <option value="16">16b</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Euclidean Rhythms (Perc & Arp) -->
+            <div class="bg-black/35 border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5">
+                <select id="eucStemSelect" data-tip="Euclidean rhythm target (Perc or Arp)." class="bg-black/55 border border-white/15 rounded-lg px-2 py-1 text-[11px] text-white">
+                  <option value="perc">Perc Euclidean</option>
+                  <option value="arp">Arp Euclidean</option>
+                </select>
+                <label class="flex items-center gap-1 text-[10px] text-slate-300 cursor-pointer">
+                  <input id="eucEnableToggle" type="checkbox" class="accent-fuchsia-400" />
+                  <span>Active</span>
+                </label>
+                <span id="eucReadout" class="font-mono text-[10px] text-fuchsia-300">OFF</span>
+              </div>
+              <div class="flex items-center gap-1.5 text-[10px]">
+                <label class="flex items-center gap-1 text-slate-400">Hits
+                  <input id="eucHitsInput" type="number" min="1" max="32" value="5" class="w-11 bg-black/55 border border-white/15 rounded px-1 py-0.5 font-mono text-white text-center" />
+                </label>
+                <label class="flex items-center gap-1 text-slate-400">Steps
+                  <input id="eucStepsInput" type="number" min="2" max="32" value="16" class="w-11 bg-black/55 border border-white/15 rounded px-1 py-0.5 font-mono text-white text-center" />
+                </label>
+                <button type="button" data-euc-preset="5,16" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/15 font-mono text-[9px] text-fuchsia-200">5/16</button>
+                <button type="button" data-euc-preset="3,8" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/15 font-mono text-[9px] text-fuchsia-200">3/8</button>
+                <button type="button" data-euc-preset="7,12" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/15 font-mono text-[9px] text-fuchsia-200">7/12</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 3: FX RACK -->
@@ -304,6 +389,31 @@
             <span class="text-[10px] font-mono text-emerald-300">Soft-Clip → Limiter → Master Vol</span>
           </div>
           <div id="fxRackGrid" class="grid grid-cols-2 gap-x-3.5 gap-y-2.5 text-xs"></div>
+        </div>
+
+        <!-- Non-Drum Arrangement Section Levers (v2.11.0) -->
+        <div class="glass-soft rounded-2xl p-3 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Arrangement Section Levers (Ambient &amp; Drumless Ready)</span>
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer" data-tip="Enable section-driven filter sweeps, per-stem density scaling, and reverb/delay throws on BUILD, DROP, and BREAKDOWN.">
+              <input id="sectionFxToggle" type="checkbox" checked class="accent-amber-400" />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div data-tip="Filter Sweep strength across BREAKDOWN (warm low-pass) → BUILD (smooth sweep up) → DROP (wide open).">
+              <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Filter Sweep</span><span id="sfxFilterVal" class="font-mono text-amber-300">75%</span></div>
+              <input id="sfxFilterSlider" type="range" min="0" max="1" step="0.05" value="0.75" />
+            </div>
+            <div data-tip="Density Scaling for Arp, Lead, Bells & Perc across sections so drumless vibes thin on BREAKDOWN and swell into DROP.">
+              <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>Density Scale</span><span id="sfxDensityVal" class="font-mono text-amber-300">65%</span></div>
+              <input id="sfxDensitySlider" type="range" min="0" max="1" step="0.05" value="0.65" />
+            </div>
+            <div data-tip="Reverb & Stereo Delay throw swells during BUILD and BREAKDOWN.">
+              <div class="flex justify-between text-[10px] text-slate-400 mb-0.5"><span>FX Throws</span><span id="sfxThrowVal" class="font-mono text-amber-300">65%</span></div>
+              <input id="sfxThrowSlider" type="range" min="0" max="1" step="0.05" value="0.65" />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -329,6 +439,21 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <button id="dawBarsBtn" type="button" data-tip="Toggle pattern length between 1 Bar (16 steps) and 2 Bars (32 steps) for this stem." class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-sky-200">1 Bar</button>
+              <select id="dawStepsSelect" data-tip="Polymeter Loop Length (4–32 steps): Set a stem to 5, 7, 12, or 15 steps against a 16-step beat for evolving polymetric grooves!" class="bg-black/50 border border-white/15 rounded-lg px-1.5 py-1 font-mono text-[10px] text-fuchsia-200">
+                <option value="4">4 st</option>
+                <option value="5">5 st</option>
+                <option value="6">6 st</option>
+                <option value="7">7 st</option>
+                <option value="8">8 st</option>
+                <option value="9">9 st</option>
+                <option value="12">12 st</option>
+                <option value="14">14 st</option>
+                <option value="15">15 st</option>
+                <option value="16" selected>16 st</option>
+                <option value="20">20 st</option>
+                <option value="24">24 st</option>
+                <option value="32">32 st</option>
+              </select>
               <div id="dawBarPageWrap" class="hidden flex rounded-lg bg-black/50 p-0.5 border border-white/10 text-[10px] font-mono">
                 <button id="dawPageBar1" type="button" class="px-2 py-0.5 rounded-md bg-sky-500 text-white font-semibold">Bar 1</button>
                 <button id="dawPageBar2" type="button" class="px-2 py-0.5 rounded-md text-slate-300">Bar 2</button>
@@ -353,6 +478,27 @@
           <div class="flex items-center justify-between px-1">
             <span id="dawGridHint" class="text-[10px] font-mono text-cyan-300">DRUM SEQUENCER • Click pads to build beats</span>
             <span class="text-[10px] font-mono text-slate-400">Saves &amp; Exports to .MID</span>
+          </div>
+          <!-- Selected Step Inspector: Per-Step Probability, Ratchets (1x-4x) & Velocity -->
+          <div id="dawStepInspector" class="hidden rounded-xl bg-black/45 border border-fuchsia-400/30 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+            <span id="dawInspLabel" class="font-mono font-semibold text-fuchsia-200">STEP 1</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-slate-400">Prob</span>
+              <input id="dawInspProb" type="range" min="10" max="100" step="5" value="100" class="w-16" />
+              <span id="dawInspProbVal" class="font-mono text-cyan-300 w-7">100%</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <span class="text-slate-400 mr-0.5">Ratchet</span>
+              <button type="button" data-daw-ratchet="1" class="px-1.5 py-0.5 rounded font-mono text-[10px] border bg-black/40 border-white/10 text-slate-300">1×</button>
+              <button type="button" data-daw-ratchet="2" class="px-1.5 py-0.5 rounded font-mono text-[10px] border bg-black/40 border-white/10 text-slate-300">2×</button>
+              <button type="button" data-daw-ratchet="3" class="px-1.5 py-0.5 rounded font-mono text-[10px] border bg-black/40 border-white/10 text-slate-300">3×</button>
+              <button type="button" data-daw-ratchet="4" class="px-1.5 py-0.5 rounded font-mono text-[10px] border bg-black/40 border-white/10 text-slate-300">4×</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-slate-400">Vel</span>
+              <input id="dawInspVel" type="range" min="25" max="100" step="5" value="85" class="w-14" />
+              <span id="dawInspVelVal" class="font-mono text-sky-300 w-7">85%</span>
+            </div>
           </div>
           <div id="dawGridContainer" class="space-y-1 max-h-64 overflow-y-auto no-scrollbar pr-0.5 bg-slate-950/75 rounded-xl p-2 border border-white/5"></div>
         </div>
@@ -535,7 +681,7 @@
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3">
     <div class="glass rounded-3xl w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar p-4 sm:p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.10.1 Settings</h2>
+        <h2 class="text-sm sm:text-base font-bold text-white">VibeStudio v2.11.0 Settings</h2>
         <button id="closeSettingsBtn" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center text-slate-200">✕</button>
       </div>
 
@@ -556,7 +702,7 @@
           </select>
         </div>
         <div id="cloudProviderNote" class="rounded-xl bg-emerald-950/40 border border-emerald-400/25 px-2.5 py-2 text-[11px] text-emerald-200">
-          Zero-login mode powered by VibeStudio's Cloudflare relay (Gemini Free Tier with Workers AI fallback). No API key required!
+          Zero-login mode powered by VibeStudio's Cloudflare relay (Gemini Helium → Flash-Lite → Workers AI waterfall). No API key required!
         </div>
         <div id="customBaseUrlField" class="hidden">
           <label for="aiBaseUrlInput" class="block text-[10px] text-slate-400 mb-1">Base URL (OpenAI-Compatible)</label>
@@ -572,7 +718,12 @@
           </div>
           <div>
             <label for="aiModelInput" class="block text-[10px] text-slate-400 mb-1">Model ID</label>
-            <input id="aiModelInput" type="text" value="gemini-2.5-flash" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white font-mono" />
+            <input id="aiModelInput" type="text" value="gemini-helium" class="w-full bg-black/50 border border-white/15 rounded-xl px-2.5 py-2 text-xs text-white font-mono" />
+            <div id="geminiQuickModels" class="hidden flex flex-wrap gap-1 mt-1.5">
+              <button type="button" data-quick-model="gemini-helium" class="px-2 py-0.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 font-mono text-[10px] text-sky-200">gemini-helium</button>
+              <button type="button" data-quick-model="gemini-3.5-flash-lite" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-slate-200">gemini-3.5-flash-lite</button>
+              <button type="button" data-quick-model="gemini-2.5-flash" class="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/15 font-mono text-[10px] text-slate-200">gemini-2.5-flash</button>
+            </div>
           </div>
         </div>
         <label class="flex items-center justify-between pt-1 cursor-pointer">
@@ -634,6 +785,10 @@
         <div class="flex items-center justify-between py-1 border-b border-white/5">
           <span class="text-slate-300">Export Multi-Track .MID</span>
           <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-emerald-300">E</kbd>
+        </div>
+        <div class="flex items-center justify-between py-1 border-b border-white/5">
+          <span class="text-slate-300">Record Live Audio (MediaRecorder)</span>
+          <kbd class="px-2 py-0.5 rounded-md bg-black/60 border border-white/15 font-mono text-[11px] text-rose-300">R</kbd>
         </div>
         <div class="flex items-center justify-between py-1 border-b border-white/5">
           <span class="text-slate-300">Arrangement Sections</span>
@@ -735,6 +890,22 @@
           <button id="openByokSettingsBtn" type="button" class="py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-semibold">BYOK / Advanced</button>
         </div>
 
+        <!-- Guest View-Only Room Share & Watch (v2.11.0) -->
+        <div class="pt-2 border-t border-white/10 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">Guest View-Only Room (Watch &amp; Listen Only)</span>
+            <span id="guestCountBadge" class="font-mono text-[10px] text-slate-400">0 guests</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="guestCodeDisplay" type="text" readonly class="w-32 bg-black/55 border border-white/15 rounded-xl px-2.5 py-1.5 font-mono text-[11px] text-sky-200 select-all" value="WATCH-0000" />
+            <button id="copyGuestLinkBtn" type="button" class="flex-1 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-100 font-semibold text-[11px]">👁 Copy Guest Watch Link</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="joinGuestCodeInput" type="text" placeholder="Enter WATCH-XXXX to listen in..." class="flex-1 bg-black/50 border border-white/15 rounded-xl px-2.5 py-1.5 font-mono text-[11px] text-white placeholder-slate-500 uppercase" />
+            <button id="joinGuestBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-cyan-500/30 text-cyan-200 font-semibold text-[11px]">Watch</button>
+          </div>
+        </div>
+
         <details class="text-[10px] text-slate-400 pt-1">
           <summary class="cursor-pointer hover:text-slate-200">Custom Relay Worker URL (Advanced)</summary>
           <div class="flex items-center gap-1.5 mt-2">
@@ -747,7 +918,7 @@
   </div>
 
   <!-- MAIN APPLICATION ES MODULE ENTRY -->
-  <script type="module" src="./js/main.js?v=2.10.1"></script>
+  <script type="module" src="./js/main.js?v=2.11.0"></script>
 <div id="audioGate" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm cursor-pointer">
   <div class="text-center px-8 py-6 rounded-2xl bg-slate-900/90 border border-cyan-400/40 shadow-2xl">
     <div class="text-xl font-bold text-cyan-300">Tap to enable sound</div>

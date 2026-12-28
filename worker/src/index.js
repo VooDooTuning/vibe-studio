@@ -3,7 +3,7 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.7.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+const SYSTEM_PROMPT = `You are VibeStudio v2.11.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
 "bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
@@ -35,73 +35,103 @@ const VOICE_CATALOG_NOTE =
 
 const MCP_TOOLS = [
   {
+    name: 'list_voices',
+    description: 'List the complete canonical menu of valid voices per stem (with labels, style tags, and supported live controls like kickMap, rateMap, euclidean, breathe, fade, density, customPatterns, polymeter), plus valid scales, progressions, FX ranges, visual scenes/worlds/warps/generators, and presets. Call this before picking unfamiliar voices so apply_vibe/set_stem never reject.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false }
+  },
+  {
     name: 'get_session_state',
-    description: 'Read the live Aether Studio synthesizer, mixer, FX, visual, arrangement, playback state, preset list, and full valid voice/scale/world catalog from the connected browser tab.',
+    description: 'Read the live VibeStudio synthesizer, mixer, FX, sectionFX, activeFades, recording state, visual, arrangement, playback state, guest watch code, preset list, and full valid voice/scale/world catalog from the connected browser tab.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
     name: 'apply_vibe',
-    description: 'Apply a complete or partial Aether Studio vibe JSON patch to the live tab with smooth disposable track-bus crossfade. TIMING: while playing, the patch lands on the next bar-quantized swap and the result echoes the PRE-swap vibe name — wait ~5-10 seconds, then confirm with get_session_state before reporting what changed or re-applying. ' + VOICE_CATALOG_NOTE,
+    description: 'Atomically validate and apply a complete or partial VibeStudio vibe JSON patch. Strict validation: if ANY field is invalid (wrong voice ID, unknown FX key, locked palette, failed GLSL shader), NOTHING is applied and a per-field rejected[] report is returned with validOptions. Supports stems (voice, vol, mute, density, kickMap, rateMap, euclidean, breathe), fx, sectionFX ({enabled, filterSweep, densityScale, fxThrow}), palette, visual, and customPatterns (with polymeter steps 4-32, per-step prob 0.05-1, ratchet 1-4). Pass immediate:true to skip bar-quantize delay. ' + VOICE_CATALOG_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
         vibe: {
           type: 'object',
-          description: 'Partial or full Aether vibe patch (vibeName, conductorNote, bpm 40-300, keyRoot 0-11, scale, progression, longEvolution boolean, swing 0-0.35, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette {primary,secondary,accent,bg}, visual {mode: scene|procedural|world, scene: lofi_room|midnight_drive|orbital_cabin, warp 0-5, generator 0-5, world, speed, reactivity}).'
-        }
+          description: 'Partial or full VibeStudio vibe patch (vibeName, conductorNote, bpm 40-300, keyRoot 0-11, scale, progression, longEvolution, swing 0-0.35, sectionFX, stems drums/bass/chords/lead/arp/bells/choir/perc/atmo, fx, palette, visual, customPatterns).'
+        },
+        immediate: { type: 'boolean', description: 'Apply immediately instead of waiting for the next bar boundary (default false).' }
       },
       required: ['vibe']
     }
   },
   {
     name: 'load_preset',
-    description: 'Load one of the 10 built-in curated presets by id or name (midnight_lofi, warehouse_techno, dark_phonk, liquid_jungle, acid_dungeon, cybernetic_ambient, ukg_2step, polyphia_tribute, festival_anthem, sub_cathedral).',
+    description: 'Load one of the 10 built-in curated presets by id or name (midnight_lofi, warehouse_techno, dark_phonk, liquid_jungle, acid_dungeon, cybernetic_ambient, ukg_2step, polyphia_tribute, festival_anthem, sub_cathedral). Handles suspended/half-awake tabs immediately and returns applied/scheduled status.',
     inputSchema: {
       type: 'object',
       properties: {
-        preset: { type: 'string', description: 'Preset id or name.' }
+        preset: { type: 'string', description: 'Preset id or name.' },
+        immediate: { type: 'boolean', description: 'Apply immediately instead of waiting for next bar (default false).' }
       },
       required: ['preset']
     }
   },
   {
     name: 'set_stem',
-    description: 'Update voice, volume (0-1), mute, solo, or density on one of the 9 synth stems. For the drums stem you may also pass kickMap: {GROOVE|BUILD|DROP|BREAKDOWN: 2|4|8|16|32|64 or an array of those rates per bar} — sets the kick rate per section live on ANY drum kit (preserving that kit\'s own kick tone; metalKit keeps its built-in default DROP [32,16,32,8] when unset; other kits fall back to built-in kicks for unnamed sections). Pass kickMap: null or {} to clear. For the arp stem you may pass rateMap in the same shape on any arp voice (pass null or {} to clear back to legacy voice rates). ' + VOICE_CATALOG_NOTE,
+    description: 'Atomically validate and update voice, volume (0-1), mute, solo, density, breathe LFO ({depth: 0-0.9, bars: 0.5-32} or null), Euclidean rhythm on perc/arp ({hits, steps: 2-32, rot?} or null), kickMap on drums, or rateMap on arp. BREAKDOWN kickMap rule (Option B): BREAKDOWN stays drums-out by default; if drums.kickMap explicitly defines BREAKDOWN, ONLY the kick plays in breakdowns at that mapped rate while snare/hats/bass stay out. ' + VOICE_CATALOG_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
         stem: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'] },
-        voice: { type: 'string', description: 'Exact voice ID for the chosen stem (see description).' },
+        voice: { type: 'string', description: 'Exact voice ID for the chosen stem (call list_voices for exact IDs).' },
         vol: { type: 'number', minimum: 0, maximum: 1 },
         mute: { type: 'boolean' },
         solo: { type: 'boolean' },
         density: { type: 'number', minimum: 0, maximum: 1 },
         kickMap: {
           type: ['object', 'null'],
-          description: 'Drums stem only: per-section kick rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array of rates). Pass null or {} to clear.'
+          description: 'Drums stem only: per-section kick rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array). Explicit BREAKDOWN plays kick-only in breakdowns. Pass null to clear.'
         },
         rateMap: {
           type: ['object', 'null'],
-          description: 'Arp stem only: per-section arp rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array of rates). Pass null or {} to clear.'
+          description: 'Arp stem only: per-section arp rate map ({GROOVE, BUILD, DROP, BREAKDOWN} -> 2|4|8|16|32|64 or per-bar array). Pass null to clear.'
+        },
+        euclidean: {
+          type: ['object', 'null'],
+          description: 'Perc or Arp stem only: Euclidean rhythm { hits: int, steps: 2..32, rot?: int }. Pass null to clear.'
+        },
+        breathe: {
+          type: ['object', 'null'],
+          description: 'Any stem: smooth bar-synced volume LFO { depth: 0..0.9, bars: 0.5..32 }. Pass null to clear.'
         }
       },
       required: ['stem']
     }
   },
   {
-    name: 'set_fx',
-    description: 'Update one or more Audio FX Rack channels: filter (0.08-1), resonance (0-1), reverb (0-1), delay (0-0.85), chorus (0-1), phaser (0-1), sidechain (0-1), overdrive (0-1), autoPan (0-1), bitcrush (0-1), vinyl (0-1), rain (0-1). Keep rain and vinyl at 0 for clean electronic tracks.',
+    name: 'fade_stem',
+    description: 'Smoothly fade a stem volume from its current level to targetVol (0-1) over N bars (0.25-32) using a musical cosine curve. Automatically unmutes the stem when fading up unless unmute:false.',
     inputSchema: {
       type: 'object',
       properties: {
-        fx: { type: 'object', description: 'Key/value pairs of FX parameters.' }
+        stem: { type: 'string', enum: ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'] },
+        targetVol: { type: 'number', minimum: 0, maximum: 1, description: 'Destination volume (0..1).' },
+        bars: { type: 'number', minimum: 0.25, maximum: 32, description: 'Fade duration in bars (default 4).' },
+        unmute: { type: 'boolean', description: 'Automatically unmute stem when fading up (default true).' },
+        muteAtZero: { type: 'boolean', description: 'Auto-mute stem once fade reaches 0 (default false).' }
       },
-      required: ['fx']
+      required: ['stem', 'targetVol']
+    }
+  },
+  {
+    name: 'set_fx',
+    description: 'Atomically validate and update Audio FX Rack channels (filter 0.08-1, resonance, reverb, delay 0-0.85, chorus, phaser, sidechain, overdrive, autoPan, bitcrush, vinyl, rain) and/or non-drum arrangement sectionFX levers ({enabled, filterSweep 0-1, densityScale 0-1, fxThrow 0-1}). Rejects unknown keys or out-of-range values with no silent drops.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fx: { type: 'object', description: 'Key/value pairs of FX parameters.' },
+        sectionFX: { type: 'object', description: 'Optional non-drum arrangement section levers: { enabled, filterSweep, densityScale, fxThrow }.' }
+      }
     }
   },
   {
     name: 'set_visuals',
-    description: 'Update visuals (mode: scene|procedural|world, scene: lofi_room|midnight_drive|orbital_cabin, warp: 0-5 [Polar Tunnel, Kaleidoscope, Liquid Ripple, Hyperbolic Fold, Orbital Spiral, Retro Perspective], generator: 0-5 [Plasma Waves, Liquid Rings, Neon Grid, Tunnel Orbs, Aurora Ribbons, Fractal Interference], world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings). Also accepts visual.customShader: a full GLSL ES 1.00 fragment shader (must declare precision and the standard uniforms u_res, u_time, u_sub, u_mid, u_high, u_kick, u_bright, u_speed, u_react, u_c1, u_c2, u_c3, u_bg; write gl_FragColor). A non-empty customShader takes over the visuals; a failed compile rolls back and clears it — verify with get_session_state. Send an empty string to clear it. Note: Auto-VJ never clears a live custom shader or exits an Animated Scene.',
+    description: 'Atomically validate and update visuals (mode: scene|procedural|world, scene: lofi_room|midnight_drive|orbital_cabin, warp: 0-5, generator: 0-5, world: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber, speed 0.2-2, reactivity 0.2-2, maxBrightness 0.35-1) and/or 4-color palette ({primary, secondary, accent, bg} hex strings). Custom GLSL shaders (visual.customShader) are synchronously compiled & validated BEFORE applying — a compile error rejects atomically and returns the exact GLSL error instead of silently rolling back.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -210,42 +240,81 @@ function extractJsonObject(rawText) {
 
 function sanitizeRoomId(raw) {
   const clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
-  return clean || 'DEFAULT';
+  if (!clean) return 'DEFAULT';
+  if (clean.startsWith('WATCH-')) return 'VIBE-' + clean.slice(6);
+  if (clean.startsWith('GUEST-')) return 'VIBE-' + clean.slice(6);
+  return clean;
 }
 
-async function generateVibeWithAI(promptText, aiGlslEnabled, env) {
+function getGeminiWaterfall(env) {
+  const list = [
+    String(env.GEMINI_MODEL || 'gemini-helium').trim(),
+    String(env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite').trim(),
+    'gemini-2.5-flash'
+  ].filter(Boolean);
+  return Array.from(new Set(list));
+}
+
+async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload) {
   const sys = aiGlslEnabled
     ? SYSTEM_PROMPT.replace('}}', ',"customShader":"optional WebGL1 GLSL ES 1.00 fragment shader"}}')
     : SYSTEM_PROMPT;
 
-  // 1. Primary: Owner's free-tier GEMINI_API_KEY secret if configured (with automatic fallback to Workers AI)
+  const hasImage = Boolean(imagePayload && typeof imagePayload.data === 'string' && imagePayload.data.length > 20);
+
+  // 1. Primary Waterfall: Gemini Helium -> Gemini Flash-Lite -> Gemini 2.5 Flash (when GEMINI_API_KEY secret is set)
   let geminiErr = null;
   if (env.GEMINI_API_KEY) {
-    try {
-      const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: promptText }] }],
-          systemInstruction: { parts: [{ text: sys }] },
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.85 }
-        })
+    const models = getGeminiWaterfall(env);
+    const parts = [];
+    if (hasImage) {
+      parts.push({
+        inlineData: {
+          mimeType: imagePayload.mimeType || 'image/jpeg',
+          data: imagePayload.data
+        }
       });
-      if (!res.ok) {
-        const detail = (await res.text().catch(() => '')).slice(0, 140);
-        throw new Error(`Gemini backend HTTP ${res.status}${detail ? ': ' + detail : ''}`);
-      }
-      const data = await res.json();
-      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const parsed = extractJsonObject(raw);
-      if (!aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
-      return { vibe: parsed, engine: `gemini:${model}` };
-    } catch (err) {
-      geminiErr = err;
-      // Fall through automatically to Cloudflare Workers AI if bound
+      parts.push({
+        text: `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Additional user guidance: ${promptText || 'Match the image aesthetic naturally.'}`
+      });
+    } else {
+      parts.push({ text: promptText });
     }
+
+    for (const model of models) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            systemInstruction: { parts: [{ text: sys }] },
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.85 }
+          })
+        });
+        if (!res.ok) {
+          const detail = (await res.text().catch(() => '')).slice(0, 140);
+          throw new Error(`Gemini (${model}) HTTP ${res.status}${detail ? ': ' + detail : ''}`);
+        }
+        const data = await res.json();
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = extractJsonObject(raw);
+        if (!aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
+        return { vibe: parsed, engine: `gemini:${model}`, multimodal: hasImage };
+      } catch (err) {
+        geminiErr = err;
+        // Automatically cascade to the next model in the waterfall
+      }
+    }
+  }
+
+  if (hasImage) {
+    throw new Error(
+      geminiErr
+        ? `Image-to-Vibe failed on Gemini tiers (${geminiErr.message}). Try again shortly or add your own free Gemini Helium BYOK key in Settings.`
+        : 'Image-to-Vibe requires a Gemini API key (either set GEMINI_API_KEY on the Worker or paste your own free Google AI Studio key in Settings → Gemini BYOK).'
+    );
   }
 
   // 2. Fallback (or primary when no Gemini secret set): Built-in Cloudflare Workers AI
@@ -256,7 +325,7 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env) {
   const result = await env.AI.run(model, {
     messages: [
       { role: 'system', content: sys },
-      { role: 'user', content: `Generate an Aether Studio JSON vibe for: ${promptText}. Return ONLY raw JSON.` }
+      { role: 'user', content: `Generate a VibeStudio JSON vibe for: ${promptText}. Return ONLY raw JSON.` }
     ],
     response_format: { type: 'json_object' },
     max_tokens: 1100,
@@ -279,22 +348,39 @@ export default {
 
     // 1. Health & Capability Check
     if (url.pathname === '/' || url.pathname === '/health') {
+      const waterfall = env.GEMINI_API_KEY
+        ? [...getGeminiWaterfall(env).map(m => `gemini:${m}`), `workers-ai:${env.WORKERS_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast'}`]
+        : [env.AI ? `workers-ai:${env.WORKERS_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast'}` : 'none'];
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.7.0',
-        aiEngine: env.GEMINI_API_KEY ? 'gemini' : (env.AI ? 'workers-ai' : 'none'),
+        version: '2.8.0',
+        aiEngine: env.GEMINI_API_KEY ? `gemini:${env.GEMINI_MODEL || 'gemini-helium'}` : (env.AI ? 'workers-ai' : 'none'),
+        aiWaterfall: waterfall,
+        multimodal: Boolean(env.GEMINI_API_KEY),
+        guestRooms: true,
         mcp: true
       }, 200, cors);
     }
 
-    // 2. Zero-Key In-App AI Conductor Endpoint (with per-IP daily quota via Durable Object)
+    // 2. Zero-Key In-App AI Conductor Endpoint (supports text + optional base64 Image-to-Vibe)
     if (url.pathname === '/api/vibe' && request.method === 'POST') {
       try {
         const body = await request.json().catch(() => ({}));
         const prompt = String(body.prompt || '').trim().slice(0, 600);
         const aiGlslEnabled = Boolean(body.aiGlslEnabled);
-        if (!prompt) return jsonResponse({ error: 'Prompt is required.' }, 400, cors);
+        let imagePayload = null;
+        if (body.image && typeof body.image === 'object' && typeof body.image.data === 'string') {
+          const mime = String(body.image.mimeType || 'image/jpeg').toLowerCase();
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+            return jsonResponse({ error: 'Unsupported image format. Use JPEG, PNG, or WebP.' }, 400, cors);
+          }
+          if (body.image.data.length > 2200000) {
+            return jsonResponse({ error: 'Image too large after encoding. Please pick a smaller image.' }, 413, cors);
+          }
+          imagePayload = { mimeType: mime, data: body.image.data };
+        }
+        if (!prompt && !imagePayload) return jsonResponse({ error: 'Prompt or image is required.' }, 400, cors);
 
         const ip = request.headers.get('CF-Connecting-IP') || 'local';
         const limit = Math.max(5, parseInt(env.DAILY_IP_LIMIT || '30', 10) || 30);
@@ -312,10 +398,12 @@ export default {
           }, 429, cors);
         }
 
-        const out = await generateVibeWithAI(prompt, aiGlslEnabled, env);
+        const out = await generateVibeWithAI(prompt, aiGlslEnabled, env, imagePayload);
         return jsonResponse({
           vibe: out.vibe,
           engine: out.engine,
+          multimodal: Boolean(out.multimodal),
+          fallbackFromGemini: Boolean(out.fallbackFromGemini),
           remaining: rl.remaining
         }, 200, cors);
       } catch (err) {
@@ -323,11 +411,15 @@ export default {
       }
     }
 
-    // 3. Browser Tab WebSocket Endpoint: /ws/:room
+    // 3. Browser Tab WebSocket Endpoint: /ws/:room (?role=host|guest; WATCH-XXXX forces guest)
     if (url.pathname.startsWith('/ws/')) {
-      const room = sanitizeRoomId(url.pathname.slice(4));
+      const rawRoom = url.pathname.slice(4);
+      const forceGuest = /^(WATCH|GUEST)-/i.test(rawRoom) || url.searchParams.get('role') === 'guest';
+      const room = sanitizeRoomId(rawRoom);
       const stub = env.ROOMS.get(env.ROOMS.idFromName('ROOM:' + room));
-      return stub.fetch(request);
+      const fwdUrl = new URL(request.url);
+      if (forceGuest) fwdUrl.searchParams.set('role', 'guest');
+      return stub.fetch(new Request(fwdUrl.toString(), request));
     }
 
     // 4. Room Status Endpoint: /room/:room/status
@@ -339,15 +431,19 @@ export default {
       return jsonResponse(data, 200, cors);
     }
 
-    // 5. Remote MCP Streamable HTTP Endpoint: /mcp?room=AETH-XXXX or /mcp/:room
+    // 5. Remote MCP Streamable HTTP Endpoint: /mcp?room=VIBE-XXXX or /mcp/:room
     if (url.pathname === '/mcp' || url.pathname.startsWith('/mcp/')) {
       const roomFromPath = url.pathname.startsWith('/mcp/') ? url.pathname.slice(5) : '';
-      const room = sanitizeRoomId(url.searchParams.get('room') || roomFromPath);
+      const rawRoom = url.searchParams.get('room') || roomFromPath;
+      if (/^(WATCH|GUEST)-/i.test(String(rawRoom || ''))) {
+        return jsonResponse({ error: 'WATCH-/GUEST- codes are view-only and cannot execute MCP controls.' }, 403, cors);
+      }
+      const room = sanitizeRoomId(rawRoom);
       if (request.method === 'GET') {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.7.0',
+          version: '2.8.0',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -373,13 +469,14 @@ export default {
 };
 
 // =========================================================================
-// SQLITE-BACKED DURABLE OBJECT: ROOM WEBSOCKET BRIDGE + RATE LIMITER
+// SQLITE-BACKED DURABLE OBJECT: ROOM WEBSOCKET BRIDGE + GUEST FANOUT + RATE LIMITER
 // =========================================================================
 export class AetherRoom {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
     this.pending = new Map();
+    this.lastSyncPayload = null;
     this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS rate_limits (
@@ -390,6 +487,25 @@ export class AetherRoom {
         );
       `);
     });
+  }
+
+  getSocketMeta(ws) {
+    try { return ws.deserializeAttachment() || {}; } catch (e) { return {}; }
+  }
+
+  notifyGuestCount() {
+    const sockets = this.ctx.getWebSockets();
+    let guests = 0;
+    const hosts = [];
+    for (const s of sockets) {
+      const m = this.getSocketMeta(s);
+      if (m.role === 'guest') guests++;
+      else hosts.push(s);
+    }
+    const payload = JSON.stringify({ type: 'guest_count', count: guests });
+    for (const h of hosts) {
+      try { h.send(payload); } catch (e) {}
+    }
   }
 
   async fetch(request) {
@@ -416,18 +532,28 @@ export class AetherRoom {
     // Room WebSocket connection status
     if (url.pathname === '/status') {
       const sockets = this.ctx.getWebSockets();
-      return jsonResponse({ connectedClients: sockets.length }, 200);
+      let hostClients = 0, guestClients = 0;
+      for (const s of sockets) {
+        if (this.getSocketMeta(s).role === 'guest') guestClients++;
+        else hostClients++;
+      }
+      return jsonResponse({ connectedClients: sockets.length, hostClients, guestClients }, 200);
     }
 
     // Browser Tab WebSocket upgrade
     if (request.headers.get('Upgrade') === 'websocket') {
+      const role = url.searchParams.get('role') === 'guest' ? 'guest' : 'host';
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
-      try { server.serializeAttachment({ lastSeen: Date.now() }); } catch (e) {}
+      try { server.serializeAttachment({ role, lastSeen: Date.now() }); } catch (e) {}
       try {
-        server.send(JSON.stringify({ type: 'welcome', connected: true }));
+        server.send(JSON.stringify({ type: 'welcome', connected: true, role }));
+        if (role === 'guest' && this.lastSyncPayload) {
+          server.send(this.lastSyncPayload);
+        }
       } catch (e) {}
+      this.notifyGuestCount();
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -456,8 +582,8 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.7.0' },
-            instructions: 'You are connected to a live Aether Studio browser synthesizer. Call get_session_state first to inspect the current vibe, then use apply_vibe, set_stem, set_fx, set_visuals, transport_control, or export_midi to live-jam. Changes made while playing land on a bar-quantized crossfade swap: wait ~5-10 seconds and re-read get_session_state to verify what actually applied before reporting it.'
+            serverInfo: { name: 'aether-studio-mcp', version: '2.8.0' },
+            instructions: 'You are connected to a live VibeStudio browser synthesizer. Call list_voices to inspect exact voice IDs and capabilities, and get_session_state to inspect the current vibe. All mutation tools (apply_vibe, set_stem, fade_stem, set_fx, set_visuals, load_preset) validate atomically and return a per-field appliedFields/rejected report — zero silent no-ops. For bar-quantized swaps while playing, check scheduled:"next_bar" (or pass immediate:true).'
           }
         }, 200);
       }
@@ -472,25 +598,26 @@ export class AetherRoom {
         const params = rpc.params || {};
         const toolName = params.name;
         const args = params.arguments || {};
-        const sockets = this.ctx.getWebSockets();
-        if (!sockets.length) {
+        const hostSockets = this.ctx.getWebSockets().filter(s => this.getSocketMeta(s).role !== 'guest');
+        if (!hostSockets.length) {
           return jsonResponse({
             jsonrpc: '2.0',
             id,
             result: {
               isError: true,
-              content: [{ type: 'text', text: 'No Aether Studio browser tab is currently connected to this room code. Open Aether Studio, click "Connect AI", and make sure Live MCP Bridge is toggled ON.' }]
+              content: [{ type: 'text', text: 'No host VibeStudio browser tab is currently connected to this room code. Open VibeStudio, click "Connect AI", and make sure Live MCP Bridge is toggled ON.' }]
             }
           }, 200);
         }
 
         try {
-          const reply = await this.dispatchWithFallback(sockets, toolName, args);
+          const reply = await this.dispatchWithFallback(hostSockets, toolName, args);
+          const isToolReject = Boolean(reply.error) || Boolean(reply.data && reply.data.applied === false);
           return jsonResponse({
             jsonrpc: '2.0',
             id,
             result: {
-              isError: Boolean(reply.error),
+              isError: isToolReject,
               content: [{ type: 'text', text: typeof reply.data === 'string' ? reply.data : JSON.stringify(reply.error ? { error: reply.error } : reply.data, null, 2) }]
             }
           }, 200);
@@ -516,17 +643,13 @@ export class AetherRoom {
     return jsonResponse({ error: 'Not found' }, 404);
   }
 
-  // Pick the freshest live socket: stamp every tab message with lastSeen
-  // (pings arrive every ~25s), prune sockets quiet for >75s, and if the
-  // freshest socket times out, fall through to the next one instead of
-  // failing the call. Dead sockets used to pile up forever and the
-  // last-registered one was trusted blindly — the zombie-bridge bug.
   async dispatchWithFallback(sockets, tool, args) {
     const now = Date.now();
     const fresh = [];
     for (const ws of sockets) {
-      let lastSeen = 0;
-      try { lastSeen = (ws.deserializeAttachment() || {}).lastSeen || 0; } catch (e) {}
+      const meta = this.getSocketMeta(ws);
+      if (meta.role === 'guest') continue;
+      const lastSeen = meta.lastSeen || 0;
       if (lastSeen && now - lastSeen > 75000) {
         try { ws.close(1001, 'stale'); } catch (e) {}
         continue;
@@ -534,7 +657,7 @@ export class AetherRoom {
       fresh.push(ws);
     }
     if (!fresh.length) {
-      throw new Error('All VibeStudio browser tab connections were stale and pruned. Please ensure the tab is open.');
+      throw new Error('All host VibeStudio browser tab connections were stale and pruned. Please ensure the tab is open.');
     }
     let lastErr = null;
     for (let i = fresh.length - 1; i >= 0; i--) {
@@ -544,7 +667,7 @@ export class AetherRoom {
         lastErr = err;
       }
     }
-    throw lastErr || new Error('Timed out waiting for Aether Studio browser tab.');
+    throw lastErr || new Error('Timed out waiting for VibeStudio browser tab.');
   }
 
   dispatchToBrowser(ws, tool, args) {
@@ -552,7 +675,7 @@ export class AetherRoom {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(reqId);
-        reject(new Error('Timed out waiting for Aether Studio browser tab.'));
+        reject(new Error('Timed out waiting for VibeStudio browser tab.'));
       }, 8000);
       this.pending.set(reqId, { resolve, reject, timer });
       try {
@@ -567,10 +690,25 @@ export class AetherRoom {
 
   async webSocketMessage(ws, message) {
     try {
-      try { ws.serializeAttachment({ lastSeen: Date.now() }); } catch (e) {}
-      const msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message));
+      const meta = this.getSocketMeta(ws);
+      const role = meta.role === 'guest' ? 'guest' : 'host';
+      try { ws.serializeAttachment({ role, lastSeen: Date.now() }); } catch (e) {}
+      const rawText = typeof message === 'string' ? message : new TextDecoder().decode(message);
+      const msg = JSON.parse(rawText);
       if (msg.type === 'ping') {
         ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+        return;
+      }
+      // Guests are strictly view-only: ignore any non-ping message from guest sockets
+      if (role === 'guest') return;
+
+      if (msg.type === 'state_sync') {
+        this.lastSyncPayload = rawText;
+        for (const s of this.ctx.getWebSockets()) {
+          if (this.getSocketMeta(s).role === 'guest') {
+            try { s.send(rawText); } catch (e) {}
+          }
+        }
         return;
       }
       if (msg.type === 'tool_result' && msg.id && this.pending.has(msg.id)) {
@@ -584,5 +722,6 @@ export class AetherRoom {
 
   async webSocketClose(ws) {
     try { ws.close(); } catch (e) {}
+    this.notifyGuestCount();
   }
 }

@@ -1,6 +1,6 @@
-import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.10.1';
-import { AudioEngine } from './audio-engine.js?v=2.10.1';
-import { SCENES, SceneEngine } from './scenes.js?v=2.10.1';
+import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.11.0';
+import { AudioEngine } from './audio-engine.js?v=2.11.0';
+import { SCENES, SceneEngine } from './scenes.js?v=2.11.0';
 
 // =========================================================================
 // 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + ANIMATED SCENES + 2D FALLBACK (v2.10.0)
@@ -315,17 +315,39 @@ export const VisualEngine = (() => {
     return prog;
   }
 
+  // Synchronous GLSL validation for MCP set_visuals / apply_vibe (Fix #1: zero silent drops!)
+  function validateCustomShader(rawSrc) {
+    const cleaned = String(rawSrc || '').replace(/```[a-z]*\n?/gi, '').replace(/```/g, '').trim();
+    if (!cleaned) return { ok: true, cleared: true, cleaned: '' };
+    if (cleaned.indexOf('void main') === -1) {
+      return { ok: false, error: 'Custom GLSL fragment shader is missing void main().' };
+    }
+    if (!gl) {
+      return { ok: false, error: 'WebGL1 context is unavailable in this browser tab (running 2D fallback).' };
+    }
+    try {
+      const tempProg = compileProgram(cleaned);
+      if (activeProgram && activeKey.startsWith('custom:')) gl.deleteProgram(activeProgram);
+      activeProgram = tempProg;
+      activeKey = 'custom:' + cleaned.length + ':' + cleaned.slice(-24);
+      return { ok: true, cleaned };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) ? err.message : 'GLSL compile/link failed.' };
+    }
+  }
+
   function ensureProgram() {
     if (!gl) return null;
     const v = state.visual;
     if (v.customShader && v.customShader.trim()) {
-      if (activeKey === 'custom:' + v.customShader.length && activeProgram) return activeProgram;
+      const cleaned = v.customShader.replace(/```[a-z]*\n?/gi, '').replace(/```/g, '').trim();
+      const cKey = 'custom:' + cleaned.length + ':' + cleaned.slice(-24);
+      if (activeKey === cKey && activeProgram) return activeProgram;
       try {
-        const cleaned = v.customShader.replace(/```[a-z]*\n?/gi, '').replace(/```/g, '').trim();
         if (cleaned.indexOf('void main') === -1) throw new Error('Missing void main()');
         const tempProg = compileProgram(cleaned);
         if (activeProgram && activeKey.startsWith('custom:')) gl.deleteProgram(activeProgram);
-        activeProgram = tempProg; activeKey = 'custom:' + v.customShader.length;
+        activeProgram = tempProg; activeKey = cKey;
         return activeProgram;
       } catch (err) {
         window.__showAetherError('Custom AI GLSL failed (' + err.message.slice(0, 70) + ') — rolled back', 5000);
@@ -481,7 +503,7 @@ export const VisualEngine = (() => {
   }
 
   return {
-    setHooks, init, resize, mutateProcedural, resetVisuals,
+    setHooks, init, resize, mutateProcedural, resetVisuals, validateCustomShader,
     setLiteMode, isLiteMode: () => liteMode,
     WARPS, GENS, WORLDS, SCENES,
     getRendererLabel: () => (state.visual.mode === 'scene' && !(state.visual.customShader && state.visual.customShader.trim()) ? 'Animated Scene (2D)' : rendererLabel)

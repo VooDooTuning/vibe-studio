@@ -1,15 +1,17 @@
-import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, state, Arrangement } from './state.js?v=2.10.1';
-import { MidiState } from './midi-viz.js?v=2.10.1';
+import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, getEuclideanPattern, state, Arrangement } from './state.js?v=2.11.0';
+import { MidiState } from './midi-viz.js?v=2.11.0';
 
 // =========================================================================
-// 4. WEB AUDIO ENGINE v2.5.0 (9 STEMS, WEB WORKER, ZERO HISS, MIDI LOGGING)
+// 4. WEB AUDIO ENGINE v2.11.0 (9 STEMS, SECTION FX, FADES, EUCLIDEAN, RECORDER)
 // =========================================================================
 export const AudioEngine = (() => {
   let hooks = {
     onAutoVj: () => {},
     onBarChange: () => {},
     onEvolution: () => {},
-    onRemotePause: () => {}
+    onRemotePause: () => {},
+    onFadeTick: () => {},
+    onRecordChange: () => {}
   };
 
   function setHooks(next) {
@@ -27,11 +29,13 @@ export const AudioEngine = (() => {
   let masterVolLevel = savedVol, isMasterMuted = false, lastNonZeroVol = savedVol > 0.02 ? savedVol : 0.85;
   let ctx = null, isPlaying = false, clockWorker = null, fallbackTimer = null;
   let clockMode = 'idle', activeSchedulers = 0;
-  let nextNoteTime = 0, step = 0, barCount = 0, arpIdx = 0, leadIdx = 0, switchId = 0;
+  let nextNoteTime = 0, step = 0, barCount = 0, totalSteps = 0, arpIdx = 0, leadIdx = 0, switchId = 0;
   let isTransitioning = false, pendingSwap = null, quantizeTimer = null, safetyTimer = null, swapTimer = null, auditionTimer = null;
   let kickImpulse = 0, lastPeakDb = -100;
   const activeVoices = new Set();
   const activeNoise = new Map();
+  const activeFades = new Map(); // stem -> { startVol, targetVol, startStep, totalSteps, unmute, muteAtZero }
+  let recDest = null, mediaRecorder = null, recChunks = [], recStartedAt = 0, recMimeType = '', recResolveStop = null;
 
   let preFxBus, overdriveDry, overdriveWet, bitcrushDry, bitcrushWet, chorusDry, chorusWet;
   let phaserDry, phaserWet, dcBlocker, transitionFilter, transitionGain, masterPreGain;
@@ -65,6 +69,211 @@ export const AudioEngine = (() => {
 
   const midiToFreq = (m) => 440 * Math.pow(2, (clamp(m, 12, 120, 60) - 69) / 12);
   const isStemActive = (k) => !state[k].mute && state[k].vol > 0.01 && (!state.soloStem || state.soloStem === k);
+
+  // Per-stem Breathe LFO multiplier + volume helper (v2.11.0)
+  function getStemBreatheMul(k) {
+    const br = state[k] && state[k].breathe;
+    if (!br || !(br.depth > 0.005)) return 1.0;
+    const bars = clamp(br.bars, 0.5, 32, 4);
+    const depth = clamp(br.depth, 0, 0.9, 0.35);
+    const phase = (totalSteps / (bars * 16)) * Math.PI * 2;
+    return clamp(1.0 - depth * 0.5 * (1.0 - Math.cos(phase)), 0.05, 1.0, 1.0);
+  }
+
+  function getStemVol(k) {
+    return clamp((state[k]?.vol || 0) * getStemBreatheMul(k), 0, 1, 0);
+  }
+
+  // Non-drum section levers (v2.11.0): filter sweep, density scaling & FX throws for ambient/drumless vibes
+  function getSectionLevers(arr, stepInBar) {
+    const sfx = state.sectionFX || { enabled: true, filterSweep: 0.75, densityScale: 0.65, fxThrow: 0.65 };
+    const enabled = sfx.enabled !== false;
+    const fStr = enabled ? clamp(sfx.filterSweep, 0, 1, 0.75) : 0;
+    const dStr = enabled ? clamp(sfx.densityScale, 0, 1, 0.65) : 0;
+    const fxStr = enabled ? clamp(sfx.fxThrow, 0, 1, 0.65) : 0;
+    const fineProg = clamp((arr.bar + ((stepInBar || 0) / 16)) / Math.max(1, arr.total), 0, 1, arr.progress || 0);
+
+    let densityMul = 1.0;
+    let reverbBoost = 0.0;
+    let delayBoost = 0.0;
+    let delayFbBoost = 0.0;
+    let filterCut = clamp(state.fx.filter, 0.08, 1, 0.72);
+
+    if (arr.name === 'BREAKDOWN') {
+      const targetCut = Math.min(filterCut, 0.34);
+      filterCut = filterCut + (targetCut - filterCut) * Math.max(0.45, fStr);
+      densityMul = 1.0 - 0.45 * dStr;
+      reverbBoost = 0.24 * fxStr;
+      delayBoost = 0.16 * fxStr;
+      delayFbBoost = 0.12 * fxStr;
+    } else if (arr.name === 'BUILD') {
+      const sweepCut = 0.24 + fineProg * 0.74;
+      filterCut = filterCut * (1 - fStr) + sweepCut * fStr;
+      densityMul = 1.0 + (-0.15 + fineProg * 0.45) * dStr;
+      const throwEnv = Math.max(0, (fineProg - 0.35) / 0.65);
+      reverbBoost = throwEnv * 0.30 * fxStr;
+      delayBoost = throwEnv * 0.24 * fxStr;
+      delayFbBoost = throwEnv * 0.18 * fxStr;
+    } else if (arr.name === 'DROP') {
+      const dropCut = Math.min(1.0, filterCut + 0.14 * fStr);
+      filterCut = dropCut;
+      densityMul = 1.0 + 0.24 * dStr;
+      if (arr.bar === 0 && (stepInBar || 0) < 6) {
+        // Brief splash release at the downbeat of DROP
+        reverbBoost = 0.12 * fxStr;
+        delayBoost = 0.10 * fxStr;
+      }
+    }
+    return {
+      filterCut: clamp(filterCut, 0.08, 1.0, 0.72),
+      densityMul: clamp(densityMul, 0.35, 1.45, 1.0),
+      reverbBoost,
+      delayBoost,
+      delayFbBoost
+    };
+  }
+
+  function fadeStem(stem, targetVol, bars, opts) {
+    if (!state[stem]) throw new Error('Invalid stem: ' + stem);
+    const dst = clamp(targetVol, 0, 1, state[stem].vol);
+    const b = clamp(bars, 0.25, 32, 4);
+    const total = Math.max(1, Math.round(b * 16));
+    const options = opts || {};
+    const autoUnmute = options.unmute !== false;
+    if (autoUnmute && dst > 0.01 && state[stem].mute) {
+      state[stem].mute = false;
+      if (state[stem].vol <= 0.01) state[stem].vol = 0.02;
+    }
+    const startVol = clamp(state[stem].vol, 0, 1, 0);
+    if (!isPlaying) {
+      state[stem].vol = +dst.toFixed(3);
+      if (options.muteAtZero && dst <= 0.005) state[stem].mute = true;
+      activeFades.delete(stem);
+      syncParams();
+      hooks.onFadeTick(stem, state[stem].vol, true);
+      return { stem, startVol, targetVol: dst, bars: b, immediate: true };
+    }
+    activeFades.set(stem, {
+      startVol,
+      targetVol: dst,
+      startStep: totalSteps,
+      totalSteps: total,
+      muteAtZero: Boolean(options.muteAtZero)
+    });
+    return { stem, startVol, targetVol: dst, bars: b, steps: total, immediate: false };
+  }
+
+  function cancelStemFade(stem) {
+    if (stem) activeFades.delete(stem);
+    else activeFades.clear();
+  }
+
+  function getActiveFades() {
+    const out = {};
+    activeFades.forEach((f, stem) => {
+      const prog = clamp((totalSteps - f.startStep) / Math.max(1, f.totalSteps), 0, 1, 0);
+      out[stem] = { startVol: f.startVol, targetVol: f.targetVol, progress: +prog.toFixed(2), remainingBars: +(((f.totalSteps - (totalSteps - f.startStep)) / 16)).toFixed(2) };
+    });
+    return out;
+  }
+
+  function advanceStemFades() {
+    if (!activeFades.size) return;
+    let changed = false;
+    activeFades.forEach((f, stem) => {
+      const elapsed = totalSteps - f.startStep;
+      const frac = clamp(elapsed / Math.max(1, f.totalSteps), 0, 1, 1);
+      // Smooth cosine S-curve easing for musical fades
+      const eased = 0.5 - 0.5 * Math.cos(frac * Math.PI);
+      const nextVol = clamp(f.startVol + (f.targetVol - f.startVol) * eased, 0, 1, f.targetVol);
+      state[stem].vol = +nextVol.toFixed(3);
+      changed = true;
+      if (frac >= 1) {
+        state[stem].vol = +f.targetVol.toFixed(3);
+        if (f.muteAtZero && f.targetVol <= 0.005) state[stem].mute = true;
+        activeFades.delete(stem);
+        hooks.onFadeTick(stem, state[stem].vol, true);
+      } else if (totalSteps % 2 === 0) {
+        hooks.onFadeTick(stem, state[stem].vol, false);
+      }
+    });
+    if (changed && activeFades.has('atmo')) syncParams();
+  }
+
+  // MediaRecorder live audio capture (audio-only, zero idle overhead, post-limiter & silence-gate)
+  function pickRecorderMime() {
+    if (typeof MediaRecorder === 'undefined') return '';
+    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    for (const m of candidates) {
+      try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) {}
+    }
+    return '';
+  }
+
+  function startRecording() {
+    unlockSync();
+    if (!ctx || !masterSilenceGate) throw new Error('Audio engine not initialized.');
+    if (typeof MediaRecorder === 'undefined' || !ctx.createMediaStreamDestination) {
+      throw new Error('Live audio recording (MediaRecorder) is not supported in this browser.');
+    }
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      return getRecordingState();
+    }
+    if (!isPlaying) start();
+    recDest = ctx.createMediaStreamDestination();
+    masterSilenceGate.connect(recDest);
+    recMimeType = pickRecorderMime();
+    recChunks = [];
+    mediaRecorder = recMimeType
+      ? new MediaRecorder(recDest.stream, { mimeType: recMimeType, audioBitsPerSecond: 192000 })
+      : new MediaRecorder(recDest.stream);
+    recStartedAt = Date.now();
+    mediaRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+    };
+    mediaRecorder.onstop = () => {
+      const durationMs = Math.max(0, Date.now() - recStartedAt);
+      const mime = recMimeType || (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm';
+      const ext = mime.includes('mp4') ? 'm4a' : (mime.includes('ogg') ? 'ogg' : 'webm');
+      const slug = String(state.vibeName || 'VibeStudio').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'VibeStudio';
+      const filename = `VibeStudio_${slug}_${Math.round(state.bpm)}bpm.${ext}`;
+      const blob = new Blob(recChunks, { type: mime });
+      const url = URL.createObjectURL(blob);
+      try { if (recDest && masterSilenceGate) masterSilenceGate.disconnect(recDest); } catch (e) {}
+      recDest = null;
+      mediaRecorder = null;
+      recChunks = [];
+      recStartedAt = 0;
+      const result = { recorded: true, blob, url, filename, mimeType: mime, durationMs, bytes: blob.size };
+      hooks.onRecordChange(getRecordingState(), result);
+      if (recResolveStop) { const r = recResolveStop; recResolveStop = null; r(result); }
+    };
+    mediaRecorder.start(250);
+    hooks.onRecordChange(getRecordingState(), null);
+    return getRecordingState();
+  }
+
+  function stopRecording() {
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+      return Promise.resolve({ recorded: false });
+    }
+    return new Promise((resolve) => {
+      recResolveStop = resolve;
+      try { mediaRecorder.stop(); } catch (e) {
+        recResolveStop = null;
+        resolve({ recorded: false, error: e.message });
+      }
+    });
+  }
+
+  function getRecordingState() {
+    const active = Boolean(mediaRecorder && mediaRecorder.state === 'recording');
+    return {
+      recording: active,
+      elapsedMs: active && recStartedAt ? Math.max(0, Date.now() - recStartedAt) : 0,
+      mimeType: recMimeType || ''
+    };
+  }
 
   function linearRamp(param, target, dur, lo, hi) {
     if (!ctx || !param) return;
@@ -375,22 +584,20 @@ export const AudioEngine = (() => {
     } catch (e) {}
   }
 
-  function syncParams() {
+  function syncParams(stepInBar) {
     if (!ctx) return;
     const now = ctx.currentTime, fx = state.fx, arr = Arrangement.getCurrent();
+    const levers = getSectionLevers(arr, stepInBar !== undefined ? stepInBar : step);
     if (!isTransitioning) {
-      let cut = clamp(fx.filter, 0.08, 1, 0.72);
-      if (arr.name === 'BREAKDOWN') cut = Math.min(cut, 0.36);
-      else if (arr.name === 'BUILD') cut = 0.25 + arr.progress * 0.75;
       const qVal = clamp(0.7 + fx.resonance * 9.3, 0.7, 10.0, 1.0);
-      transitionFilter.frequency.setTargetAtTime(clamp(220 * Math.pow(90, cut), 180, 20000, 8000), now, 0.025);
+      transitionFilter.frequency.setTargetAtTime(clamp(220 * Math.pow(90, levers.filterCut), 180, 20000, 8000), now, 0.025);
       transitionFilter.Q.setTargetAtTime(qVal, now, 0.025);
       masterPreGain.gain.setTargetAtTime(clamp(0.72 / (1.0 + Math.max(0, qVal - 3.0) * 0.035), 0.5, 0.75, 0.72), now, 0.025);
     }
     if (trackBus) {
-      trackBus.reverbSend.gain.setTargetAtTime(clamp(fx.reverb * 0.78, 0, 0.85, 0.3), now, 0.025);
-      trackBus.delaySend.gain.setTargetAtTime(clamp(fx.delay * 0.55, 0, 0.65, 0.2), now, 0.025);
-      trackBus.delayFeedback.gain.setTargetAtTime(clamp(0.15 + fx.delay * 0.57, 0.05, 0.72, 0.35), now, 0.025);
+      trackBus.reverbSend.gain.setTargetAtTime(clamp(fx.reverb * 0.78 + levers.reverbBoost, 0, 0.92, 0.3), now, 0.03);
+      trackBus.delaySend.gain.setTargetAtTime(clamp(fx.delay * 0.55 + levers.delayBoost, 0, 0.78, 0.2), now, 0.03);
+      trackBus.delayFeedback.gain.setTargetAtTime(clamp(0.15 + fx.delay * 0.57 + levers.delayFbBoost, 0.05, 0.80, 0.35), now, 0.03);
       const beatSec = 60 / clamp(state.bpm, 40, 300, 100);
       trackBus.delayNodeL.delayTime.setTargetAtTime(clamp(beatSec * 0.75, 0.06, 1.5, 0.32), now, 0.025);
       trackBus.delayNodeR.delayTime.setTargetAtTime(clamp(beatSec * 0.5, 0.06, 1.5, 0.24), now, 0.025);
@@ -410,7 +617,7 @@ export const AudioEngine = (() => {
     syncNoiseChannel('rain', fx.rain * 0.085, 'lowpass', 540, 0.65, 0.09, 90);
     syncNoiseChannel('vinyl', fx.vinyl * 0.09, 'highpass', 3200, 0.7);
     const av = state.atmo.voice;
-    const aLvl = isStemActive('atmo') ? state.atmo.vol * 0.13 : 0.0;
+    const aLvl = isStemActive('atmo') ? getStemVol('atmo') * 0.13 : 0.0;
     if (av === 'rain') syncNoiseChannel('atmo', aLvl * 0.72, 'lowpass', 560, 0.7, 0.11, 110);
     else if (av === 'subRumble') syncNoiseChannel('atmo', aLvl, 'lowpass', 95, 0.9);
     else if (av === 'cyberCity') syncNoiseChannel('atmo', aLvl, 'bandpass', 520, 4.5, 0.18, 220);
@@ -1092,7 +1299,7 @@ export const AudioEngine = (() => {
     });
   }
 
-  function playPerc(t, st, voice, vol, arr) {
+  function playPerc(t, st, voice, vol, arr, forceHit) {
     const bus = trackBus; if (!bus) return null;
     if (voice === 'phonkCowbell') {
       const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -1143,7 +1350,7 @@ export const AudioEngine = (() => {
       return null;
     } else if (voice === 'taiko') {
       if (!(vol > 0.001)) return null;
-      if (st === 0 || st === 8 || (st === 14 && arr.name === 'DROP')) {
+      if (forceHit || st === 0 || st === 8 || (st === 14 && arr.name === 'DROP')) {
         const o = ctx.createOscillator(), g = ctx.createGain();
         o.type = 'sine';
         o.frequency.setValueAtTime(125, t); o.frequency.exponentialRampToValueAtTime(47, t + 0.16);
@@ -1156,7 +1363,7 @@ export const AudioEngine = (() => {
       }
       return null;
     } else if (voice === 'orchestraHit') {
-      if (st === 0) {
+      if (forceHit || st === 0) {
         const rootM = 48 + state.keyRoot;
         [0, 3, 7, 12].forEach(iv => {
           const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -1172,7 +1379,7 @@ export const AudioEngine = (() => {
       }
       return null;
     } else if (voice === 'scratchHit') {
-      if (st === 0 || st === 8) {
+      if (forceHit || st === 0 || st === 8) {
         const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
         src.buffer = noiseBuf; f.type = 'bandpass'; f.Q.value = 2.2;
         f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(2500, t + 0.07); f.frequency.exponentialRampToValueAtTime(650, t + 0.16);
@@ -1185,8 +1392,8 @@ export const AudioEngine = (() => {
       }
       return null;
     } else {
-      if (st % 2 === 1) { playHat(t, vol * 0.45, false, false); return { midi: 70, drumType: 'perc', label: 'SHKR' }; }
-      else if (st === 6 || st === 14) {
+      if (st % 2 === 1 || (forceHit && st % 4 !== 2)) { playHat(t, vol * 0.45, false, false); return { midi: 70, drumType: 'perc', label: 'SHKR' }; }
+      else if (forceHit || st === 6 || st === 14) {
         const o = ctx.createOscillator(), g = ctx.createGain();
         o.type = 'triangle'; o.frequency.setValueAtTime(1650, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.025);
         g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.22, t + 0.005); g.gain.linearRampToValueAtTime(0.0, t + 0.045);
@@ -1241,16 +1448,30 @@ export const AudioEngine = (() => {
     const cp = state.customPatterns && state.customPatterns[stem];
     if (!cp || !cp.enabled) return false;
     const bars = cp.bars === 2 ? 2 : 1;
-    const patStep = ((barCount % bars) * 16) + st;
-    const hits = (cp.notes || []).filter(n => n && n.step === patStep);
+    const patLen = clamp(Math.round(cp.steps || (bars * 16)), 4, 32, bars * 16);
+    const patStep = totalSteps % patLen;
+    const rawHits = (cp.notes || []).filter(n => n && n.step === patStep);
+    if (!rawHits.length) return true;
+    // Per-step probability roll (v2.11.0)
+    const hits = rawHits.filter(n => {
+      const p = clamp(n.prob ?? 1, 0.05, 1, 1);
+      return p >= 0.999 || Math.random() <= p;
+    });
     if (!hits.length) return true;
 
-    const baseVol = clamp(state[stem].vol, 0, 1, 0.75);
+    const baseVol = getStemVol(stem);
+    if (baseVol <= 0.002) return true;
+
     if (stem === 'drums' || stem === 'perc') {
       hits.forEach(n => {
+        const r = [1, 2, 3, 4].includes(Number(n.ratchet)) ? Number(n.ratchet) : 1;
         const v = baseVol * clamp(n.vel, 0.2, 1.2, 0.85);
-        const info = triggerCustomDrumHit(n.drumType, n.midi, t, v, stepDur, st);
-        MidiState.record(stem, info.midi, clamp(v, 0.1, 1, 0.8), t, stepDur * 0.75, st, barCount, info.vizType, info.label);
+        for (let i = 0; i < r; i++) {
+          const subT = t + (stepDur / r) * i;
+          const subV = v * Math.pow(0.92, i);
+          const info = triggerCustomDrumHit(n.drumType, n.midi, subT, subV, stepDur / r, st);
+          if (i === 0) MidiState.record(stem, info.midi, clamp(v, 0.1, 1, 0.8), subT, stepDur * 0.75, st, barCount, info.vizType, r > 1 ? `${info.label}×${r}` : info.label);
+        }
       });
       return true;
     }
@@ -1259,9 +1480,14 @@ export const AudioEngine = (() => {
       const notes = hits.map(n => n.midi);
       const maxDur = Math.max(...hits.map(n => clamp(n.dur, 0.5, 16, 2)));
       const avgVel = hits.reduce((a, n) => a + clamp(n.vel, 0.2, 1, 0.8), 0) / hits.length;
-      const d = stepDur * maxDur;
-      playChord(notes, t, d, state.chords.voice, baseVol * avgVel);
-      notes.forEach(m => MidiState.record('chords', m, baseVol * avgVel, t, d, st, barCount, null, midiToNoteName(m)));
+      const r = Math.max(...hits.map(n => ([1, 2, 3, 4].includes(Number(n.ratchet)) ? Number(n.ratchet) : 1)));
+      for (let i = 0; i < r; i++) {
+        const subT = t + (stepDur / r) * i;
+        const d = r > 1 ? (stepDur / r) * 0.92 : stepDur * maxDur;
+        const subV = baseVol * avgVel * Math.pow(0.92, i);
+        playChord(notes, subT, d, state.chords.voice, subV);
+        if (i === 0) notes.forEach(m => MidiState.record('chords', m, subV, subT, d, st, barCount, null, midiToNoteName(m)));
+      }
       return true;
     }
 
@@ -1269,20 +1495,30 @@ export const AudioEngine = (() => {
       const notes = hits.map(n => n.midi);
       const maxDur = Math.max(...hits.map(n => clamp(n.dur, 0.5, 16, 2)));
       const avgVel = hits.reduce((a, n) => a + clamp(n.vel, 0.2, 1, 0.85), 0) / hits.length;
-      const d = stepDur * maxDur;
-      playChoir(notes, t, d, state.choir.voice, baseVol * avgVel);
-      notes.forEach(m => MidiState.record('choir', m, baseVol * avgVel, t, d, st, barCount, null, midiToNoteName(m)));
+      const r = Math.max(...hits.map(n => ([1, 2, 3, 4].includes(Number(n.ratchet)) ? Number(n.ratchet) : 1)));
+      for (let i = 0; i < r; i++) {
+        const subT = t + (stepDur / r) * i;
+        const d = r > 1 ? (stepDur / r) * 0.92 : stepDur * maxDur;
+        const subV = baseVol * avgVel * Math.pow(0.92, i);
+        playChoir(notes, subT, d, state.choir.voice, subV);
+        if (i === 0) notes.forEach(m => MidiState.record('choir', m, subV, subT, d, st, barCount, null, midiToNoteName(m)));
+      }
       return true;
     }
 
     hits.forEach(n => {
-      const v = baseVol * clamp(n.vel, 0.2, 1, 0.85);
-      const d = stepDur * clamp(n.dur, 0.5, 16, 1.5);
-      if (stem === 'bass') playBass(n.midi, t, d, state.bass.voice, v);
-      else if (stem === 'lead') playLead(n.midi, t, d, state.lead.voice, v);
-      else if (stem === 'arp') playArp(n.midi, t, d, state.arp.voice, v);
-      else if (stem === 'bells') playFMBell(n.midi, t, d, state.bells.voice, v);
-      MidiState.record(stem, n.midi, v, t, d, st, barCount, null, midiToNoteName(n.midi));
+      const r = [1, 2, 3, 4].includes(Number(n.ratchet)) ? Number(n.ratchet) : 1;
+      const v = baseVol * clamp(n.vel, 0.2, 1.2, 0.85);
+      for (let i = 0; i < r; i++) {
+        const subT = t + (stepDur / r) * i;
+        const subV = v * Math.pow(0.92, i);
+        const d = r > 1 ? (stepDur / r) * 0.92 : stepDur * clamp(n.dur, 0.5, 16, 1.5);
+        if (stem === 'bass') playBass(n.midi, subT, d, state.bass.voice, subV);
+        else if (stem === 'lead') playLead(n.midi, subT, d, state.lead.voice, subV);
+        else if (stem === 'arp') playArp(n.midi, subT, d, state.arp.voice, subV);
+        else if (stem === 'bells') playFMBell(n.midi, subT, d, state.bells.voice, subV);
+        if (i === 0) MidiState.record(stem, n.midi, subV, subT, d, st, barCount, null, r > 1 ? `${midiToNoteName(n.midi)}×${r}` : midiToNoteName(n.midi));
+      }
     });
     return true;
   }
@@ -1328,8 +1564,14 @@ export const AudioEngine = (() => {
 
   function scheduleStep(st, t, mySwitch) {
     if (mySwitch !== switchId || !ctx || !isPlaying) return;
-    MidiState.setPlayhead(st, barCount);
+    MidiState.setPlayhead(st, barCount, totalSteps);
+    advanceStemFades();
     const arr = Arrangement.getCurrent();
+    const levers = getSectionLevers(arr, st);
+    // Smooth step-level section sweeps & atmo breathe updates during BUILD / BREAKDOWN / DROP transitions
+    if (arr.name === 'BUILD' || (arr.name === 'DROP' && arr.bar === 0 && st <= 6) || (state.atmo && state.atmo.breathe && st % 2 === 0)) {
+      syncParams(st);
+    }
     const stepDur = (60 / clamp(state.bpm, 40, 300, 100)) / 4;
     const chords = getActiveChords(state.keyRoot, state.scale, state.mutateSeed, state.progression, arr.name);
     const chord = chords[barCount % chords.length];
@@ -1337,7 +1579,7 @@ export const AudioEngine = (() => {
     const chordName = chordSymbol(chord, state.scale);
 
     // Sparse rain droplet transients (strictly on-demand while playing & rain > 0.005)
-    const rainLvl = Math.max(state.fx.rain || 0, (isStemActive('atmo') && state.atmo.voice === 'rain') ? state.atmo.vol : 0);
+    const rainLvl = Math.max(state.fx.rain || 0, (isStemActive('atmo') && state.atmo.voice === 'rain') ? getStemVol('atmo') : 0);
     if (rainLvl > 0.005) {
       const dropProb = clamp(0.18 + rainLvl * 0.55, 0.15, 0.78, 0.3);
       if (Math.random() < dropProb) playRainDroplet(t + Math.random() * stepDur * 0.85, rainLvl);
@@ -1345,10 +1587,11 @@ export const AudioEngine = (() => {
     }
 
     if (st === 0 && isStemActive('atmo')) {
-      MidiState.record('atmo', 36, state.atmo.vol, t, stepDur * 15, st, barCount, null, state.atmo.voice.slice(0, 6).toUpperCase());
+      MidiState.record('atmo', 36, getStemVol('atmo'), t, stepDur * 15, st, barCount, null, state.atmo.voice.slice(0, 6).toUpperCase());
     }
 
     if (isStemActive('chords') && !runCustomPatternStep('chords', st, t, stepDur)) {
+      const chVol = getStemVol('chords');
       if (st === 0
         || (state.chords.voice === 'dubStab' && (st === 6 || st === 12))
         || (state.chords.voice === 'houseOrgan' && (st === 3 || st === 6 || st === 11))
@@ -1358,49 +1601,52 @@ export const AudioEngine = (() => {
           : (state.chords.voice === 'houseOrgan' ? stepDur * 2
             : (state.chords.voice === 'tranceGate' ? stepDur * 1.35
               : (state.chords.voice === 'futureSwell' ? stepDur * 7.2 : stepDur * 14)));
-        playChord(chord, t, cdur, state.chords.voice, state.chords.vol);
-        chord.forEach(m => MidiState.record('chords', m, state.chords.vol, t, cdur, st, barCount, null, chordName));
+        playChord(chord, t, cdur, state.chords.voice, chVol);
+        chord.forEach(m => MidiState.record('chords', m, chVol, t, cdur, st, barCount, null, chordName));
       }
     }
 
     if (isStemActive('choir') && !runCustomPatternStep('choir', st, t, stepDur)) {
       const cv = state.choir.voice;
+      const cVol = getStemVol('choir');
       if (cv === 'edmVocalChops') {
         const chopSteps = barCount % 2 === 0 ? [0, 3, 6, 10, 14] : [0, 3, 6, 11, 14];
         if (chopSteps.includes(st)) {
           const idx = (chopSteps.indexOf(st) + barCount * 2) % scale.length;
           const n = scale[idx] + (barCount % 2 === 1 && st >= 10 ? 12 : 0);
-          playChoir([n], t, stepDur * 2.1, 'edmVocalChops', state.choir.vol);
-          MidiState.record('choir', n, state.choir.vol, t, stepDur * 2.0, st, barCount, null, midiToNoteName(n));
+          playChoir([n], t, stepDur * 2.1, 'edmVocalChops', cVol);
+          MidiState.record('choir', n, cVol, t, stepDur * 2.0, st, barCount, null, midiToNoteName(n));
         }
       } else if (cv === 'vocalStabs') {
         if (st === 6 || st === 14 || (barCount % 2 === 1 && st === 12)) {
           const n = scale[(st === 6 ? 2 : 0)] + (st === 14 ? 12 : 0);
-          playChoir([n], t, stepDur * 1.5, 'vocalStabs', state.choir.vol);
-          MidiState.record('choir', n, state.choir.vol, t, stepDur * 1.4, st, barCount, null, st === 6 ? 'HEY!' : 'OOH!');
+          playChoir([n], t, stepDur * 1.5, 'vocalStabs', cVol);
+          MidiState.record('choir', n, cVol, t, stepDur * 1.4, st, barCount, null, st === 6 ? 'HEY!' : 'OOH!');
         }
       } else if (cv === 'vocalChops') {
         if (st === 0 || st === 6 || st === 10 || st === 14) {
           const n = scale[st % scale.length];
-          playChoir([n], t, stepDur * 2.2, 'vocalChops', state.choir.vol);
-          MidiState.record('choir', n, state.choir.vol, t, stepDur * 2, st, barCount, null, midiToNoteName(n));
+          playChoir([n], t, stepDur * 2.2, 'vocalChops', cVol);
+          MidiState.record('choir', n, cVol, t, stepDur * 2, st, barCount, null, midiToNoteName(n));
         }
       } else if (st === 0) {
-        playChoir(chord, t, stepDur * 15.5, cv, state.choir.vol);
-        MidiState.record('choir', chord[0] + 12, state.choir.vol, t, stepDur * 14, st, barCount, null, chordName);
+        playChoir(chord, t, stepDur * 15.5, cv, cVol);
+        MidiState.record('choir', chord[0] + 12, cVol, t, stepDur * 14, st, barCount, null, chordName);
       }
     }
 
-    if (isStemActive('drums') && arr.name !== 'BREAKDOWN' && !runCustomPatternStep('drums', st, t, stepDur)) {
-      const dv = state.drums.voice, v = state.drums.vol;
+    // Option B (v2.11.0): BREAKDOWN stays drums-out by default, EXCEPT when state.drums.kickMap
+    // explicitly specifies a BREAKDOWN rate — in that case, kick ONLY plays at the mapped rate.
+    const explicitBreakdownKick = arr.name === 'BREAKDOWN' && state.drums.kickMap && state.drums.kickMap.BREAKDOWN !== undefined;
+    if (isStemActive('drums') && (arr.name !== 'BREAKDOWN' || explicitBreakdownKick) && !runCustomPatternStep('drums', st, t, stepDur)) {
+      const dv = state.drums.voice, v = getStemVol('drums');
       const isFillBar = (barCount % 4 === 3);
       const logDrum = (m, dt, lbl) => MidiState.record('drums', m, v, t, stepDur * 0.75, st, barCount, dt, lbl);
 
-      // Universal live kick rate map (v2.8.4): hoisted above kit branches so ANY kit
-      // with state.drums.kickMap set plays rate-driven kicks in its own kick tone.
-      // metalKit keeps its built-in default map for sections not overridden; other kits
-      // fall back to built-in kick patterns for sections the map doesn't name.
-      const defaultKickMap = dv === 'metalKit' ? { GROOVE: 8, BUILD: 16, DROP: [32, 16, 32, 8], BREAKDOWN: 8 } : null;
+      // Universal live kick rate map (v2.8.4 + Option B v2.11.0):
+      // metalKit keeps its built-in default map for GROOVE/BUILD/DROP (not BREAKDOWN);
+      // explicit state.drums.kickMap.BREAKDOWN enables kick-only playback in breakdowns.
+      const defaultKickMap = dv === 'metalKit' ? { GROOVE: 8, BUILD: 16, DROP: [32, 16, 32, 8] } : null;
       const kSpec = (state.drums.kickMap && state.drums.kickMap[arr.name] !== undefined)
         ? state.drums.kickMap[arr.name]
         : (defaultKickMap ? defaultKickMap[arr.name] : undefined);
@@ -1429,7 +1675,9 @@ export const AudioEngine = (() => {
         }
       }
 
-      if (arr.name === 'BUILD') {
+      if (arr.name === 'BREAKDOWN') {
+        // Kick-only in breakdown when explicitly mapped; snare/hats/toms/crash stay out
+      } else if (arr.name === 'BUILD') {
         const rate = arr.bar >= 3 ? 1 : (arr.bar >= 2 ? 2 : 4);
         if (st % rate === 0) { playSnare(t, v * (0.35 + arr.progress * 0.55), 1400 + arr.progress * 900, 0.1); logDrum(38, 'snare', 'SNR'); }
         if (!kickHandled && st % 4 === 0 && arr.bar < 3) { playKick(t, v * 0.8, 52); logDrum(36, 'kick', 'KICK'); }
@@ -1527,55 +1775,64 @@ export const AudioEngine = (() => {
     if (isStemActive('bass') && arr.name !== 'BREAKDOWN' && !runCustomPatternStep('bass', st, t, stepDur)) {
       const root = chord[0] - 12;
       const bv = state.bass.voice;
+      const bVol = getStemVol('bass');
       if (bv === 'offbeatEDM') {
         if (st % 4 === 2 || st === 0) {
           const n = root + ((st === 6 || st === 14) ? 12 : 0);
-          playBass(n, t, stepDur * 1.75, bv, state.bass.vol);
-          MidiState.record('bass', n, state.bass.vol, t, stepDur * 1.7, st, barCount, null, midiToNoteName(n));
+          playBass(n, t, stepDur * 1.75, bv, bVol);
+          MidiState.record('bass', n, bVol, t, stepDur * 1.7, st, barCount, null, midiToNoteName(n));
         }
       } else if (bv === 'rollingTrance') {
         if (st % 4 !== 0) {
           const n = root + (st === 15 ? 12 : 0);
-          playBass(n, t, stepDur * 0.92, bv, state.bass.vol);
-          MidiState.record('bass', n, state.bass.vol, t, stepDur * 0.9, st, barCount, null, midiToNoteName(n));
+          playBass(n, t, stepDur * 0.92, bv, bVol);
+          MidiState.record('bass', n, bVol, t, stepDur * 0.9, st, barCount, null, midiToNoteName(n));
         }
       } else if (bv === 'acid303' || bv === 'synthwavePluck') {
         if (st % 2 === 0) {
           const n = root + (st % 4 === 2 ? 12 : 0);
-          playBass(n, t, stepDur * 1.6, bv, state.bass.vol);
-          MidiState.record('bass', n, state.bass.vol, t, stepDur * 1.6, st, barCount, null, midiToNoteName(n));
+          playBass(n, t, stepDur * 1.6, bv, bVol);
+          MidiState.record('bass', n, bVol, t, stepDur * 1.6, st, barCount, null, midiToNoteName(n));
         }
       } else if (bv === 'slapBass') {
         if (st === 0 || st === 3 || st === 6 || st === 10 || st === 12) {
           const n = root + ((st === 6 || st === 12) ? 12 : 0);
-          playBass(n, t, stepDur * 1.4, bv, state.bass.vol);
-          MidiState.record('bass', n, state.bass.vol, t, stepDur * 1.3, st, barCount, null, midiToNoteName(n));
+          playBass(n, t, stepDur * 1.4, bv, bVol);
+          MidiState.record('bass', n, bVol, t, stepDur * 1.3, st, barCount, null, midiToNoteName(n));
         }
       } else if (bv === 'uprightBass') {
         if (st % 4 === 0) {
           const n = root + (st === 4 ? 7 : (st === 8 ? 12 : (st === 12 ? 7 : 0)));
-          playBass(n, t, stepDur * 3.4, bv, state.bass.vol);
-          MidiState.record('bass', n, state.bass.vol, t, stepDur * 3.2, st, barCount, null, midiToNoteName(n));
+          playBass(n, t, stepDur * 3.4, bv, bVol);
+          MidiState.record('bass', n, bVol, t, stepDur * 3.2, st, barCount, null, midiToNoteName(n));
         }
       } else if (st === 0 || st === 10 || (bv === 'neuroGrowl' && st === 6) || (state.drums.voice === 'trapFuture' && barCount % 2 === 1 && st === 6)) {
-        playBass(root, t, stepDur * 5.2, bv, state.bass.vol);
-        MidiState.record('bass', root, state.bass.vol, t, stepDur * 5.0, st, barCount, null, midiToNoteName(root));
+        playBass(root, t, stepDur * 5.2, bv, bVol);
+        MidiState.record('bass', root, bVol, t, stepDur * 5.0, st, barCount, null, midiToNoteName(root));
       }
     }
 
     if (isStemActive('arp') && !runCustomPatternStep('arp', st, t, stepDur)) {
-      const dens = state.arp.density !== undefined ? state.arp.density : 0.65;
+      const baseDens = state.arp.density !== undefined ? state.arp.density : 0.65;
+      const dens = clamp(baseDens * levers.densityMul, 0.12, 0.98, baseDens);
+      const aVol = getStemVol('arp');
       // Smooth ping-pong arp (v2.8.4): dip below root, climb chord tones to +24 peak, walk cleanly back down without repeating turnaround notes.
       const seq = [chord[0] - 12].concat(chord, [chord[0] + 12, chord[0] + 24, chord[0] + 12], chord.slice().reverse());
       const fireArp = (tt, durMul) => {
         const note = seq[arpIdx % seq.length];
         const aDur = stepDur * (durMul || 1.15);
-        playArp(note, tt, aDur, state.arp.voice, state.arp.vol);
-        MidiState.record('arp', note, state.arp.vol, tt, aDur * 0.95, st, barCount, null, midiToNoteName(note));
+        playArp(note, tt, aDur, state.arp.voice, aVol);
+        MidiState.record('arp', note, aVol, tt, aDur * 0.95, st, barCount, null, midiToNoteName(note));
         arpIdx++;
       };
+      const aEuc = state.arp.euclidean;
       const aSpec = (state.arp.rateMap && state.arp.rateMap[arr.name]) !== undefined ? state.arp.rateMap[arr.name] : undefined;
-      if (aSpec === undefined) {
+      if (aEuc && aEuc.steps >= 2) {
+        const pat = getEuclideanPattern(aEuc.hits, aEuc.steps, aEuc.rot || 0);
+        if (pat[totalSteps % pat.length] && Math.random() < clamp(dens + 0.18, 0.25, 1, 0.85)) {
+          fireArp(t, 1.2);
+        }
+      } else if (aSpec === undefined) {
         // Legacy behavior: rate welded to the voice (fast voices every step, others every 2nd step).
         const trig = (state.arp.voice === 'trance16th' || state.arp.voice === 'acidSeq') ? (Math.random() < dens) : (st % 2 === 0 && Math.random() < dens + 0.15);
         if (trig) fireArp(t, 1.15);
@@ -1588,30 +1845,44 @@ export const AudioEngine = (() => {
     }
 
     if (isStemActive('lead') && !runCustomPatternStep('lead', st, t, stepDur)) {
-      const motif = getLeadMotif(state.mutateSeed, state.lead.density !== undefined ? state.lead.density : 0.55, arr.name);
+      const lDensBase = state.lead.density !== undefined ? state.lead.density : 0.55;
+      const lDens = clamp(lDensBase * levers.densityMul, 0.15, 0.95, lDensBase);
+      const lVol = getStemVol('lead');
+      const motif = getLeadMotif(state.mutateSeed, lDens, arr.name);
       const cell = motif[(barCount % 2) * 16 + st];
       if (cell) {
         const note = leadNoteForCell(cell, chord, scale);
         const ldur = stepDur * cell.durSteps;
-        playLead(note, t, ldur, state.lead.voice, state.lead.vol * (cell.accent ? 1.0 : 0.84), { glide: cell.glide, vib: cell.vib });
-        MidiState.record('lead', note, state.lead.vol, t, ldur, st, barCount, null, midiToNoteName(note));
+        playLead(note, t, ldur, state.lead.voice, lVol * (cell.accent ? 1.0 : 0.84), { glide: cell.glide, vib: cell.vib });
+        MidiState.record('lead', note, lVol, t, ldur, st, barCount, null, midiToNoteName(note));
         leadIdx++;
       }
     }
 
     if (isStemActive('bells') && !runCustomPatternStep('bells', st, t, stepDur)) {
-      if ((st === 0 || st === 6 || st === 12) && Math.random() < 0.76) {
+      const bellProb = clamp(0.76 * levers.densityMul, 0.25, 0.95, 0.76);
+      const bellVol = getStemVol('bells');
+      if ((st === 0 || st === 6 || st === 12 || (arr.name === 'DROP' && st === 14)) && Math.random() < bellProb) {
         const note = scale[(leadIdx + st) % scale.length] + 12;
-        playFMBell(note, t, stepDur * 4.5, state.bells.voice, state.bells.vol);
-        MidiState.record('bells', note, state.bells.vol, t, stepDur * 4.0, st, barCount, null, midiToNoteName(note));
+        playFMBell(note, t, stepDur * 4.5, state.bells.voice, bellVol);
+        MidiState.record('bells', note, bellVol, t, stepDur * 4.0, st, barCount, null, midiToNoteName(note));
       }
     }
 
     if (isStemActive('perc') && !runCustomPatternStep('perc', st, t, stepDur)) {
-      const pDens = state.perc.density !== undefined ? state.perc.density : 0.55;
-      if (state.perc.voice === 'riserHits' || Math.random() < pDens) {
-        const hit = playPerc(t, st, state.perc.voice, state.perc.vol, arr);
-        if (hit) MidiState.record('perc', hit.midi, state.perc.vol, t, stepDur * 0.7, st, barCount, hit.drumType, hit.label);
+      const pDensBase = state.perc.density !== undefined ? state.perc.density : 0.55;
+      const pDens = clamp(pDensBase * levers.densityMul, 0.12, 0.98, pDensBase);
+      const pVol = getStemVol('perc');
+      const pEuc = state.perc.euclidean;
+      if (pEuc && pEuc.steps >= 2) {
+        const pat = getEuclideanPattern(pEuc.hits, pEuc.steps, pEuc.rot || 0);
+        if (pat[totalSteps % pat.length]) {
+          const hit = playPerc(t, st, state.perc.voice, pVol, arr, true);
+          if (hit) MidiState.record('perc', hit.midi, pVol, t, stepDur * 0.7, st, barCount, hit.drumType, hit.label);
+        }
+      } else if (state.perc.voice === 'riserHits' || Math.random() < pDens) {
+        const hit = playPerc(t, st, state.perc.voice, pVol, arr, false);
+        if (hit) MidiState.record('perc', hit.midi, pVol, t, stepDur * 0.7, st, barCount, hit.drumType, hit.label);
       }
     }
   }
@@ -1629,6 +1900,7 @@ export const AudioEngine = (() => {
       const stepDur = (60 / clamp(state.bpm, 40, 300, 100)) / 4;
       nextNoteTime += (step % 2 === 0) ? stepDur * (1 + state.swing) : stepDur * (1 - state.swing);
       step = (step + 1) % 16;
+      totalSteps++;
       if (step === 0) {
         barCount++;
         if (pendingSwap) {
@@ -1700,7 +1972,7 @@ export const AudioEngine = (() => {
       if (mySwitch !== switchId || !isPlaying) return;
       try {
         applyCb();
-        step = 0; arpIdx = 0; leadIdx = 0; nextNoteTime = ctx.currentTime + 0.03;
+        step = 0; totalSteps = 0; arpIdx = 0; leadIdx = 0; nextNoteTime = ctx.currentTime + 0.03;
       } finally {
         isTransitioning = false;
         linearRamp(transitionGain.gain, 1.0, 0.22, 0.01, 1.0);
@@ -1710,27 +1982,37 @@ export const AudioEngine = (() => {
     }, 75);
   }
 
-  function requestSwap(applyCb, onQueue) {
+  function requestSwap(applyCb, onQueue, opts) {
+    const options = opts || {};
     unlockSync();
     if (!isPlaying) {
       pendingSwap = null; clearTimeout(quantizeTimer);
       if (onQueue) onQueue(false);
-      applyCb(); start(); return;
+      applyCb();
+      if (options.autoStart !== false) start();
+      return { scheduled: 'immediate' };
     }
-    if (state.barQuantize) {
-      pendingSwap = { cb: applyCb, onQueue };
-      if (onQueue) onQueue(true);
-      clearTimeout(quantizeTimer);
-      quantizeTimer = setTimeout(function () {
-        if (pendingSwap) {
-          const sw = pendingSwap; pendingSwap = null;
-          if (sw.onQueue) sw.onQueue(false);
-          crossfadeSwap(sw.cb);
-        }
-      }, 3000);
-    } else {
-      crossfadeSwap(applyCb);
+    // Half-awake / suspended / hidden tab fix (v2.11.0): never leave a swap hanging
+    // on a bar boundary when the AudioContext isn't actively ticking.
+    const ctxRunning = Boolean(ctx && ctx.state === 'running');
+    if (options.immediate || !state.barQuantize || !ctxRunning || document.hidden) {
+      pendingSwap = null; clearTimeout(quantizeTimer);
+      if (onQueue) onQueue(false);
+      if (ctxRunning) crossfadeSwap(applyCb);
+      else { applyCb(); syncParams(); }
+      return { scheduled: 'immediate' };
     }
+    pendingSwap = { cb: applyCb, onQueue };
+    if (onQueue) onQueue(true);
+    clearTimeout(quantizeTimer);
+    quantizeTimer = setTimeout(function () {
+      if (pendingSwap) {
+        const sw = pendingSwap; pendingSwap = null;
+        if (sw.onQueue) sw.onQueue(false);
+        crossfadeSwap(sw.cb);
+      }
+    }, 3000);
+    return { scheduled: 'next_bar' };
   }
 
   function start() {
@@ -1769,6 +2051,10 @@ export const AudioEngine = (() => {
 
   function hardTeardown() {
     isPlaying = false; switchId++;
+    activeFades.clear();
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      try { mediaRecorder.stop(); } catch (e) {}
+    }
     stopClock(); stopAllNoise(); stopAllVoices();
     if (ctx) {
       try { if (masterSilenceGate) masterSilenceGate.gain.setValueAtTime(0.0, ctx.currentTime); } catch (e) {}
@@ -1827,8 +2113,11 @@ export const AudioEngine = (() => {
   return {
     setHooks,
     unlockSync, playTestBeep, auditionNote, start, stop, togglePlay, syncParams, requestSwap,
+    fadeStem, cancelStemFade, getActiveFades,
+    startRecording, stopRecording, getRecordingState,
     setMasterVolume, toggleMasterMute, getMasterVolumeState,
     getTelemetry, getDiagnostics, isPlaying: () => isPlaying,
+    getTotalSteps: () => totalSteps,
     getClockTime: () => (ctx ? ctx.currentTime : 0)
   };
 })();

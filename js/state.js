@@ -465,9 +465,605 @@ state.paletteLocked = false;
 state.mutateSeed = 0;
 state.soloStem = null;
 state.customPatterns = {};
+state.sectionFX = { enabled: true, filterSweep: 0.75, densityScale: 0.65, fxThrow: 0.65 };
 
-export function createEmptyCustomPattern(bars) {
-  return { enabled: false, locked: false, bars: bars === 2 ? 2 : 1, notes: [] };
+// =========================================================================
+// CANONICAL VOICE CATALOG, EUCLIDEAN RHYTHMS & STRICT PATCH VALIDATOR (v2.11.0)
+// =========================================================================
+export const FX_RANGES = {
+  filter: [0.08, 1],
+  resonance: [0, 1],
+  reverb: [0, 1],
+  delay: [0, 0.85],
+  chorus: [0, 1],
+  phaser: [0, 1],
+  sidechain: [0, 1],
+  overdrive: [0, 1],
+  autoPan: [0, 1],
+  bitcrush: [0, 1],
+  vinyl: [0, 1],
+  rain: [0, 1]
+};
+
+export const FX_KEYS = Object.keys(FX_RANGES);
+
+export const VALID_RATES = [2, 4, 8, 16, 32, 64];
+export const VALID_SECTIONS = ['GROOVE', 'BUILD', 'DROP', 'BREAKDOWN'];
+export const VALID_VISUAL_MODES = ['scene', 'procedural', 'world'];
+export const VALID_VISUAL_SCENES = ['lofi_room', 'midnight_drive', 'orbital_cabin'];
+export const VALID_VISUAL_WORLDS = ['neon_rain', 'tunnel_pulse', 'liquid_plasma', 'cyber_grid', 'astral_void', 'fractal_core', 'deep_chamber'];
+
+export const VOICE_CATALOG = {
+  drums: {
+    label: 'Drums',
+    supports: { kickMap: true, customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'kickMap controls per-section kick rate (2|4|8|16|32|64 or bar array); explicit BREAKDOWN entry plays kick-only in breakdowns.',
+    voices: [
+      { id: 'lofi', label: 'Lo-Fi Dusty Kit', tags: ['lofi', 'chill'] },
+      { id: 'boomBap', label: 'Boom Bap 90s', tags: ['hiphop', 'lofi'] },
+      { id: 'brushKit', label: 'Jazz Brush Kit', tags: ['jazz', 'ambient', 'soft'] },
+      { id: 'techno909', label: 'Techno 909', tags: ['techno', 'house'] },
+      { id: 'berlinRumble', label: 'Berlin Rumble 909', tags: ['techno', 'rumble'] },
+      { id: 'festivalEDM', label: 'Festival EDM Kit', tags: ['edm', 'drop'] },
+      { id: 'melodicHouse', label: 'Melodic House Kit', tags: ['house', 'melodic'] },
+      { id: 'trapFuture', label: 'Trap / Future Bass', tags: ['trap', 'future'] },
+      { id: 'phonk', label: 'Phonk 808 Kit', tags: ['phonk', 'drift'] },
+      { id: 'dnbBreak', label: 'DnB Amen Break', tags: ['dnb', 'jungle'] },
+      { id: 'ukGarage', label: 'UK Garage 2-Step', tags: ['ukg', '2step'] },
+      { id: 'industrial', label: 'Industrial Clang', tags: ['industrial', 'dark'] },
+      { id: 'metalKit', label: 'Metal Double-Kick', tags: ['metal', 'blast'] },
+      { id: 'breakcore', label: 'Breakcore Glitch', tags: ['breakcore', 'idm'] },
+      { id: 'dembowKit', label: 'Dembow / Reggaeton', tags: ['latin', 'dembow'] }
+    ]
+  },
+  bass: {
+    label: 'Bass',
+    supports: { customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'Follows active chord progression root; drops out in BREAKDOWN unless driven by custom pattern.',
+    voices: [
+      { id: 'sub808', label: 'Sub 808', tags: ['sub', 'lofi', 'trap'] },
+      { id: 'pureSub', label: 'Pure Sine Sub', tags: ['sub', 'clean', 'deep'] },
+      { id: 'reese', label: 'Reese Detuned Bass', tags: ['dnb', 'dark', 'wide'] },
+      { id: 'offbeatEDM', label: 'Offbeat EDM Bass', tags: ['edm', 'house'] },
+      { id: 'rollingTrance', label: 'Rolling Trance 16th', tags: ['trance', 'psy', 'driving'] },
+      { id: 'acid303', label: 'Acid 303 Squelch', tags: ['acid', 'techno'] },
+      { id: 'neuroGrowl', label: 'Neuro Growl', tags: ['dnb', 'neuro', 'heavy'] },
+      { id: 'synthwavePluck', label: 'Synthwave Pluck', tags: ['synthwave', 'retro'] },
+      { id: 'clippedPhonk808', label: 'Clipped Phonk 808', tags: ['phonk', 'distorted'] },
+      { id: 'djentBass', label: 'Djent Clank Bass', tags: ['metal', 'djent'] },
+      { id: 'slapBass', label: 'Funk Slap Bass', tags: ['funk', 'ukg', 'groovy'] },
+      { id: 'slide808', label: 'Glide Slide 808', tags: ['drill', 'trap'] },
+      { id: 'wobbleBass', label: 'Dubstep Wobble', tags: ['dubstep', 'wobble'] },
+      { id: 'uprightBass', label: 'Acoustic Upright', tags: ['jazz', 'lofi', 'warm'] }
+    ]
+  },
+  chords: {
+    label: 'Chords',
+    supports: { customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'Plays active named/auto chord progression (half-loop variant in BREAKDOWN).',
+    voices: [
+      { id: 'rhodes', label: 'Warm Rhodes EP', tags: ['lofi', 'jazz', 'warm'] },
+      { id: 'grandPiano', label: 'Grand Piano', tags: ['piano', 'acoustic'] },
+      { id: 'trancePiano', label: 'Bright Trance Piano', tags: ['edm', 'trance', 'house'] },
+      { id: 'supersaw', label: 'Supersaw Pad', tags: ['edm', 'wide', 'euphoric'] },
+      { id: 'tranceGate', label: 'Trance Gate Chords', tags: ['trance', 'rhythmic'] },
+      { id: 'futureSwell', label: 'Future Bass Swell', tags: ['future', 'lush'] },
+      { id: 'darkDrone', label: 'Dark Ambient Drone', tags: ['ambient', 'dark'] },
+      { id: 'dubStab', label: 'Dub Techno Stab', tags: ['dub', 'techno'] },
+      { id: 'houseOrgan', label: 'Classic House Organ', tags: ['house', 'ukg'] },
+      { id: 'tapeBrass', label: 'Analog Tape Brass', tags: ['synthwave', 'retro'] },
+      { id: 'nylonPluck', label: 'Nylon Pluck Chords', tags: ['acoustic', 'math'] },
+      { id: 'stringSection', label: 'Lush String Section', tags: ['cinematic', 'ambient'] },
+      { id: 'strumGuitar', label: 'Strummed Guitar', tags: ['lofi', 'acoustic'] }
+    ]
+  },
+  lead: {
+    label: 'Lead',
+    supports: { density: true, customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'Section-aware chord-targeting motif generator with glide & vibrato; scales with density & sectionFX.densityScale.',
+    voices: [
+      { id: 'flute', label: 'Soft Lo-Fi Flute', tags: ['lofi', 'organic'] },
+      { id: 'talkboxLead', label: 'Talkbox Formant', tags: ['funk', 'electro'] },
+      { id: 'acidLead', label: 'Resonant Acid Lead', tags: ['acid', 'techno'] },
+      { id: 'retroSquare', label: 'Retro 8-Bit Square', tags: ['chiptune', 'retro'] },
+      { id: 'karplusPluck', label: 'Karplus String Pluck', tags: ['math', 'pluck'] },
+      { id: 'chiptune', label: 'Chiptune Pulse', tags: ['8bit', 'arcade'] },
+      { id: 'synthGuitar', label: 'Overdriven Synth Guitar', tags: ['rock', 'metal', 'synthwave'] },
+      { id: 'supersawLead', label: 'Festival Supersaw Lead', tags: ['edm', 'anthem'] },
+      { id: 'saxLead', label: 'Midnight Sax Lead', tags: ['lofi', 'jazz'] },
+      { id: 'theremin', label: 'Sci-Fi Theremin', tags: ['ambient', 'space'] },
+      { id: 'nylonLead', label: 'Nylon Solo Pluck', tags: ['math', 'acoustic'] },
+      { id: 'grandPiano', label: 'Solo Piano Lead', tags: ['piano', 'melodic'] },
+      { id: 'vocalLead', label: 'Formant Vocal Lead', tags: ['vocal', 'ukg', 'house'] }
+    ]
+  },
+  arp: {
+    label: 'Arp',
+    supports: { density: true, rateMap: true, euclidean: true, customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'Ping-pong chord arpeggiator; supports live rateMap AND Euclidean rhythm gate {hits, steps, rot}.',
+    voices: [
+      { id: 'trance16th', label: 'Trance 16th Pluck', tags: ['trance', 'edm'] },
+      { id: 'synthwaveArp', label: 'Synthwave Analog Arp', tags: ['synthwave', 'retro'] },
+      { id: 'acidSeq', label: 'Acid 303 Sequence', tags: ['acid', 'techno'] },
+      { id: 'glassArp', label: 'Glass Bell Arp', tags: ['ambient', 'crystalline'] },
+      { id: 'cyberPulse', label: 'Cyber Pulse Arp', tags: ['cyber', 'techno'] },
+      { id: 'harpGliss', label: 'Harp Glissando', tags: ['lofi', 'lush', 'organic'] }
+    ]
+  },
+  bells: {
+    label: 'Bells',
+    supports: { customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'FM & physical bell accents; responds to sectionFX.densityScale.',
+    voices: [
+      { id: 'kalimba', label: 'Thumb Kalimba', tags: ['lofi', 'organic'] },
+      { id: 'cyberChime', label: 'Cyber FM Chime', tags: ['cyber', 'ambient'] },
+      { id: 'tubularBell', label: 'Cathedral Tubular Bell', tags: ['cinematic', 'dark'] },
+      { id: 'glassMarimba', label: 'Glass Marimba', tags: ['ambient', 'bright'] },
+      { id: 'musicBox', label: 'Music Box', tags: ['lofi', 'delicate'] },
+      { id: 'vibraphone', label: 'Warm Vibraphone', tags: ['jazz', 'lofi'] }
+    ]
+  },
+  choir: {
+    label: 'Vocals / Choir',
+    supports: { customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'Formant vocal chops, stabs, drones, and ethereal pads.',
+    voices: [
+      { id: 'edmVocalChops', label: 'EDM Vocal Chops', tags: ['edm', 'ukg', 'house'] },
+      { id: 'vocalStabs', label: 'Rave Vocal Stabs', tags: ['techno', 'rave'] },
+      { id: 'vocalChops', label: 'Chill Vocal Chops', tags: ['lofi', 'future'] },
+      { id: 'whisperPad', label: 'Whisper Air Pad', tags: ['ambient', 'soft'] },
+      { id: 'darkOoh', label: 'Dark Ooh Choir', tags: ['dark', 'phonk', 'cinematic'] },
+      { id: 'vocoderDrone', label: 'Vocoder Drone', tags: ['cyber', 'synthwave'] },
+      { id: 'gregorian', label: 'Gregorian Cathedral', tags: ['cinematic', 'cathedral'] },
+      { id: 'formantChoir', label: 'Lush Formant Choir', tags: ['ambient', 'epic'] }
+    ]
+  },
+  perc: {
+    label: 'Percussion',
+    supports: { density: true, euclidean: true, customPatterns: true, polymeter: true, fade: true, breathe: true, solo: true, mute: true },
+    notes: 'Supports live Euclidean rhythm {hits, steps, rot} plus density & sectionFX.densityScale.',
+    voices: [
+      { id: 'shakerRim', label: 'Shaker & Rimshot', tags: ['lofi', 'house'] },
+      { id: 'phonkCowbell', label: 'Phonk 808 Cowbell', tags: ['phonk', 'drift'] },
+      { id: 'glitchClicks', label: 'Micro Glitch Clicks', tags: ['idm', 'cyber', 'ambient'] },
+      { id: 'tribalConga', label: 'Tribal Conga', tags: ['tribal', 'house', 'world'] },
+      { id: 'riserHits', label: 'Build Risers & Drop Impacts', tags: ['edm', 'cinematic'] },
+      { id: 'taiko', label: 'Epic Taiko Drum', tags: ['cinematic', 'heavy'] },
+      { id: 'orchestraHit', label: 'Retro Orchestra Hit', tags: ['90s', 'rave'] },
+      { id: 'scratchHit', label: 'Turntable Scratch', tags: ['hiphop', 'boomBap'] }
+    ]
+  },
+  atmo: {
+    label: 'Atmosphere',
+    supports: { fade: true, breathe: true, solo: true, mute: true },
+    notes: 'Strictly on-demand noise/texture bed (0 noise buffers when muted, vol 0, or paused).',
+    voices: [
+      { id: 'rain', label: 'Window Rain Wash', tags: ['lofi', 'cozy'] },
+      { id: 'subRumble', label: 'Subterranean Rumble', tags: ['techno', 'dark'] },
+      { id: 'cyberCity', label: 'Cyber City Hum', tags: ['cyber', 'neon'] },
+      { id: 'underwaterSonar', label: 'Underwater Sonar', tags: ['deep', 'ambient'] },
+      { id: 'arcticWind', label: 'Arctic Wind', tags: ['ambient', 'cold'] },
+      { id: 'spaceshipHum', label: 'Orbital Cabin Hum', tags: ['space', 'ambient'] },
+      { id: 'forestFloor', label: 'Night Forest Floor', tags: ['organic', 'ambient'] }
+    ]
+  }
+};
+
+export const STEM_KEYS = Object.keys(VOICE_CATALOG);
+
+export function getValidVoices(stem) {
+  return VOICE_CATALOG[stem] ? VOICE_CATALOG[stem].voices.map(v => v.id) : [];
+}
+
+// True Bjorklund Euclidean rhythm generator: E(hits, steps, rotation)
+export function getEuclideanPattern(hits, steps, rot) {
+  const n = Math.max(2, Math.min(32, Math.round(Number(steps) || 16)));
+  const k = Math.max(0, Math.min(n, Math.round(Number(hits) || 0)));
+  const r = ((Math.round(Number(rot) || 0) % n) + n) % n;
+  if (k === 0) return new Array(n).fill(false);
+  if (k === n) return new Array(n).fill(true);
+
+  let groups = [];
+  for (let i = 0; i < k; i++) groups.push([true]);
+  let remainders = [];
+  for (let i = 0; i < n - k; i++) remainders.push([false]);
+
+  while (remainders.length > 1) {
+    const count = Math.min(groups.length, remainders.length);
+    const nextGroups = [];
+    for (let i = 0; i < count; i++) {
+      nextGroups.push(groups[i].concat(remainders[i]));
+    }
+    const leftoverGroups = groups.slice(count);
+    const leftoverRem = remainders.slice(count);
+    groups = nextGroups;
+    remainders = leftoverGroups.length ? leftoverGroups : leftoverRem;
+    if (leftoverGroups.length && leftoverRem.length) {
+      remainders = leftoverGroups.concat(leftoverRem);
+    }
+  }
+  const flat = groups.concat(remainders).flat();
+  if (r === 0) return flat;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) out[(i + r) % n] = flat[i];
+  return out;
+}
+
+export function validateRateMap(mapObj, fieldPrefix) {
+  const rejected = [];
+  if (mapObj === null) return { clean: null, rejected };
+  if (!mapObj || typeof mapObj !== 'object' || Array.isArray(mapObj)) {
+    rejected.push({ field: fieldPrefix, value: mapObj, reason: 'Must be an object mapping section names (GROOVE, BUILD, DROP, BREAKDOWN) to rates or null.' });
+    return { clean: undefined, rejected };
+  }
+  const clean = {};
+  for (const [sec, val] of Object.entries(mapObj)) {
+    if (!VALID_SECTIONS.includes(sec)) {
+      rejected.push({ field: `${fieldPrefix}.${sec}`, value: val, reason: `Unknown section "${sec}".`, validOptions: VALID_SECTIONS });
+      continue;
+    }
+    if (val === null) continue;
+    if (typeof val === 'number' && VALID_RATES.includes(val)) {
+      clean[sec] = val;
+    } else if (Array.isArray(val) && val.length > 0 && val.length <= 8 && val.every(r => typeof r === 'number' && VALID_RATES.includes(r))) {
+      clean[sec] = val.slice();
+    } else {
+      rejected.push({ field: `${fieldPrefix}.${sec}`, value: val, reason: `Invalid rate; expected one of ${VALID_RATES.join('|')} or an array (1..8) of those rates.`, validOptions: VALID_RATES });
+    }
+  }
+  return { clean: Object.keys(clean).length ? clean : null, rejected };
+}
+
+export function validateEuclidean(euc, fieldPrefix) {
+  const rejected = [];
+  if (euc === null) return { clean: null, rejected };
+  if (!euc || typeof euc !== 'object' || Array.isArray(euc)) {
+    rejected.push({ field: fieldPrefix, value: euc, reason: 'Must be { hits, steps, rot? } or null.' });
+    return { clean: undefined, rejected };
+  }
+  const steps = Number(euc.steps);
+  const hits = Number(euc.hits);
+  const rot = euc.rot === undefined ? 0 : Number(euc.rot);
+  if (!Number.isInteger(steps) || steps < 2 || steps > 32) {
+    rejected.push({ field: `${fieldPrefix}.steps`, value: euc.steps, reason: 'steps must be an integer 2..32.' });
+  }
+  if (!Number.isInteger(hits) || hits < 0 || (Number.isInteger(steps) && hits > steps)) {
+    rejected.push({ field: `${fieldPrefix}.hits`, value: euc.hits, reason: `hits must be an integer 0..${Number.isInteger(steps) ? steps : 32}.` });
+  }
+  if (!Number.isInteger(rot) || rot < -32 || rot > 32) {
+    rejected.push({ field: `${fieldPrefix}.rot`, value: euc.rot, reason: 'rot must be an integer.' });
+  }
+  if (rejected.length) return { clean: undefined, rejected };
+  return { clean: { hits, steps, rot: ((rot % steps) + steps) % steps }, rejected };
+}
+
+export function validateBreathe(br, fieldPrefix) {
+  const rejected = [];
+  if (br === null) return { clean: null, rejected };
+  if (!br || typeof br !== 'object' || Array.isArray(br)) {
+    rejected.push({ field: fieldPrefix, value: br, reason: 'Must be { depth: 0..0.85, bars: 1..16 } or null.' });
+    return { clean: undefined, rejected };
+  }
+  const depth = Number(br.depth);
+  const bars = Number(br.bars);
+  if (!Number.isFinite(depth) || depth < 0 || depth > 0.9) {
+    rejected.push({ field: `${fieldPrefix}.depth`, value: br.depth, reason: 'depth must be a number 0..0.9.' });
+  }
+  if (!Number.isFinite(bars) || bars < 0.5 || bars > 32) {
+    rejected.push({ field: `${fieldPrefix}.bars`, value: br.bars, reason: 'bars must be a number 0.5..32.' });
+  }
+  if (rejected.length) return { clean: undefined, rejected };
+  return { clean: depth <= 0.005 ? null : { depth: +depth.toFixed(2), bars: +bars.toFixed(2) }, rejected };
+}
+
+const KNOWN_TOP_KEYS = new Set([
+  'id', 'vibeName', 'conductorNote', 'bpm', 'keyRoot', 'scale', 'progression',
+  'swing', 'longEvolution', 'autoArrange', 'barQuantize', 'mutateSeed', 'soloStem',
+  'sectionFX', 'fx', 'palette', 'visual', 'customPatterns',
+  ...STEM_KEYS
+]);
+
+export function validateVibePatch(patch, opts) {
+  const options = opts || {};
+  const appliedFields = [];
+  const rejected = [];
+  const normalized = {};
+
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    return { ok: false, appliedFields: [], rejected: [{ field: 'vibe', value: patch, reason: 'Patch must be a JSON object.' }], normalized: {} };
+  }
+
+  const checkNum = (key, val, lo, hi) => {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n < lo || n > hi) {
+      rejected.push({ field: key, value: val, reason: `Must be a number between ${lo} and ${hi}.` });
+      return null;
+    }
+    return n;
+  };
+
+  for (const key of Object.keys(patch)) {
+    if (!KNOWN_TOP_KEYS.has(key)) {
+      rejected.push({ field: key, value: patch[key], reason: `Unknown top-level field "${key}".` });
+    }
+  }
+
+  if (patch.vibeName !== undefined) {
+    if (typeof patch.vibeName === 'string' && patch.vibeName.trim()) {
+      normalized.vibeName = patch.vibeName.trim().slice(0, 64);
+      appliedFields.push('vibeName');
+    } else {
+      rejected.push({ field: 'vibeName', value: patch.vibeName, reason: 'Must be a non-empty string.' });
+    }
+  }
+  if (patch.conductorNote !== undefined) {
+    if (typeof patch.conductorNote === 'string') {
+      normalized.conductorNote = patch.conductorNote.slice(0, 200);
+      appliedFields.push('conductorNote');
+    } else {
+      rejected.push({ field: 'conductorNote', value: patch.conductorNote, reason: 'Must be a string.' });
+    }
+  }
+  if (patch.bpm !== undefined) {
+    const n = checkNum('bpm', patch.bpm, 40, 300);
+    if (n !== null) { normalized.bpm = n; appliedFields.push('bpm'); }
+  }
+  if (patch.keyRoot !== undefined) {
+    const n = checkNum('keyRoot', patch.keyRoot, 0, 11);
+    if (n !== null) { normalized.keyRoot = Math.round(n); appliedFields.push('keyRoot'); }
+  }
+  if (patch.scale !== undefined) {
+    if (typeof patch.scale === 'string' && SCALES[patch.scale]) {
+      normalized.scale = patch.scale;
+      appliedFields.push('scale');
+    } else {
+      rejected.push({ field: 'scale', value: patch.scale, reason: `Unknown scale "${patch.scale}".`, validOptions: Object.keys(SCALES) });
+    }
+  }
+  if (patch.progression !== undefined) {
+    if (typeof patch.progression === 'string' && NAMED_PROGRESSIONS[patch.progression]) {
+      normalized.progression = patch.progression;
+      appliedFields.push('progression');
+    } else if (Array.isArray(patch.progression) && patch.progression.length >= 2 && patch.progression.length <= 8 && patch.progression.every(d => Number.isInteger(Number(d)))) {
+      normalized.progression = patch.progression.map(d => Math.abs(Math.floor(Number(d))) % 7);
+      appliedFields.push('progression');
+    } else {
+      rejected.push({ field: 'progression', value: patch.progression, reason: 'Invalid progression name or degree array (2..8 ints).', validOptions: Object.keys(NAMED_PROGRESSIONS) });
+    }
+  }
+  if (patch.swing !== undefined) {
+    const n = checkNum('swing', patch.swing, 0, 0.35);
+    if (n !== null) { normalized.swing = n; appliedFields.push('swing'); }
+  }
+  if (patch.longEvolution !== undefined) {
+    if (typeof patch.longEvolution === 'boolean') { normalized.longEvolution = patch.longEvolution; appliedFields.push('longEvolution'); }
+    else rejected.push({ field: 'longEvolution', value: patch.longEvolution, reason: 'Must be boolean.' });
+  }
+  if (patch.autoArrange !== undefined) {
+    if (typeof patch.autoArrange === 'boolean') { normalized.autoArrange = patch.autoArrange; appliedFields.push('autoArrange'); }
+    else rejected.push({ field: 'autoArrange', value: patch.autoArrange, reason: 'Must be boolean.' });
+  }
+  if (patch.barQuantize !== undefined) {
+    if (typeof patch.barQuantize === 'boolean') { normalized.barQuantize = patch.barQuantize; appliedFields.push('barQuantize'); }
+    else rejected.push({ field: 'barQuantize', value: patch.barQuantize, reason: 'Must be boolean.' });
+  }
+  if (patch.mutateSeed !== undefined) {
+    const n = checkNum('mutateSeed', patch.mutateSeed, 0, 99);
+    if (n !== null) { normalized.mutateSeed = Math.floor(n); appliedFields.push('mutateSeed'); }
+  }
+  if (patch.sectionFX !== undefined) {
+    if (!patch.sectionFX || typeof patch.sectionFX !== 'object' || Array.isArray(patch.sectionFX)) {
+      rejected.push({ field: 'sectionFX', value: patch.sectionFX, reason: 'Must be an object { enabled?, filterSweep?, densityScale?, fxThrow? }.' });
+    } else {
+      const sfx = {};
+      for (const [k, v] of Object.entries(patch.sectionFX)) {
+        if (k === 'enabled') {
+          if (typeof v === 'boolean') { sfx.enabled = v; appliedFields.push('sectionFX.enabled'); }
+          else rejected.push({ field: 'sectionFX.enabled', value: v, reason: 'Must be boolean.' });
+        } else if (k === 'filterSweep' || k === 'densityScale' || k === 'fxThrow') {
+          const n = checkNum(`sectionFX.${k}`, v, 0, 1);
+          if (n !== null) { sfx[k] = n; appliedFields.push(`sectionFX.${k}`); }
+        } else {
+          rejected.push({ field: `sectionFX.${k}`, value: v, reason: `Unknown sectionFX key "${k}".`, validOptions: ['enabled', 'filterSweep', 'densityScale', 'fxThrow'] });
+        }
+      }
+      if (Object.keys(sfx).length) normalized.sectionFX = sfx;
+    }
+  }
+
+  for (const stem of STEM_KEYS) {
+    if (patch[stem] === undefined) continue;
+    const raw = patch[stem];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      rejected.push({ field: stem, value: raw, reason: `Stem "${stem}" must be an object.` });
+      continue;
+    }
+    const validVoices = getValidVoices(stem);
+    const supports = VOICE_CATALOG[stem].supports;
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (k === 'voice') {
+        if (typeof v === 'string' && validVoices.includes(v)) {
+          out.voice = v;
+          appliedFields.push(`${stem}.voice`);
+        } else {
+          rejected.push({ field: `${stem}.voice`, value: v, reason: `Unknown voice "${v}" for ${stem}.`, validOptions: validVoices });
+        }
+      } else if (k === 'vol') {
+        const n = checkNum(`${stem}.vol`, v, 0, 1);
+        if (n !== null) { out.vol = n; appliedFields.push(`${stem}.vol`); }
+      } else if (k === 'mute') {
+        if (typeof v === 'boolean') { out.mute = v; appliedFields.push(`${stem}.mute`); }
+        else rejected.push({ field: `${stem}.mute`, value: v, reason: 'Must be boolean.' });
+      } else if (k === 'density') {
+        if (!supports.density) {
+          rejected.push({ field: `${stem}.density`, value: v, reason: `Stem "${stem}" does not use density.` });
+        } else {
+          const n = checkNum(`${stem}.density`, v, 0, 1);
+          if (n !== null) { out.density = n; appliedFields.push(`${stem}.density`); }
+        }
+      } else if (k === 'kickMap') {
+        if (stem !== 'drums') {
+          rejected.push({ field: `${stem}.kickMap`, value: v, reason: 'kickMap is only supported on drums.' });
+        } else {
+          const rm = validateRateMap(v, `${stem}.kickMap`);
+          if (rm.rejected.length) rejected.push(...rm.rejected);
+          else { out.kickMap = rm.clean; appliedFields.push(`${stem}.kickMap`); }
+        }
+      } else if (k === 'rateMap') {
+        if (stem !== 'arp') {
+          rejected.push({ field: `${stem}.rateMap`, value: v, reason: 'rateMap is only supported on arp.' });
+        } else {
+          const rm = validateRateMap(v, `${stem}.rateMap`);
+          if (rm.rejected.length) rejected.push(...rm.rejected);
+          else { out.rateMap = rm.clean; appliedFields.push(`${stem}.rateMap`); }
+        }
+      } else if (k === 'euclidean') {
+        if (!supports.euclidean) {
+          rejected.push({ field: `${stem}.euclidean`, value: v, reason: `Euclidean rhythms are supported on perc and arp, not ${stem}.` });
+        } else {
+          const er = validateEuclidean(v, `${stem}.euclidean`);
+          if (er.rejected.length) rejected.push(...er.rejected);
+          else { out.euclidean = er.clean; appliedFields.push(`${stem}.euclidean`); }
+        }
+      } else if (k === 'breathe') {
+        const br = validateBreathe(v, `${stem}.breathe`);
+        if (br.rejected.length) rejected.push(...br.rejected);
+        else { out.breathe = br.clean; appliedFields.push(`${stem}.breathe`); }
+      } else {
+        rejected.push({ field: `${stem}.${k}`, value: v, reason: `Unknown property "${k}" on stem "${stem}".` });
+      }
+    }
+    if (Object.keys(out).length) normalized[stem] = out;
+  }
+
+  if (patch.fx !== undefined) {
+    if (!patch.fx || typeof patch.fx !== 'object' || Array.isArray(patch.fx)) {
+      rejected.push({ field: 'fx', value: patch.fx, reason: 'fx must be an object.' });
+    } else {
+      const fxOut = {};
+      for (const [k, v] of Object.entries(patch.fx)) {
+        if (!FX_RANGES[k]) {
+          rejected.push({ field: `fx.${k}`, value: v, reason: `Unknown FX key "${k}".`, validOptions: FX_KEYS });
+          continue;
+        }
+        const [lo, hi] = FX_RANGES[k];
+        const n = checkNum(`fx.${k}`, v, lo, hi);
+        if (n !== null) { fxOut[k] = n; appliedFields.push(`fx.${k}`); }
+      }
+      if (Object.keys(fxOut).length) normalized.fx = fxOut;
+    }
+  }
+
+  if (patch.palette !== undefined) {
+    if (options.paletteLocked) {
+      rejected.push({ field: 'palette', value: patch.palette, reason: 'Palette is currently locked (state.paletteLocked === true).' });
+    } else if (!patch.palette || typeof patch.palette !== 'object' || Array.isArray(patch.palette)) {
+      rejected.push({ field: 'palette', value: patch.palette, reason: 'palette must be an object { primary?, secondary?, accent?, bg? }.' });
+    } else {
+      const palOut = {};
+      const hexRe = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+      for (const [k, v] of Object.entries(patch.palette)) {
+        if (!['primary', 'secondary', 'accent', 'bg'].includes(k)) {
+          rejected.push({ field: `palette.${k}`, value: v, reason: `Unknown palette key "${k}".`, validOptions: ['primary', 'secondary', 'accent', 'bg'] });
+        } else if (typeof v === 'string' && hexRe.test(v.trim())) {
+          palOut[k] = v.trim();
+          appliedFields.push(`palette.${k}`);
+        } else {
+          rejected.push({ field: `palette.${k}`, value: v, reason: 'Must be a valid hex color (#RGB or #RRGGBB).' });
+        }
+      }
+      if (Object.keys(palOut).length) normalized.palette = palOut;
+    }
+  }
+
+  if (patch.visual !== undefined) {
+    if (!patch.visual || typeof patch.visual !== 'object' || Array.isArray(patch.visual)) {
+      rejected.push({ field: 'visual', value: patch.visual, reason: 'visual must be an object.' });
+    } else {
+      const visOut = {};
+      for (const [k, v] of Object.entries(patch.visual)) {
+        if (k === 'mode') {
+          if (VALID_VISUAL_MODES.includes(v)) { visOut.mode = v; appliedFields.push('visual.mode'); }
+          else rejected.push({ field: 'visual.mode', value: v, reason: `Invalid visual mode "${v}".`, validOptions: VALID_VISUAL_MODES });
+        } else if (k === 'scene') {
+          if (VALID_VISUAL_SCENES.includes(v)) { visOut.scene = v; appliedFields.push('visual.scene'); }
+          else rejected.push({ field: 'visual.scene', value: v, reason: `Invalid visual scene "${v}".`, validOptions: VALID_VISUAL_SCENES });
+        } else if (k === 'world') {
+          if (VALID_VISUAL_WORLDS.includes(v)) { visOut.world = v; appliedFields.push('visual.world'); }
+          else rejected.push({ field: 'visual.world', value: v, reason: `Invalid visual world "${v}".`, validOptions: VALID_VISUAL_WORLDS });
+        } else if (k === 'warp' || k === 'generator') {
+          const n = checkNum(`visual.${k}`, v, 0, 5);
+          if (n !== null) { visOut[k] = Math.round(n); appliedFields.push(`visual.${k}`); }
+        } else if (k === 'speed' || k === 'reactivity') {
+          const n = checkNum(`visual.${k}`, v, 0.2, 2.0);
+          if (n !== null) { visOut[k] = n; appliedFields.push(`visual.${k}`); }
+        } else if (k === 'maxBrightness') {
+          const n = checkNum('visual.maxBrightness', v, 0.35, 1.0);
+          if (n !== null) { visOut.maxBrightness = n; appliedFields.push('visual.maxBrightness'); }
+        } else if (k === 'quality') {
+          if (['auto', 'saver', 'ultra'].includes(v)) { visOut.quality = v; appliedFields.push('visual.quality'); }
+          else rejected.push({ field: 'visual.quality', value: v, reason: 'Must be auto|saver|ultra.' });
+        } else if (k === 'autoVj') {
+          if (typeof v === 'boolean') { visOut.autoVj = v; appliedFields.push('visual.autoVj'); }
+          else rejected.push({ field: 'visual.autoVj', value: v, reason: 'Must be boolean.' });
+        } else if (k === 'customShader') {
+          if (typeof v === 'string') { visOut.customShader = v; appliedFields.push('visual.customShader'); }
+          else rejected.push({ field: 'visual.customShader', value: v, reason: 'customShader must be a GLSL string (or empty string to clear).' });
+        } else {
+          rejected.push({ field: `visual.${k}`, value: v, reason: `Unknown visual field "${k}".` });
+        }
+      }
+      if (Object.keys(visOut).length) normalized.visual = visOut;
+    }
+  }
+
+  if (patch.customPatterns !== undefined) {
+    if (!patch.customPatterns || typeof patch.customPatterns !== 'object' || Array.isArray(patch.customPatterns)) {
+      rejected.push({ field: 'customPatterns', value: patch.customPatterns, reason: 'customPatterns must be an object keyed by stem name.' });
+    } else {
+      const cpOut = {};
+      for (const [stem, pat] of Object.entries(patch.customPatterns)) {
+        if (!STEM_KEYS.includes(stem) || stem === 'atmo') {
+          rejected.push({ field: `customPatterns.${stem}`, value: pat, reason: `Invalid customPatterns stem "${stem}".` });
+          continue;
+        }
+        if (pat === null) { cpOut[stem] = null; appliedFields.push(`customPatterns.${stem}`); continue; }
+        if (!pat || typeof pat !== 'object' || !Array.isArray(pat.notes)) {
+          rejected.push({ field: `customPatterns.${stem}`, value: pat, reason: 'Pattern must have a notes array.' });
+          continue;
+        }
+        const bars = pat.bars === 2 ? 2 : 1;
+        const steps = pat.steps !== undefined ? clamp(Math.round(Number(pat.steps)), 4, 32, bars * 16) : (bars * 16);
+        const notes = pat.notes.filter(n => n && typeof n === 'object' && Number.isFinite(Number(n.step))).map(n => ({
+          step: Math.max(0, Math.min(31, Math.floor(Number(n.step)))),
+          midi: clamp(Math.round(Number(n.midi ?? 60)), 12, 120, 60),
+          dur: clamp(Number(n.dur ?? 1), 0.25, 16, 1),
+          vel: clamp(Number(n.vel ?? 0.85), 0.05, 1.2, 0.85),
+          prob: clamp(Number(n.prob ?? 1), 0.05, 1, 1),
+          ratchet: [1, 2, 3, 4].includes(Number(n.ratchet)) ? Number(n.ratchet) : 1,
+          ...(n.drumType ? { drumType: String(n.drumType) } : {})
+        }));
+        cpOut[stem] = {
+          enabled: pat.enabled !== false,
+          locked: Boolean(pat.locked),
+          bars: steps > 16 ? 2 : bars,
+          steps,
+          notes
+        };
+        appliedFields.push(`customPatterns.${stem}`);
+      }
+      if (Object.keys(cpOut).length) normalized.customPatterns = cpOut;
+    }
+  }
+
+  return { ok: rejected.length === 0, appliedFields, rejected, normalized };
+}
+
+export function createEmptyCustomPattern(bars, steps) {
+  const b = bars === 2 ? 2 : 1;
+  const st = steps !== undefined ? clamp(Math.round(steps), 4, 32, b * 16) : (b * 16);
+  return { enabled: false, locked: false, bars: st > 16 ? 2 : b, steps: st, notes: [] };
 }
 
 export function ensureCustomPattern(stem) {
@@ -477,7 +1073,11 @@ export function ensureCustomPattern(stem) {
   if (!state.customPatterns[stem]) {
     state.customPatterns[stem] = createEmptyCustomPattern(stem === 'lead' || stem === 'choir' ? 2 : 1);
   }
-  return state.customPatterns[stem];
+  const cp = state.customPatterns[stem];
+  if (!cp.steps || !Number.isFinite(cp.steps)) {
+    cp.steps = (cp.bars === 2 ? 32 : 16);
+  }
+  return cp;
 }
 
 // Capture the current generative pattern for any stem into editable DAW notes
@@ -676,7 +1276,7 @@ export function captureGenerativePattern(stem, bars, section) {
     }
   }
 
-  return { enabled: true, locked: false, bars: bCount, notes };
+  return { enabled: true, locked: false, bars: bCount, steps: bCount * 16, notes };
 }
 
 export function captureFullSnapshot(stems, bars) {
@@ -768,7 +1368,7 @@ export const SavedTracks = (() => {
   }
 
   function exportPackJson() {
-    return JSON.stringify({ app: 'VibeStudio', version: '2.10.0', tracks: readAll() }, null, 2);
+    return JSON.stringify({ app: 'VibeStudio', version: '2.11.0', tracks: readAll() }, null, 2);
   }
 
   function importPackJson(rawJson) {
