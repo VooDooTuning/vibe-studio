@@ -4,6 +4,17 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-28, by Neon (Antigravity), v2.14.2 (Pages only; Worker stays v2.9.1)
+
+25. **v2.14.2 — Animated Sets GPU Optimization (`js/visuals.js`, `js/scenes.js`):**
+    - Cuts Intel UHD integrated GPU load on Animated Sets without visual loss: opaque `sceneCanvas` context (`{ alpha: false }`), separate `sceneCanvas` maxDim cap (`auto` desktop `1344`, `saver`/mobile `960`, `liteMode` `360`, `ultra` full), 30 FPS pacing on `auto`/`saver` (`ultra` stays 60 FPS), removed all 3 `shadowBlur`/`shadowColor` blocks (MIDI keys, CRT oscilloscope, Midnight Drive 16-band EQ), swapped 10 `'screen'` blend modes → `'lighter'` (kept `'source-over'` on `orbital_cabin` planet body), and cropped `hellfire_arena` Doomguy head-bob `drawImage` to the helmet bounding box (`0.695, 0.225, 0.16, 0.25`).
+    - Uniform `?v=2.14.2` across `index.html` + all 11 `js/*.js` files (39/39 refs). No Worker deploy needed.
+
+## Done — 2026-12-28, by Neon (Antigravity), v2.14.1 (Pages only; Worker stays v2.9.1)
+
+24. **v2.14.1 — Hellfire Arena Head-Bob Mask Fix (`js/scenes.js`):**
+    - Fixed dark crown halo & cutout shape on Doomguy head bob by removing the dark crown ellipse and switching to a smooth curved Bezier helmet mask with upward/expanding beat-pop anchored at neck `(0.762, 0.452)`.
+
 ## Done — 2026-12-28, by Neon (Antigravity), v2.14.0 + Worker v2.9.1
 
 23. **v2.14.0 + Worker v2.9.1 — Genre Voice Expansion (+13 Voices → 124 Total), Hellfire Arena Polish, Varied Prompt Randomizer, and Shared-Edge DO Cooldown (deployed Pages + Worker v2.9.1):**

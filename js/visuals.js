@@ -1,6 +1,6 @@
-import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.14.1';
-import { AudioEngine } from './audio-engine.js?v=2.14.1';
-import { SCENES, SceneEngine } from './scenes.js?v=2.14.1';
+import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.14.2';
+import { AudioEngine } from './audio-engine.js?v=2.14.2';
+import { SCENES, SceneEngine } from './scenes.js?v=2.14.2';
 
 // =========================================================================
 // 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + ANIMATED SCENES + 2D FALLBACK (v2.12.0)
@@ -36,10 +36,12 @@ export const VisualEngine = (() => {
   let liteMode = false;
   try { liteMode = localStorage.getItem('vibeLiteVisuals') === '1'; } catch (e) {}
   let lastLiteDraw = 0;
+  let lastSceneDraw = 0;
   function setLiteMode(on) {
     liteMode = !!on;
     try { localStorage.setItem('vibeLiteVisuals', liteMode ? '1' : '0'); } catch (e) {}
     lastLiteDraw = 0;
+    lastSceneDraw = 0;
     resize();
   }
 
@@ -386,15 +388,23 @@ export const VisualEngine = (() => {
     canvas.width = Math.max(1, w); canvas.height = Math.max(1, h);
     if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
     if (sceneCanvas) {
-      sceneCanvas.width = Math.max(1, w);
-      sceneCanvas.height = Math.max(1, h);
+      let sw = Math.floor(window.innerWidth * dpr);
+      let sh = Math.floor(window.innerHeight * dpr);
+      const sceneMaxDim = liteMode ? 360 : ((q === 'saver' || (q === 'auto' && isMob)) ? 960 : (q === 'auto' ? 1344 : 0));
+      if (sceneMaxDim > 0 && Math.max(sw, sh) > sceneMaxDim) {
+        const s = sceneMaxDim / Math.max(sw, sh);
+        sw = Math.floor(sw * s);
+        sh = Math.floor(sh * s);
+      }
+      sceneCanvas.width = Math.max(1, sw);
+      sceneCanvas.height = Math.max(1, sh);
     }
   }
 
   function init() {
     canvas = document.getElementById('visCanvas');
     sceneCanvas = document.getElementById('sceneCanvas');
-    if (sceneCanvas) sceneCtx = sceneCanvas.getContext('2d');
+    if (sceneCanvas) sceneCtx = sceneCanvas.getContext('2d', { alpha: false });
     try {
       gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'default' }) || canvas.getContext('experimental-webgl');
       if (!gl) throw new Error('No WebGL');
@@ -443,6 +453,11 @@ export const VisualEngine = (() => {
     }
 
     if (useScene) {
+      if (!liteMode && (v.quality || 'auto') !== 'ultra') {
+        const nowMs = performance.now();
+        if (nowMs - lastSceneDraw < 32) return;
+        lastSceneDraw = nowMs;
+      }
       SceneEngine.renderScene(sceneCtx, sceneCanvas.width, sceneCanvas.height, v.scene || 'lofi_room', t, eTel);
       return;
     }

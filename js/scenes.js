@@ -1,6 +1,6 @@
-import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.14.1';
-import { MidiState } from './midi-viz.js?v=2.14.1';
-import { AudioEngine } from './audio-engine.js?v=2.14.1';
+import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.14.2';
+import { MidiState } from './midi-viz.js?v=2.14.2';
+import { AudioEngine } from './audio-engine.js?v=2.14.2';
 
 // =========================================================================
 // ANIMATED SCENES ENGINE v2.12.2 (4 PAINTED ANIME/LO-FI/METAL SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
@@ -21,10 +21,10 @@ export const SceneEngine = (() => {
     return entry;
   }
 
-  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.14.1');
-  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.14.1');
-  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.14.1');
-  const artHell = loadArt('./assets/hellfire-arena.jpg?v=2.14.1');
+  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.14.2');
+  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.14.2');
+  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.14.2');
+  const artHell = loadArt('./assets/hellfire-arena.jpg?v=2.14.2');
 
   // Deterministic particle pools (zero per-frame GC churn)
   const rainDrops = Array.from({ length: 90 }, (_, i) => ({
@@ -138,7 +138,7 @@ export const SceneEngine = (() => {
     };
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     activeKeys.forEach((info, keyIdx) => {
       const oct = Math.floor(keyIdx / 12);
       const pc = PC_LAYOUT[keyIdx % 12];
@@ -155,8 +155,6 @@ export const SceneEngine = (() => {
       const p2 = lerpPt(u1, v1);
       const p3 = lerpPt(u0, v1);
 
-      ctx.shadowColor = info.color;
-      ctx.shadowBlur = Math.max(6, sw(0.012));
       ctx.fillStyle = hexToRgba(info.color, (pc.black ? 0.85 : 0.68) * info.strength);
       ctx.beginPath();
       ctx.moveTo(p0[0], p0[1]);
@@ -231,13 +229,10 @@ export const SceneEngine = (() => {
 
     // Crisp core trace
     ctx.strokeStyle = pal.primary || '#38bdf8';
-    ctx.shadowColor = pal.primary || '#38bdf8';
-    ctx.shadowBlur = Math.max(5, sw(0.009));
     ctx.lineWidth = Math.max(1.5, sw(0.0018));
     ctx.stroke();
 
     // Tiny "LOW Hz" phosphor badge
-    ctx.shadowBlur = 0;
     ctx.fillStyle = hexToRgba(pal.primary || '#38bdf8', 0.55);
     ctx.font = `600 ${Math.max(7, Math.round(crtH * 0.11))}px monospace`;
     ctx.fillText(`${Math.round(bFreq)}Hz SUB`, -crtW * 0.42, -crtH * 0.31);
@@ -442,7 +437,7 @@ export const SceneEngine = (() => {
 
     // 10. Subtle Palette Mood Grading & Brightness Cap
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     const tint = ctx.createLinearGradient(0, 0, w, h);
     tint.addColorStop(0, hexToRgba(pal.primary, 0.07 + tel.bassSub * 0.05 * react));
     tint.addColorStop(1, hexToRgba(pal.accent, 0.06 + tel.kick * 0.05 * react));
@@ -497,7 +492,7 @@ export const SceneEngine = (() => {
 
     // Atmospheric twilight sky tint + twinkling stars above hills
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     const skyGlow = ctx.createRadialGradient(horizX, horizY, sw(0.01), horizX, horizY, sw(0.38));
     skyGlow.addColorStop(0, hexToRgba(pal.accent || '#f59e0b', 0.34 + tel.bassSub * 0.22 * react));
     skyGlow.addColorStop(0.45, hexToRgba(pal.primary || '#ec4899', 0.20 + tel.mid * 0.14 * react));
@@ -535,7 +530,7 @@ export const SceneEngine = (() => {
 
     // Moving perspective highway neon lane dashes & roadside light poles (y = 0.314 .. 0.458)
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     const roadH = iy(0.460) - horizY;
     for (let i = 0; i < 12; i++) {
       const z = ((i / 12) + (t * roadSpeed * 0.48)) % 1;
@@ -592,7 +587,7 @@ export const SceneEngine = (() => {
 
     // 3. Live Digital Instrument Cluster Behind Steering Wheel (x=0.224..0.380, y=0.498..0.578)
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     const barsLeft = 10;
     const gx0 = ix(0.256), gy0 = iy(0.556), gw = sw(0.052), gh = sh(0.046);
     for (let b = 0; b < barsLeft; b++) {
@@ -627,14 +622,13 @@ export const SceneEngine = (() => {
       const bh = eqH * 0.84 * mag;
       const col = i < 5 ? (pal.secondary || '#22d3ee') : (i < 11 ? (pal.primary || '#ec4899') : (pal.accent || '#fde047'));
       ctx.fillStyle = col;
-      ctx.shadowColor = col; ctx.shadowBlur = 4;
       ctx.fillRect(eqX + i * bw + 1, eqY + eqH - bh - 2, Math.max(1.5, bw - 2.2), bh);
     }
     ctx.restore();
 
     // 5. Rearview Mirror subtle neon reflection + overall palette mood tint
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     const mirG = ctx.createRadialGradient(ix(0.50), iy(0.16), 0, ix(0.50), iy(0.16), sw(0.07));
     mirG.addColorStop(0, hexToRgba(pal.primary || '#ec4899', 0.14 + tel.kick * 0.16 * react));
     mirG.addColorStop(1, 'rgba(0,0,0,0)');
@@ -690,7 +684,7 @@ export const SceneEngine = (() => {
     ctx.clip();
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
 
     // Undulating cosmic aurora nebula ribbons
     for (let r = 0; r < 2; r++) {
@@ -765,7 +759,7 @@ export const SceneEngine = (() => {
     ctx.restore();
 
     // Subtle viewport glass diagonal sheen
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     const glassG = ctx.createLinearGradient(ix(0.15), iy(0.13), ix(0.55), iy(0.62));
     glassG.addColorStop(0, 'rgba(255,255,255,0.05)');
     glassG.addColorStop(0.5, 'rgba(255,255,255,0.0)');
@@ -901,13 +895,19 @@ export const SceneEngine = (() => {
       ctx.bezierCurveTo(ix(0.724), iy(0.254), ix(0.744), iy(0.236), ix(0.768), iy(0.236));
       ctx.closePath();
       ctx.clip();
-      ctx.drawImage(artHell.img, panX, panY, drawW, drawH);
+      const imgW = artHell.img.naturalWidth || 1344;
+      const imgH = artHell.img.naturalHeight || 756;
+      ctx.drawImage(
+        artHell.img,
+        imgW * 0.695, imgH * 0.225, imgW * 0.16, imgH * 0.25,
+        ix(0.695), iy(0.225), sw(0.16), sh(0.25)
+      );
       ctx.restore();
     }
 
     // 2. Volcanic Chasm Atmosphere (lava river glow, sky hell-lightning, rising embers)
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
 
     // Undulating molten lava river glow (0.15..0.58, 0.52..0.70)
     const lavaPulse = 0.22 + 0.08 * Math.sin(t * 2.1) + bassP * 0.24 * react;
@@ -1091,7 +1091,7 @@ export const SceneEngine = (() => {
 
     // 8. Subtle Palette Mood Grading & Brightness Cap
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalCompositeOperation = 'lighter';
     const tint = ctx.createLinearGradient(0, 0, w, h);
     tint.addColorStop(0, hexToRgba(pal.primary || '#ef4444', 0.05 + tel.bassSub * 0.05 * react));
     tint.addColorStop(1, hexToRgba(pal.accent || '#f97316', 0.04 + tel.kick * 0.04 * react));
