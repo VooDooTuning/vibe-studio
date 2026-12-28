@@ -1,29 +1,36 @@
-import { clamp, state, Arrangement } from './state.js?v=2.11.0';
-import { MidiState } from './midi-viz.js?v=2.11.0';
+import { clamp, STEM_COLORS, state, Arrangement } from './state.js?v=2.12.0';
+import { MidiState } from './midi-viz.js?v=2.12.0';
+import { AudioEngine } from './audio-engine.js?v=2.12.0';
 
 // =========================================================================
-// ANIMATED SCENES ENGINE v2.10.0 (PAINTED LO-FI ROOM + PROCEDURAL SETS)
+// ANIMATED SCENES ENGINE v2.12.0 (3 PAINTED ANIME/LO-FI SETS + MIDI-LIT KEYS + LOW-HZ BASS SCOPE)
 // =========================================================================
 export const SCENES = [
   { id: 'lofi_room', name: 'Lo-Fi Synth Room (Painted)' },
-  { id: 'midnight_drive', name: 'Midnight Highway Drift' },
-  { id: 'orbital_cabin', name: 'Orbital Synth Cabin' }
+  { id: 'midnight_drive', name: 'Midnight Highway Drift (Painted)' },
+  { id: 'orbital_cabin', name: 'Orbital Synth Cabin (Painted)' }
 ];
 
 export const SceneEngine = (() => {
-  // Preload our painted Lo-Fi Synth Producer room artwork
-  const roomImg = new Image();
-  let roomImgReady = false;
-  roomImg.onload = () => { roomImgReady = true; };
-  roomImg.src = './assets/lofi-room.jpg?v=2.11.0';
+  function loadArt(path) {
+    const img = new Image();
+    const entry = { img, ready: false };
+    img.onload = () => { entry.ready = true; };
+    img.src = path;
+    return entry;
+  }
+
+  const artRoom = loadArt('./assets/lofi-room.jpg?v=2.12.0');
+  const artDrive = loadArt('./assets/midnight-drive.jpg?v=2.12.0');
+  const artOrbit = loadArt('./assets/orbital-cabin.jpg?v=2.12.0');
 
   // Deterministic particle pools (zero per-frame GC churn)
-  const rainDrops = Array.from({ length: 85 }, (_, i) => ({
-    x: (Math.sin(i * 12.9898) * 43758.5453) % 1,
-    y: (Math.sin(i * 78.233) * 24634.6345) % 1,
+  const rainDrops = Array.from({ length: 90 }, (_, i) => ({
+    x: Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1),
+    y: Math.abs((Math.sin(i * 78.233) * 24634.6345) % 1),
     spd: 0.35 + ((i * 37) % 100) / 140,
     len: 0.025 + ((i * 53) % 100) / 2200
-  })).map(d => ({ x: Math.abs(d.x), y: Math.abs(d.y), spd: d.spd, len: d.len }));
+  }));
 
   const dustMotes = Array.from({ length: 24 }, (_, i) => ({
     x: 0.62 + ((i * 17) % 36) / 100,
@@ -33,7 +40,7 @@ export const SceneEngine = (() => {
     spd: 0.25 + (i % 5) * 0.12
   }));
 
-  const stars = Array.from({ length: 130 }, (_, i) => ({
+  const stars = Array.from({ length: 140 }, (_, i) => ({
     x: Math.abs((Math.sin(i * 91.7 + 1.3) * 43758.5453) % 1),
     y: Math.abs((Math.sin(i * 47.3 + 4.1) * 19341.2817) % 1),
     z: 0.25 + ((i * 23) % 100) / 130,
@@ -52,6 +59,23 @@ export const SceneEngine = (() => {
     [0.372, 0.408], [0.438, 0.338], [0.462, 0.390], [0.135, 0.430]
   ];
 
+  // Chromatic semitone layout for 2-octave synth keyboard lighting (25 keys: C..C+24)
+  // Maps pitch class (0..11) -> { whiteIdx, isBlack }
+  const PC_LAYOUT = [
+    { w: 0, black: false },  // C
+    { w: 0.65, black: true },// C#
+    { w: 1, black: false },  // D
+    { w: 1.65, black: true },// D#
+    { w: 2, black: false },  // E
+    { w: 3, black: false },  // F
+    { w: 3.65, black: true },// F#
+    { w: 4, black: false },  // G
+    { w: 4.65, black: true },// G#
+    { w: 5, black: false },  // A
+    { w: 5.65, black: true },// A#
+    { w: 6, black: false }   // B
+  ];
+
   function hexToRgba(hex, alpha) {
     const h = String(hex || '#38bdf8').replace('#', '');
     const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h.padEnd(6, '0');
@@ -59,8 +83,175 @@ export const SceneEngine = (() => {
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
   }
 
+  // Collect currently sounding melodic/harmonic MIDI notes from the live soundtrack
+  function getLiveMidiKeys() {
+    const active = new Map(); // foldedMidi (0..28) -> { color, strength }
+    if (!AudioEngine.isPlaying()) return active;
+    const now = AudioEngine.getClockTime();
+    const evs = MidiState.events;
+    const MELODIC = new Set(['bass', 'chords', 'lead', 'arp', 'bells', 'choir']);
+    for (let i = evs.length - 1; i >= 0; i--) {
+      const e = evs[i];
+      if (!e || !MELODIC.has(e.stem)) continue;
+      if (e.time > now + 0.04) continue;
+      const tail = e.time + Math.max(0.14, Math.min(e.dur, 1.4));
+      if (tail < now - 0.06) {
+        if (now - e.time > 3.5) break;
+        continue;
+      }
+      // Fold MIDI pitch into 2-octave keyboard range (C3=48 .. E5=76)
+      let m = Math.round(e.midi || 60);
+      while (m < 48) m += 12;
+      while (m > 76) m -= 12;
+      const keyIdx = m - 48; // 0..28 (17 white keys)
+      const age = Math.max(0, now - e.time);
+      const decay = clamp(1 - age / Math.max(0.18, Math.min(e.dur + 0.08, 1.5)), 0.15, 1, 0.8);
+      const strength = clamp(decay * (e.vel || 0.8), 0.15, 1, 0.8);
+      const prev = active.get(keyIdx);
+      if (!prev || strength > prev.strength) {
+        active.set(keyIdx, { color: STEM_COLORS[e.stem] || state.palette.primary || '#38bdf8', strength });
+      }
+    }
+    return active;
+  }
+
+  // Draw a perspective-correct MIDI-lit keyboard inside any 4-corner quad:
+  // tl = back-left, tr = back-right, br = front-right, bl = front-left
+  function drawPerspectiveMidiKeys(ctx, tl, tr, br, bl, whiteCount, activeKeys, sw) {
+    if (!activeKeys || !activeKeys.size) return;
+    const lerpPt = (u, v) => {
+      const tx = tl[0] + (tr[0] - tl[0]) * u;
+      const ty = tl[1] + (tr[1] - tl[1]) * u;
+      const bx = bl[0] + (br[0] - bl[0]) * u;
+      const by = bl[1] + (br[1] - bl[1]) * u;
+      return [tx + (bx - tx) * v, ty + (by - ty) * v];
+    };
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    activeKeys.forEach((info, keyIdx) => {
+      const oct = Math.floor(keyIdx / 12);
+      const pc = PC_LAYOUT[keyIdx % 12];
+      const wPos = oct * 7 + pc.w;
+      if (wPos < 0 || wPos >= whiteCount) return;
+
+      const u0 = pc.black ? (wPos - 0.28) / whiteCount : (wPos + 0.06) / whiteCount;
+      const u1 = pc.black ? (wPos + 0.34) / whiteCount : (wPos + 0.94) / whiteCount;
+      const v0 = pc.black ? 0.02 : 0.06;
+      const v1 = pc.black ? 0.58 : 0.98;
+
+      const p0 = lerpPt(u0, v0);
+      const p1 = lerpPt(u1, v0);
+      const p2 = lerpPt(u1, v1);
+      const p3 = lerpPt(u0, v1);
+
+      ctx.shadowColor = info.color;
+      ctx.shadowBlur = Math.max(6, sw(0.012));
+      ctx.fillStyle = hexToRgba(info.color, (pc.black ? 0.85 : 0.68) * info.strength);
+      ctx.beginPath();
+      ctx.moveTo(p0[0], p0[1]);
+      ctx.lineTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.lineTo(p3[0], p3[1]);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright inner LED glint near the back hinge of the pressed key
+      const cPt = lerpPt((u0 + u1) * 0.5, pc.black ? 0.3 : 0.55);
+      const rad = Math.max(4, sw(0.012));
+      const glow = ctx.createRadialGradient(cPt[0], cPt[1], 0, cPt[0], cPt[1], rad);
+      glow.addColorStop(0, `rgba(255,255,255,${0.55 * info.strength})`);
+      glow.addColorStop(0.45, hexToRgba(info.color, 0.38 * info.strength));
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(cPt[0], cPt[1], rad, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  // Draw a crisp CRT oscilloscope tuned STRICTLY to low-Hz bass & kick energy (20-260 Hz)
+  function drawLowHzBassScope(ctx, cx, cy, crtW, crtH, rot, t, tel, speed, react, pal, sw) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (rot) ctx.rotate(rot);
+
+    const scrGrad = ctx.createRadialGradient(0, 0, crtW * 0.05, 0, 0, crtW * 0.72);
+    scrGrad.addColorStop(0, 'rgba(10, 36, 48, 0.94)');
+    scrGrad.addColorStop(1, 'rgba(4, 13, 20, 0.97)');
+    ctx.fillStyle = scrGrad;
+    ctx.beginPath();
+    ctx.roundRect(-crtW * 0.48, -crtH * 0.47, crtW * 0.96, crtH * 0.94, Math.max(4, sw(0.006)));
+    ctx.fill();
+    ctx.clip();
+
+    // Phosphor grid
+    ctx.strokeStyle = hexToRgba(pal.primary, 0.14);
+    ctx.lineWidth = 0.8;
+    for (let gx = -3; gx <= 3; gx++) {
+      const px = (gx / 4) * crtW * 0.48;
+      ctx.beginPath(); ctx.moveTo(px, -crtH * 0.5); ctx.lineTo(px, crtH * 0.5); ctx.stroke();
+    }
+    for (let gy = -2; gy <= 2; gy++) {
+      const py = (gy / 3) * crtH * 0.48;
+      ctx.beginPath(); ctx.moveTo(-crtW * 0.5, py); ctx.lineTo(crtW * 0.5, py); ctx.stroke();
+    }
+
+    // Strictly low-Hz bass amplitude (calm line on highs, deep weighty wave on bass/kick!)
+    const lowEnergy = clamp((tel.bassSub !== undefined ? tel.bassSub : tel.sub) * 0.78 + tel.kick * 0.34, 0, 1.25, 0);
+    const amp = crtH * (0.03 + lowEnergy * 0.34 * react);
+    const bFreq = clamp(tel.bassFreq || 55, 32, 160, 55);
+    const cycles = clamp(1.35 + (bFreq - 36) / 65, 1.3, 3.2, 2.0); // Smooth, slow low-Hz cycles
+
+    // Soft phosphor afterglow trace
+    ctx.strokeStyle = hexToRgba(pal.primary || '#38bdf8', 0.35);
+    ctx.lineWidth = Math.max(3.2, sw(0.0036));
+    ctx.beginPath();
+    const pts = 40;
+    for (let i = 0; i <= pts; i++) {
+      const u = i / pts;
+      const px = (u - 0.5) * crtW * 0.90;
+      const env = Math.sin(u * Math.PI); // Smooth tapered window
+      const w1 = Math.sin(u * Math.PI * 2 * cycles - t * (3.2 + speed * 1.8));
+      const w2 = Math.sin(u * Math.PI * 4 * cycles - t * 5.0) * (0.16 * lowEnergy);
+      const py = (w1 * 0.86 + w2 * 0.14) * amp * (0.35 + 0.65 * env);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Crisp core trace
+    ctx.strokeStyle = pal.primary || '#38bdf8';
+    ctx.shadowColor = pal.primary || '#38bdf8';
+    ctx.shadowBlur = Math.max(5, sw(0.009));
+    ctx.lineWidth = Math.max(1.5, sw(0.0018));
+    ctx.stroke();
+
+    // Tiny "LOW Hz" phosphor badge
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = hexToRgba(pal.primary || '#38bdf8', 0.55);
+    ctx.font = `600 ${Math.max(7, Math.round(crtH * 0.11))}px monospace`;
+    ctx.fillText(`${Math.round(bFreq)}Hz SUB`, -crtW * 0.42, -crtH * 0.31);
+    ctx.restore();
+  }
+
+  function coverTransform(art, w, h, zoom, offX, offY) {
+    const imgW = art.ready ? art.img.naturalWidth : 1344;
+    const imgH = art.ready ? art.img.naturalHeight : 756;
+    const baseScale = Math.max(w / imgW, h / imgH);
+    const drawW = imgW * baseScale * zoom;
+    const drawH = imgH * baseScale * zoom;
+    const panX = (w - drawW) * 0.5 + offX;
+    const panY = (h - drawH) * 0.5 + offY;
+    return {
+      drawW, drawH, panX, panY,
+      ix: nx => panX + nx * drawW,
+      iy: ny => panY + ny * drawH,
+      sw: nw => nw * drawW,
+      sh: nh => nh * drawH
+    };
+  }
+
   // -------------------------------------------------------------------------
-  // SCENE 1: PAINTED LO-FI SYNTH ROOM + LIVE 60FPS REACTIVE OVERLAYS
+  // SCENE 1: PAINTED LO-FI SYNTH ROOM (MIDI-LIT KEYBOARD + LOW-HZ BASS CRT)
   // -------------------------------------------------------------------------
   function renderLofiRoom(ctx, w, h, t, tel, speed, react, bright) {
     const pal = state.palette;
@@ -73,39 +264,29 @@ export const SceneEngine = (() => {
     ctx.fillStyle = pal.bg || '#070812';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle camera breathing + microscopic kick pulse (keeps image & overlays 100% locked!)
-    const imgW = roomImgReady ? roomImg.naturalWidth : 1344;
-    const imgH = roomImgReady ? roomImg.naturalHeight : 756;
-    const baseScale = Math.max(w / imgW, h / imgH);
     const zoom = 1.032 + tel.kick * 0.009 * react + Math.sin(t * 0.42) * 0.004;
-    const drawW = imgW * baseScale * zoom;
-    const drawH = imgH * baseScale * zoom;
-    const panX = (w - drawW) * 0.5 + Math.sin(t * 0.36) * (w * 0.004);
-    const panY = (h - drawH) * 0.5 + Math.cos(t * 0.28) * (h * 0.003) - headBob * (tel.sub * 2.2 * react);
-
-    const ix = nx => panX + nx * drawW;
-    const iy = ny => panY + ny * drawH;
-    const sw = nw => nw * drawW;
-    const sh = nh => nh * drawH;
+    const tr = coverTransform(
+      artRoom, w, h, zoom,
+      Math.sin(t * 0.36) * (w * 0.004),
+      Math.cos(t * 0.28) * (h * 0.003) - headBob * (tel.sub * 2.2 * react)
+    );
+    const { ix, iy, sw, sh, panX, panY, drawW, drawH } = tr;
 
     // 1. Base painted artwork
-    if (roomImgReady) {
-      ctx.drawImage(roomImg, panX, panY, drawW, drawH);
+    if (artRoom.ready) {
+      ctx.drawImage(artRoom.img, panX, panY, drawW, drawH);
     } else {
       const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-      bgGrad.addColorStop(0, '#0f172a');
-      bgGrad.addColorStop(1, '#1e1b4b');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, w, h);
+      bgGrad.addColorStop(0, '#0f172a'); bgGrad.addColorStop(1, '#1e1b4b');
+      ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, w, h);
     }
 
-    // 2. Window rain & skyline bokeh shimmer (clipped cleanly to the window glass area)
+    // 2. Window rain & skyline bokeh shimmer
     ctx.save();
     ctx.beginPath();
     ctx.rect(ix(0.075), iy(0.0), sw(0.422), sh(0.54));
     ctx.clip();
 
-    // Subtle distant skyline twinkle
     SKYLINE_LIGHTS.forEach(([lx, ly], idx) => {
       const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * (1.8 + idx * 0.4) + idx * 2.1));
       const rad = sw(0.007 + tel.high * 0.005 * react);
@@ -116,7 +297,6 @@ export const SceneEngine = (() => {
       ctx.beginPath(); ctx.arc(ix(lx), iy(ly), rad, 0, Math.PI * 2); ctx.fill();
     });
 
-    // Live rain streaks scaled by state.fx.rain (gentle ambient mist even at 0.05)
     const activeRain = Math.max(rainLvl, 0.06);
     const dropCount = Math.floor(14 + activeRain * 70);
     ctx.lineCap = 'round';
@@ -129,539 +309,533 @@ export const SceneEngine = (() => {
       const len = sh(d.len * (0.7 + activeRain * 0.9));
       ctx.strokeStyle = `rgba(186,220,255,${0.12 + activeRain * 0.28})`;
       ctx.lineWidth = Math.max(0.8, sw(0.0009));
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1 - len * 0.16, y1 + len);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - len * 0.16, y1 + len); ctx.stroke();
     }
 
-    // Occasional soft distant cloud lightning flash on big DROP kicks when raining
     if (rainLvl > 0.15 && arr.name === 'DROP' && tel.kick > 0.82) {
       ctx.fillStyle = hexToRgba(pal.primary, (tel.kick - 0.8) * 0.45);
       ctx.fillRect(ix(0.075), iy(0.0), sw(0.422), sh(0.54));
     }
     ctx.restore();
 
-    // 3. Live CRT Oscilloscope Screen (x: 0.157..0.236, y: 0.578..0.715)
-    ctx.save();
-    const crtX = ix(0.156), crtY = iy(0.579), crtW = sw(0.081), crtH = sh(0.136);
-    ctx.translate(crtX + crtW * 0.5, crtY + crtH * 0.5);
-    ctx.rotate(-0.042);
-    // Dark phosphor screen backdrop so the live waveform replaces the static wave cleanly
-    const scrGrad = ctx.createRadialGradient(0, 0, crtW * 0.05, 0, 0, crtW * 0.72);
-    scrGrad.addColorStop(0, 'rgba(12, 42, 54, 0.92)');
-    scrGrad.addColorStop(1, 'rgba(4, 15, 22, 0.96)');
-    ctx.fillStyle = scrGrad;
-    ctx.beginPath();
-    ctx.roundRect(-crtW * 0.48, -crtH * 0.47, crtW * 0.96, crtH * 0.94, Math.max(4, sw(0.006)));
-    ctx.fill();
-    ctx.clip();
+    // 3. Back-of-Desk CRT Oscilloscope — tuned strictly to Low-Hz Bass & Kick!
+    drawLowHzBassScope(
+      ctx,
+      ix(0.156) + sw(0.0405),
+      iy(0.579) + sh(0.068),
+      sw(0.081),
+      sh(0.136),
+      -0.042,
+      t, tel, speed, react, pal, sw
+    );
 
-    // Faint phosphor grid
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.14);
-    ctx.lineWidth = 0.8;
-    for (let gx = -3; gx <= 3; gx++) {
-      const px = (gx / 4) * crtW * 0.48;
-      ctx.beginPath(); ctx.moveTo(px, -crtH * 0.5); ctx.lineTo(px, crtH * 0.5); ctx.stroke();
-    }
-    for (let gy = -2; gy <= 2; gy++) {
-      const py = (gy / 3) * crtH * 0.48;
-      ctx.beginPath(); ctx.moveTo(-crtW * 0.5, py); ctx.lineTo(crtW * 0.5, py); ctx.stroke();
-    }
-
-    // Real-time reactive CRT waveform
-    const amp = crtH * (0.14 + tel.sub * 0.24 * react + tel.kick * 0.12 * react);
-    ctx.strokeStyle = pal.primary || '#38bdf8';
-    ctx.shadowColor = pal.primary || '#38bdf8';
-    ctx.shadowBlur = Math.max(4, sw(0.008));
-    ctx.lineWidth = Math.max(1.4, sw(0.0017));
-    ctx.beginPath();
-    const pts = 36;
-    for (let i = 0; i <= pts; i++) {
-      const u = i / pts;
-      const px = (u - 0.5) * crtW * 0.9;
-      const w1 = Math.sin(u * Math.PI * 5.0 - t * (5.0 + speed * 3.0));
-      const w2 = Math.sin(u * Math.PI * 11.0 + t * 8.5) * (0.25 + tel.mid * 0.7 * react);
-      const w3 = Math.cos(u * Math.PI * 19.0 - t * 14.0) * (tel.high * 0.45 * react);
-      const py = (w1 * 0.65 + w2 * 0.25 + w3 * 0.15) * amp;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // 4. Cassette Deck Dual Analog VU Meters (L & R bouncing needles!)
-    const vuCenters = [
-      { cx: ix(0.330), cy: iy(0.692), val: clamp(0.18 + tel.sub * 0.85 * react + tel.kick * 0.25, 0.1, 1, 0.2) },
-      { cx: ix(0.357), cy: iy(0.688), val: clamp(0.15 + tel.mid * 0.85 * react + tel.high * 0.35, 0.1, 1, 0.2) }
+    // 4. Dual Cassette Deck Analog VU Meter Needles
+    const vuMeters = [
+      { cx: ix(0.332), cy: iy(0.692), lvl: clamp(tel.bassSub * 0.85 + tel.kick * 0.45, 0, 1, 0) },
+      { cx: ix(0.356), cy: iy(0.691), lvl: clamp(tel.mid * 0.9 + tel.high * 0.4, 0, 1, 0) }
     ];
-    vuCenters.forEach(vu => {
-      const r = sw(0.011);
-      // Warm VU lamp glow
-      const g = ctx.createRadialGradient(vu.cx, vu.cy - r * 0.4, 0, vu.cx, vu.cy - r * 0.4, r * 1.4);
-      g.addColorStop(0, `rgba(255,210,125,${0.25 + vu.val * 0.25})`);
-      g.addColorStop(1, 'rgba(255,180,80,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(vu.cx, vu.cy - r * 0.4, r * 1.4, 0, Math.PI * 2); ctx.fill();
-      // Needle
-      const ang = -Math.PI * 0.78 + vu.val * Math.PI * 0.56;
+    vuMeters.forEach(m => {
+      const ang = -Math.PI * 0.78 + m.lvl * Math.PI * 0.56;
+      const nLen = sh(0.017);
       ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
-      ctx.lineWidth = Math.max(1.1, sw(0.0011));
-      ctx.beginPath();
-      ctx.moveTo(vu.cx, vu.cy);
-      ctx.lineTo(vu.cx + Math.cos(ang) * r, vu.cy + Math.sin(ang) * r);
-      ctx.stroke();
+      ctx.lineWidth = Math.max(1.0, sw(0.0011));
+      ctx.beginPath(); ctx.moveTo(m.cx, m.cy); ctx.lineTo(m.cx + Math.cos(ang) * nLen, m.cy + Math.sin(ang) * nLen); ctx.stroke();
     });
 
-    // 5. Mini Synthesizer Step-Sequencer Chasing LEDs (locked to live 16-step playhead!)
-    const ph = MidiState.getPlayhead();
-    const activeLed = ph.step % 8;
-    for (let i = 0; i < 8; i++) {
-      const frac = i / 7;
-      const lx = ix(0.372 + frac * 0.182);
-      const ly = iy(0.772 + frac * 0.072);
-      const lit = (i === activeLed);
-      const rad = sw(lit ? 0.0065 : 0.003);
-      const col = lit ? (i % 4 === 0 ? pal.accent : pal.primary) : pal.secondary;
-      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rad);
-      g.addColorStop(0, hexToRgba(col, lit ? 0.95 : 0.3));
-      g.addColorStop(1, hexToRgba(col, 0));
+    // 5. Real MIDI-Lit Synth Keyboard (lights exact white/black keys from live MidiState!)
+    const activeMidiKeys = getLiveMidiKeys();
+    drawPerspectiveMidiKeys(
+      ctx,
+      [ix(0.423), iy(0.750)], // back-left
+      [ix(0.625), iy(0.816)], // back-right
+      [ix(0.604), iy(0.838)], // front-right
+      [ix(0.408), iy(0.766)], // front-left
+      17,
+      activeMidiKeys,
+      sw
+    );
+
+    // Subtle synth front-panel step LEDs synced to beat
+    const curStep = MidiState.getPlayhead().step || 0;
+    for (let s = 0; s < 8; s++) {
+      const frac = s / 7;
+      const lx = ix(0.382 + frac * 0.168);
+      const ly = iy(0.779 + frac * 0.068);
+      const active = (curStep % 8) === s;
+      const glowR = sw(active ? 0.0085 : 0.0038);
+      const col = active ? (pal.accent || '#f472b6') : (s % 2 === 0 ? pal.primary : pal.secondary);
+      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, glowR);
+      g.addColorStop(0, hexToRgba(col, active ? 0.9 : 0.25));
+      g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(lx, ly, glowR, 0, Math.PI * 2); ctx.fill();
     }
 
-    // 6. Rising Translucent Coffee Mug Steam (x: 0.415, y: 0.655)
+    // 6. Coffee Mug Rising Steam
     ctx.save();
-    for (let s = 0; s < 4; s++) {
-      const prog = (t * 0.28 + s * 0.25) % 1.0;
-      const sx = ix(0.410 + (s % 2) * 0.008) + Math.sin(prog * 5.0 + s * 2.0) * sw(0.007);
-      const sy = iy(0.655 - prog * 0.095);
-      const alpha = Math.sin(prog * Math.PI) * 0.22;
-      const rad = sw(0.007 + prog * 0.014);
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
-      g.addColorStop(0, `rgba(241, 245, 249, ${alpha})`);
-      g.addColorStop(1, 'rgba(241, 245, 249, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * 0.55 + i * 0.33) % 1;
+      const sx = ix(0.415 + (i - 1) * 0.008) + Math.sin(t * 2.1 + i * 2) * sw(0.005);
+      const sy = iy(0.665 - phase * 0.09);
+      const alpha = Math.sin(phase * Math.PI) * 0.28;
+      ctx.strokeStyle = `rgba(226,232,240,${alpha})`;
+      ctx.lineWidth = Math.max(1.5, sw(0.0028 * (1 + phase * 0.7)));
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + Math.sin(t * 2.6 + i) * sw(0.008), sy - sh(0.025), sx - Math.cos(t * 2.0 + i) * sw(0.006), sy - sh(0.05));
+      ctx.stroke();
     }
     ctx.restore();
 
-    // 7. Producer Glowing Headphone Ring Aura (pulsing cleanly on Kick!)
-    const hpX = ix(0.681), hpY = iy(0.371);
-    const hpR = sw(0.024 + tel.kick * 0.022 * react + tel.sub * 0.01 * react);
-    const hpGrad = ctx.createRadialGradient(hpX, hpY, sw(0.005), hpX, hpY, hpR);
-    hpGrad.addColorStop(0, hexToRgba(pal.primary, 0.35 + tel.kick * 0.45 * react));
-    hpGrad.addColorStop(0.5, hexToRgba(pal.accent, 0.14 + tel.kick * 0.2 * react));
+    // 7. Kick-Reactive Headphone Ring Aura
+    const hpX = ix(0.676), hpY = iy(0.362);
+    const hpR = sw(0.028 + tel.kick * 0.018 * react + tel.bassSub * 0.01 * react);
+    const hpGrad = ctx.createRadialGradient(hpX, hpY, sw(0.008), hpX, hpY, hpR);
+    hpGrad.addColorStop(0, hexToRgba(pal.primary, 0.34 + tel.kick * 0.38 * react));
+    hpGrad.addColorStop(0.55, hexToRgba(pal.accent, 0.14 + tel.kick * 0.22 * react));
     hpGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
     ctx.fillStyle = hpGrad;
     ctx.beginPath(); ctx.arc(hpX, hpY, hpR, 0, Math.PI * 2); ctx.fill();
 
-    // 8. Articulated Desk Lamp Warm Glow Cone + Floating Golden Dust Motes
-    const lampX = ix(0.808), lampY = iy(0.448);
-    const lampPulse = 0.22 + tel.sub * 0.14 * react + tel.kick * 0.10 * react;
-    const lampGrad = ctx.createRadialGradient(lampX, lampY, sw(0.01), lampX - sw(0.05), lampY + sh(0.14), sw(0.28));
-    lampGrad.addColorStop(0, `rgba(255, 226, 150, ${lampPulse})`);
-    lampGrad.addColorStop(0.45, `rgba(251, 180, 75, ${lampPulse * 0.42})`);
-    lampGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    // 8. Desk Lamp Warm Glow + Floating Dust Motes
+    const lampX = ix(0.805), lampY = iy(0.445);
+    const lampPulse = 0.22 + 0.06 * Math.sin(t * 1.4) + tel.bassSub * 0.12 * react;
+    const lampGrad = ctx.createRadialGradient(lampX, lampY, sw(0.01), lampX, lampY, sw(0.24));
+    lampGrad.addColorStop(0, `rgba(253, 224, 140, ${lampPulse})`);
+    lampGrad.addColorStop(0.45, `rgba(251, 146, 60, ${lampPulse * 0.42})`);
+    lampGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = lampGrad;
-    ctx.beginPath(); ctx.arc(lampX - sw(0.04), lampY + sh(0.12), sw(0.28), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(lampX, lampY, sw(0.24), 0, Math.PI * 2); ctx.fill();
 
-    // Drifting golden dust motes in the lamp light
-    dustMotes.forEach(m => {
-      const mx = ix(m.x + Math.sin(t * m.spd + m.phase) * 0.015);
-      const my = iy(m.y - ((t * 0.012 * m.spd + m.phase) % 0.18));
-      const ma = 0.18 + 0.25 * (0.5 + 0.5 * Math.sin(t * 2.1 + m.phase));
-      ctx.fillStyle = `rgba(254, 240, 178, ${ma})`;
-      ctx.beginPath(); ctx.arc(mx, my, m.r * (drawW / 1344), 0, Math.PI * 2); ctx.fill();
-    });
+    for (let i = 0; i < dustMotes.length; i++) {
+      const m = dustMotes[i];
+      const mx = ix(m.x + Math.sin(t * m.spd + m.phase) * 0.018);
+      const my = iy(m.y - ((t * 0.012 * m.spd + m.phase * 0.1) % 0.18));
+      const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 1.7 + m.phase));
+      ctx.fillStyle = `rgba(254, 240, 180, ${0.28 * tw})`;
+      ctx.beginPath(); ctx.arc(mx, my, m.r * (w / 1280), 0, Math.PI * 2); ctx.fill();
+    }
 
-    // 9. Bookshelf Fairy Lights Twinkle (sparkles on high frequencies)
-    FAIRY_BULBS.forEach(([bx, by], idx) => {
-      const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (2.2 + (idx % 4) * 0.7) + idx * 1.9));
-      const rad = sw(0.011 + tel.high * 0.012 * react) * tw;
-      const g = ctx.createRadialGradient(ix(bx), iy(by), 0, ix(bx), iy(by), rad);
-      g.addColorStop(0, `rgba(255, 242, 188, ${0.58 * tw})`);
-      g.addColorStop(0.5, `rgba(251, 191, 36, ${0.22 * tw})`);
-      g.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    // 9. Bookshelf Fairy Lights Twinkle
+    FAIRY_BULBS.forEach(([fx, fy], idx) => {
+      const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (2.2 + (idx % 4) * 0.45) + idx * 1.3));
+      const r = sw(0.012 + tel.high * 0.008 * react);
+      const g = ctx.createRadialGradient(ix(fx), iy(fy), 0, ix(fx), iy(fy), r);
+      g.addColorStop(0, `rgba(255, 242, 178, ${0.42 * tw})`);
+      g.addColorStop(0.5, `rgba(251, 191, 36, ${0.18 * tw})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(ix(bx), iy(by), rad, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ix(fx), iy(fy), r, 0, Math.PI * 2); ctx.fill();
     });
 
-    // 10. Subtle palette ambient color-grade so presets harmonize with the room
-    const moodGrad = ctx.createLinearGradient(0, 0, w, h);
-    moodGrad.addColorStop(0, hexToRgba(pal.primary, 0.07 + tel.sub * 0.06 * react));
-    moodGrad.addColorStop(1, hexToRgba(pal.accent, 0.06 + tel.kick * 0.07 * react));
-    ctx.fillStyle = moodGrad;
+    // 10. Subtle Palette Mood Grading & Brightness Cap
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const tint = ctx.createLinearGradient(0, 0, w, h);
+    tint.addColorStop(0, hexToRgba(pal.primary, 0.07 + tel.bassSub * 0.05 * react));
+    tint.addColorStop(1, hexToRgba(pal.accent, 0.06 + tel.kick * 0.05 * react));
+    ctx.fillStyle = tint;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
 
-    // Soft cinema vignette & brightness cap
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.45, Math.min(w, h) * 0.32, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, `rgba(2,4,10,${clamp(0.45 + (1 - bright) * 0.35, 0.25, 0.75, 0.45)})`);
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
+    if (bright < 0.99) {
+      ctx.fillStyle = `rgba(2, 4, 10, ${clamp(1 - bright, 0, 0.62, 0.15)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
 
   // -------------------------------------------------------------------------
-  // SCENE 2: MIDNIGHT HIGHWAY DRIFT (PROCEDURAL 60FPS RETRO COCKPIT)
+  // SCENE 2: PAINTED MIDNIGHT HIGHWAY DRIFT (LIVE ROAD, SUN, RAIN & DASH EQ)
   // -------------------------------------------------------------------------
   function renderMidnightDrive(ctx, w, h, t, tel, speed, react, bright) {
     const pal = state.palette;
-    const bpm = clamp(state.bpm, 40, 300, 132);
-    const roadSpeed = (bpm / 120) * (0.8 + speed * 0.65);
-    const horizY = h * 0.47;
-    const sway = Math.sin(t * 0.65) * w * 0.018;
+    const arr = Arrangement.getCurrent();
+    const bpm = clamp(state.bpm, 40, 300, 114);
+    const roadSpeed = (bpm / 60) * (0.85 + speed * 0.55) * (arr.name === 'DROP' ? 1.35 : 1.0);
     const rainLvl = Math.max(state.fx.rain || 0, (!state.atmo.mute && state.atmo.voice === 'rain') ? state.atmo.vol : 0);
 
-    // 1. Deep Synthwave Night Sky
-    const sky = ctx.createLinearGradient(0, 0, 0, horizY);
-    sky.addColorStop(0, pal.bg || '#06030d');
-    sky.addColorStop(0.65, hexToRgba(pal.secondary, 0.38));
-    sky.addColorStop(1, hexToRgba(pal.accent, 0.55));
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, horizY + 2);
+    ctx.fillStyle = pal.bg || '#060312';
+    ctx.fillRect(0, 0, w, h);
 
-    // Twinkling stars
-    stars.slice(0, 65).forEach(s => {
-      const sy = s.y * horizY * 0.78;
-      const tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 2.5 + s.tw));
-      ctx.fillStyle = `rgba(255,255,255,${tw * 0.65})`;
-      ctx.fillRect(s.x * w, sy, 1.5 * s.z, 1.5 * s.z);
-    });
+    // Subtle suspension sway + kick boost
+    const swayX = Math.sin(t * 0.9) * (w * 0.0045);
+    const swayY = Math.sin(t * 3.8) * (h * 0.0018) - tel.kick * (h * 0.004 * react);
+    const zoom = 1.035 + tel.kick * 0.011 * react;
+    const tr = coverTransform(artDrive, w, h, zoom, swayX, swayY);
+    const { ix, iy, sw, sh, panX, panY, drawW, drawH } = tr;
 
-    // 2. Giant Audio-Reactive Retro Sun / Moon on Horizon
-    const sunX = w * 0.5 + sway * 0.4;
-    const sunY = horizY - h * 0.08;
-    const sunR = Math.min(w, h) * (0.14 + tel.sub * 0.032 * react + tel.kick * 0.025 * react);
+    // 1. Base painted 1980s JDM cockpit artwork
+    if (artDrive.ready) {
+      ctx.drawImage(artDrive.img, panX, panY, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#090314'; ctx.fillRect(0, 0, w, h);
+    }
+
+    // 2. Clipped Panoramic Windshield Overlay (Stars, Synthwave Sun, Scrolling Road, Rain)
     ctx.save();
-    ctx.shadowColor = pal.accent || '#f472b6';
-    ctx.shadowBlur = 30 + tel.kick * 25 * react;
-    const sunGrad = ctx.createLinearGradient(sunX, sunY - sunR, sunX, sunY + sunR);
-    sunGrad.addColorStop(0, pal.accent || '#fde047');
-    sunGrad.addColorStop(0.55, pal.primary || '#f472b6');
-    sunGrad.addColorStop(1, pal.secondary || '#a855f7');
-    ctx.fillStyle = sunGrad;
-    ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ix(0.078), iy(0.088));
+    ctx.lineTo(ix(0.922), iy(0.088));
+    ctx.lineTo(ix(0.840), iy(0.458));
+    ctx.lineTo(ix(0.160), iy(0.458));
+    ctx.closePath();
+    ctx.clip();
+
+    const horizX = ix(0.500), horizY = iy(0.314);
+
+    // Atmospheric twilight sky tint + twinkling stars above hills
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const skyGlow = ctx.createRadialGradient(horizX, horizY, sw(0.01), horizX, horizY, sw(0.38));
+    skyGlow.addColorStop(0, hexToRgba(pal.accent || '#f59e0b', 0.34 + tel.bassSub * 0.22 * react));
+    skyGlow.addColorStop(0.45, hexToRgba(pal.primary || '#ec4899', 0.20 + tel.mid * 0.14 * react));
+    skyGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = skyGlow;
+    ctx.fillRect(ix(0.07), iy(0.08), sw(0.86), sh(0.28));
+
+    // Twinkling night sky stars
+    for (let i = 0; i < 55; i++) {
+      const s = stars[i];
+      const sx = ix(0.10 + s.x * 0.80);
+      const sy = iy(0.095 + s.y * 0.185);
+      // Skip directly over the rearview mirror silhouette
+      if (sx > ix(0.415) && sx < ix(0.585) && sy > iy(0.112) && sy < iy(0.205)) continue;
+      const tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.2 + s.tw));
+      ctx.fillStyle = `rgba(226, 232, 240, ${0.48 * tw})`;
+      ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.8, sw(0.0012 * s.z)), 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Audio-reactive Synthwave Horizon Sun (tucked cleanly below rearview mirror!)
+    const sunR = sh(0.072 + tel.bassSub * 0.016 * react + tel.kick * 0.01 * react);
+    const sunY = horizY - sunR * 0.28;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ix(0.08), iy(0.202), sw(0.84), horizY - iy(0.202));
+    ctx.clip();
+    const sunG = ctx.createLinearGradient(horizX, sunY - sunR, horizX, sunY + sunR);
+    sunG.addColorStop(0, pal.accent || '#fde047');
+    sunG.addColorStop(0.55, pal.primary || '#ec4899');
+    sunG.addColorStop(1, pal.secondary || '#22d3ee');
+    ctx.fillStyle = sunG;
+    ctx.beginPath(); ctx.arc(horizX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
     ctx.restore();
 
-    // Retro horizontal scanline slices across lower half of sun
-    ctx.fillStyle = pal.bg || '#06030d';
-    for (let i = 0; i < 6; i++) {
-      const sy = sunY + sunR * (0.15 + i * 0.14);
-      const shSlice = sunR * (0.025 + i * 0.012);
-      ctx.fillRect(sunX - sunR - 2, sy, sunR * 2 + 4, shSlice);
-    }
-
-    // 3. Parallax Mountain & City Skyline Silhouette
-    ctx.fillStyle = '#090614';
-    ctx.beginPath();
-    ctx.moveTo(0, horizY);
-    for (let x = 0; x <= 24; x++) {
-      const u = x / 24;
-      const peak = Math.abs(Math.sin(u * 9.5 + 0.6)) * h * 0.085 + Math.abs(Math.cos(u * 17.0)) * h * 0.035;
-      const centerDip = 1.0 - 0.65 * Math.exp(-Math.pow((u - 0.5) * 4.5, 2));
-      ctx.lineTo(u * w, horizY - peak * centerDip);
-    }
-    ctx.lineTo(w, horizY);
-    ctx.closePath();
-    ctx.fill();
-
-    // Horizon neon bloom bar
-    const hGlow = ctx.createLinearGradient(0, horizY - 12, 0, horizY + 24);
-    hGlow.addColorStop(0, 'rgba(0,0,0,0)');
-    hGlow.addColorStop(0.45, hexToRgba(pal.primary, 0.55 + tel.kick * 0.35 * react));
-    hGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = hGlow;
-    ctx.fillRect(0, horizY - 12, w, 36);
-
-    // 4. Perspective Endless Neon Highway
-    const roadGrad = ctx.createLinearGradient(0, horizY, 0, h);
-    roadGrad.addColorStop(0, '#0c081a');
-    roadGrad.addColorStop(1, '#040308');
-    ctx.fillStyle = roadGrad;
-    ctx.fillRect(0, horizY, w, h - horizY);
-
-    // Side cyber-grid lines flanking the highway
-    ctx.strokeStyle = hexToRgba(pal.secondary, 0.32 + tel.mid * 0.25 * react);
-    ctx.lineWidth = 1.2;
-    const vanishX = w * 0.5 + sway;
-    for (let i = -8; i <= 8; i++) {
-      if (Math.abs(i) <= 1) continue;
-      ctx.beginPath();
-      ctx.moveTo(vanishX + i * w * 0.025, horizY);
-      ctx.lineTo(vanishX + i * w * 0.24, h);
-      ctx.stroke();
-    }
-    // Scrolling horizontal perspective stripes
+    // Moving perspective highway neon lane dashes & roadside light poles (y = 0.314 .. 0.458)
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const roadH = iy(0.460) - horizY;
     for (let i = 0; i < 12; i++) {
-      const z = ((i / 12) + (t * roadSpeed * 0.45)) % 1.0;
-      const y = horizY + Math.pow(z, 2.3) * (h - horizY);
-      ctx.strokeStyle = hexToRgba(pal.primary, z * (0.28 + tel.sub * 0.35 * react));
-      ctx.lineWidth = 0.8 + z * 2.0;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      const z = ((i / 12) + (t * roadSpeed * 0.48)) % 1;
+      const z2 = z * z;
+      const py = horizY + z2 * roadH;
+      const dashLen = Math.max(2, z2 * sh(0.042));
+      const dashW = Math.max(1.2, z2 * sw(0.009));
+
+      // Glowing center dashed stripe
+      ctx.strokeStyle = hexToRgba(pal.accent || '#fde047', 0.25 + z * 0.65);
+      ctx.lineWidth = dashW;
+      ctx.beginPath(); ctx.moveTo(horizX, py); ctx.lineTo(horizX, py + dashLen); ctx.stroke();
+
+      // Side glowing highway reflectors / passing neon light streaks
+      const spread = sw(0.032 + z2 * 0.36);
+      const streakLen = sw(0.008 + z2 * 0.035);
+      ctx.strokeStyle = hexToRgba(pal.secondary || '#22d3ee', 0.2 + z * 0.58);
+      ctx.lineWidth = Math.max(1.2, z2 * 3.5);
+      ctx.beginPath(); ctx.moveTo(horizX - spread, py); ctx.lineTo(horizX - spread - streakLen * 0.5, py + dashLen * 0.8); ctx.stroke();
+      ctx.strokeStyle = hexToRgba(pal.primary || '#ec4899', 0.2 + z * 0.58);
+      ctx.beginPath(); ctx.moveTo(horizX + spread, py); ctx.lineTo(horizX + spread + streakLen * 0.5, py + dashLen * 0.8); ctx.stroke();
     }
 
-    // Asphalt highway trapezoid
-    ctx.fillStyle = '#090912';
+    // Horizon neon road sheen
+    const sheenG = ctx.createLinearGradient(horizX, horizY, horizX, iy(0.458));
+    sheenG.addColorStop(0, hexToRgba(pal.primary || '#ec4899', 0.24 + tel.kick * 0.22 * react));
+    sheenG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sheenG;
     ctx.beginPath();
-    ctx.moveTo(vanishX - w * 0.03, horizY);
-    ctx.lineTo(vanishX + w * 0.03, horizY);
-    ctx.lineTo(vanishX + w * 0.34, h);
-    ctx.lineTo(vanishX - w * 0.34, h);
+    ctx.moveTo(horizX - sw(0.06), horizY);
+    ctx.lineTo(horizX + sw(0.06), horizY);
+    ctx.lineTo(horizX + sw(0.26), iy(0.458));
+    ctx.lineTo(horizX - sw(0.26), iy(0.458));
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
 
-    // Glowing highway edges + passing dashed center lines & overhead streetlights
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.85);
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(vanishX - w * 0.03, horizY); ctx.lineTo(vanishX - w * 0.34, h);
-    ctx.moveTo(vanishX + w * 0.03, horizY); ctx.lineTo(vanishX + w * 0.34, h);
-    ctx.stroke();
-
-    for (let i = 0; i < 8; i++) {
-      const z = ((i / 8) + (t * roadSpeed * 0.9)) % 1.0;
-      const z2 = Math.min(1.0, z + 0.055);
-      const y1 = horizY + Math.pow(z, 2.2) * (h - horizY);
-      const y2 = horizY + Math.pow(z2, 2.2) * (h - horizY);
-      ctx.strokeStyle = hexToRgba(pal.accent, z * 0.9);
-      ctx.lineWidth = 1.5 + z * 4.5;
-      ctx.beginPath(); ctx.moveTo(vanishX, y1); ctx.lineTo(vanishX, y2); ctx.stroke();
-
-      // Passing neon streetlamps
-      const lampSpread = w * (0.045 + Math.pow(z, 2.1) * 0.38);
-      const lampY = horizY - Math.pow(z, 1.8) * h * 0.24;
-      const lr = 2 + z * 16;
-      [-1, 1].forEach(side => {
-        const lx = vanishX + side * lampSpread;
-        const g = ctx.createRadialGradient(lx, lampY, 0, lx, lampY, lr * 1.8);
-        g.addColorStop(0, hexToRgba(side < 0 ? pal.primary : pal.accent, z * 0.8));
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(lx, lampY, lr * 1.8, 0, Math.PI * 2); ctx.fill();
-      });
-    }
-
-    // 5. Windshield Rain & Gentle Wiper when fx.rain > 0.01
-    if (rainLvl > 0.01) {
-      const count = Math.floor(15 + rainLvl * 60);
-      ctx.strokeStyle = `rgba(200,230,255,${0.18 + rainLvl * 0.35})`;
-      ctx.lineWidth = 1.1;
-      for (let i = 0; i < count; i++) {
+    // Windshield rain streaks when rain FX is active
+    if (rainLvl > 0.02) {
+      const cnt = Math.floor(18 + rainLvl * 65);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < cnt; i++) {
         const d = rainDrops[i];
-        const ry = (d.y + t * d.spd * 1.3) % 0.72;
-        const rx = d.x;
-        ctx.beginPath();
-        ctx.moveTo(rx * w, ry * h);
-        ctx.lineTo(rx * w + (rx - 0.5) * 18, ry * h + 18);
-        ctx.stroke();
+        const ry = (d.y + t * d.spd * (0.9 + rainLvl) * speed) % 1;
+        const x1 = ix(0.10 + d.x * 0.80);
+        const y1 = iy(0.09 + ry * 0.36);
+        const len = sh(0.018 + rainLvl * 0.028);
+        ctx.strokeStyle = `rgba(186,230,253,${0.14 + rainLvl * 0.32})`;
+        ctx.lineWidth = Math.max(0.8, sw(0.001));
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 + (x1 - horizX) * 0.04, y1 + len); ctx.stroke();
       }
     }
-
-    // 6. Retro Sports Car Cockpit Dashboard + Live 16-Band Center EQ
-    const dashY = h * 0.70;
-    ctx.fillStyle = '#07080f';
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    ctx.lineTo(0, dashY + h * 0.03);
-    ctx.quadraticCurveTo(w * 0.25, dashY - h * 0.03, w * 0.5, dashY);
-    ctx.quadraticCurveTo(w * 0.75, dashY - h * 0.03, w, dashY + h * 0.03);
-    ctx.lineTo(w, h);
-    ctx.closePath();
-    ctx.fill();
-
-    // Neon rim along dashboard top
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.45 + tel.kick * 0.35 * react);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, dashY + h * 0.03);
-    ctx.quadraticCurveTo(w * 0.25, dashY - h * 0.03, w * 0.5, dashY);
-    ctx.quadraticCurveTo(w * 0.75, dashY - h * 0.03, w, dashY + h * 0.03);
-    ctx.stroke();
-
-    // Center Dash Live 16-Band Audio EQ
-    const eqW = Math.min(w * 0.32, 320), eqH = h * 0.085;
-    const eqX = (w - eqW) * 0.5, eqY = dashY + h * 0.025;
-    ctx.fillStyle = 'rgba(2, 6, 18, 0.85)';
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.35);
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.roundRect(eqX - 8, eqY - 6, eqW + 16, eqH + 12, 8); ctx.fill(); ctx.stroke();
-    const bars = 16;
-    const bw = eqW / bars;
-    for (let i = 0; i < bars; i++) {
-      const band = i < 5 ? tel.sub : (i < 11 ? tel.mid : tel.high);
-      const wave = 0.22 + 0.78 * Math.abs(Math.sin(t * 7.0 + i * 0.65));
-      const bh = clamp((0.12 + band * 0.95 * react * wave + tel.kick * 0.22) * eqH, 3, eqH, 6);
-      ctx.fillStyle = i % 3 === 0 ? pal.accent : (i % 2 === 0 ? pal.primary : pal.secondary);
-      ctx.fillRect(eqX + i * bw + 2, eqY + eqH - bh, Math.max(2, bw - 4), bh);
-    }
-
-    // Left-side silhouetted steering wheel (gently swaying!)
-    const swX = w * 0.23, swY = h * 0.84, swR = Math.min(w, h) * 0.16;
-    ctx.save();
-    ctx.translate(swX, swY);
-    ctx.rotate(Math.sin(t * 0.65) * 0.12);
-    ctx.strokeStyle = '#111424';
-    ctx.lineWidth = Math.max(8, swR * 0.14);
-    ctx.beginPath(); ctx.arc(0, 0, swR, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.35);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(0, 0, swR, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
     ctx.restore();
 
-    // Subtle brightness cap vignette
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.45, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, `rgba(2,3,8,${clamp(0.4 + (1 - bright) * 0.35, 0.25, 0.75, 0.4)})`);
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
+    // 3. Live Digital Instrument Cluster Behind Steering Wheel (x=0.224..0.380, y=0.498..0.578)
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const barsLeft = 10;
+    const gx0 = ix(0.256), gy0 = iy(0.556), gw = sw(0.052), gh = sh(0.046);
+    for (let b = 0; b < barsLeft; b++) {
+      const frac = b / (barsLeft - 1);
+      const val = clamp((frac < 0.4 ? tel.bassSub : (frac < 0.75 ? tel.mid : tel.high)) * (0.75 + 0.55 * Math.sin(t * 7 + b * 1.1)) * react, 0.08, 1, 0.2);
+      const bh = gh * val;
+      ctx.fillStyle = hexToRgba(frac < 0.65 ? (pal.secondary || '#22d3ee') : (pal.primary || '#ec4899'), 0.65);
+      ctx.fillRect(gx0 + frac * gw, gy0 - bh, Math.max(2, gw / barsLeft - 1.5), bh);
+    }
+    // Kick RPM glow pulse on cluster right side
+    const rpmR = sw(0.036 + tel.kick * 0.018 * react);
+    const rpmG = ctx.createRadialGradient(ix(0.340), iy(0.542), 0, ix(0.340), iy(0.542), rpmR);
+    rpmG.addColorStop(0, hexToRgba(pal.primary || '#ec4899', 0.35 + tel.kick * 0.35 * react));
+    rpmG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rpmG;
+    ctx.beginPath(); ctx.arc(ix(0.340), iy(0.542), rpmR, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 4. Center Console 16-Band Live Audio EQ Display (x=0.437..0.568, y=0.648..0.690)
+    ctx.save();
+    const eqX = ix(0.440), eqY = iy(0.651), eqW = sw(0.124), eqH = sh(0.035);
+    ctx.fillStyle = 'rgba(4, 9, 18, 0.86)';
+    ctx.fillRect(eqX, eqY, eqW, eqH);
+    const activeMidi = getLiveMidiKeys();
+    const bands = 16;
+    const bw = eqW / bands;
+    for (let i = 0; i < bands; i++) {
+      const f = i / bands;
+      const baseLvl = f < 0.32 ? tel.bassSub : (f < 0.68 ? tel.mid : tel.high);
+      const midiHit = activeMidi.size ? 0.18 * ((i % 3 === (MidiState.getPlayhead().step % 3)) ? 1 : 0.3) : 0;
+      const mag = clamp((baseLvl * (0.65 + 0.55 * Math.sin(t * 8.2 + i * 0.85)) + midiHit) * react, 0.08, 1, 0.15);
+      const bh = eqH * 0.84 * mag;
+      const col = i < 5 ? (pal.secondary || '#22d3ee') : (i < 11 ? (pal.primary || '#ec4899') : (pal.accent || '#fde047'));
+      ctx.fillStyle = col;
+      ctx.shadowColor = col; ctx.shadowBlur = 4;
+      ctx.fillRect(eqX + i * bw + 1, eqY + eqH - bh - 2, Math.max(1.5, bw - 2.2), bh);
+    }
+    ctx.restore();
+
+    // 5. Rearview Mirror subtle neon reflection + overall palette mood tint
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const mirG = ctx.createRadialGradient(ix(0.50), iy(0.16), 0, ix(0.50), iy(0.16), sw(0.07));
+    mirG.addColorStop(0, hexToRgba(pal.primary || '#ec4899', 0.14 + tel.kick * 0.16 * react));
+    mirG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mirG;
+    ctx.fillRect(ix(0.422), iy(0.122), sw(0.156), sh(0.072));
+    ctx.restore();
+
+    if (bright < 0.99) {
+      ctx.fillStyle = `rgba(2, 4, 10, ${clamp(1 - bright, 0, 0.62, 0.15)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
 
   // -------------------------------------------------------------------------
-  // SCENE 3: ORBITAL SYNTH CABIN (STARSHIP DECK + RINGED PLANET + HOLO SCOPE)
+  // SCENE 3: PAINTED ORBITAL SYNTH CABIN (VIEWPORT SPACE, MIDI KEYS, BASS CRT)
   // -------------------------------------------------------------------------
   function renderOrbitalCabin(ctx, w, h, t, tel, speed, react, bright) {
     const pal = state.palette;
     const arr = Arrangement.getCurrent();
-    const warpMul = arr.name === 'DROP' ? 2.6 : (arr.name === 'BUILD' ? 1.7 : 1.0);
+    const isWarp = arr.name === 'DROP';
 
-    // 1. Deep Space + Layered Aurora Nebula
-    ctx.fillStyle = pal.bg || '#03050e';
+    ctx.fillStyle = pal.bg || '#02040b';
     ctx.fillRect(0, 0, w, h);
 
-    const neb1 = ctx.createRadialGradient(w * 0.28, h * 0.32, 10, w * 0.32, h * 0.36, Math.max(w, h) * 0.52);
-    neb1.addColorStop(0, hexToRgba(pal.secondary, 0.28 + tel.sub * 0.18 * react));
-    neb1.addColorStop(0.55, hexToRgba(pal.primary, 0.12));
-    neb1.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = neb1;
-    ctx.fillRect(0, 0, w, h);
+    // Subtle zero-G cabin float + kick pulse
+    const zoom = 1.032 + tel.kick * 0.008 * react + Math.sin(t * 0.35) * 0.004;
+    const tr = coverTransform(
+      artOrbit, w, h, zoom,
+      Math.sin(t * 0.32) * (w * 0.004),
+      Math.cos(t * 0.26) * (h * 0.003)
+    );
+    const { ix, iy, sw, sh, panX, panY, drawW, drawH } = tr;
 
-    const neb2 = ctx.createRadialGradient(w * 0.75, h * 0.28, 10, w * 0.72, h * 0.3, Math.max(w, h) * 0.45);
-    neb2.addColorStop(0, hexToRgba(pal.accent, 0.22 + tel.mid * 0.16 * react));
-    neb2.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = neb2;
-    ctx.fillRect(0, 0, w, h);
+    // 1. Base painted Orbital Synth Cabin artwork
+    if (artOrbit.ready) {
+      ctx.drawImage(artOrbit.img, panX, panY, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#03050c'; ctx.fillRect(0, 0, w, h);
+    }
 
-    // 2. Parallax Starfield (streaks subtly during DROP!)
-    stars.forEach(s => {
-      const drift = (t * 0.015 * s.z * speed * warpMul);
-      const sx = ((s.x + drift) % 1.0) * w;
-      const sy = s.y * h * 0.76;
-      const tw = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2.2 + s.tw));
-      ctx.strokeStyle = `rgba(226, 240, 255, ${tw * (0.4 + s.z * 0.55)})`;
-      ctx.lineWidth = Math.max(1.0, s.z * 2.0);
+    // 2. Clipped Panoramic Starship Viewport (Live Parallax Stars, Warp, Aurora & Ringed Planet)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ix(0.195), iy(0.138));
+    ctx.lineTo(ix(0.805), iy(0.138));
+    ctx.lineTo(ix(0.850), iy(0.215));
+    ctx.lineTo(ix(0.850), iy(0.560));
+    ctx.lineTo(ix(0.810), iy(0.628));
+    ctx.lineTo(ix(0.190), iy(0.628));
+    ctx.lineTo(ix(0.150), iy(0.560));
+    ctx.lineTo(ix(0.150), iy(0.215));
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    // Undulating cosmic aurora nebula ribbons
+    for (let r = 0; r < 2; r++) {
+      const grad = ctx.createLinearGradient(ix(0.15), iy(0.18 + r * 0.16), ix(0.85), iy(0.45 + r * 0.12));
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.35, hexToRgba(r === 0 ? pal.primary : pal.secondary, 0.16 + tel.mid * 0.16 * react));
+      grad.addColorStop(0.7, hexToRgba(pal.accent, 0.14 + tel.high * 0.14 * react));
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx - (warpMul > 1.2 ? s.z * warpMul * 5.5 : 1.2), sy);
-      ctx.stroke();
+      const baseY = iy(0.28 + r * 0.15);
+      ctx.moveTo(ix(0.14), baseY + sh(0.2));
+      for (let x = 0; x <= 20; x++) {
+        const u = x / 20;
+        const px = ix(0.14 + u * 0.72);
+        const py = baseY + Math.sin(u * 5.2 + t * (0.45 + r * 0.25) * speed) * sh(0.055 * (1 + tel.bassSub * 0.6));
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(ix(0.86), baseY + sh(0.2));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Parallax starfield (stretches into warp-streaks during DROP!)
+    const vcx = ix(0.50), vcy = iy(0.37);
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      const sx = ix(0.14 + ((s.x + t * 0.008 * s.z * speed) % 1) * 0.72);
+      const sy = iy(0.13 + s.y * 0.50);
+      const tw = 0.35 + 0.65 * Math.sin(t * 2.5 + s.tw);
+      if (isWarp) {
+        const dx = (sx - vcx) * (0.045 + tel.kick * 0.05 * react);
+        const dy = (sy - vcy) * (0.045 + tel.kick * 0.05 * react);
+        ctx.strokeStyle = hexToRgba(pal.primary || '#38bdf8', 0.55 * tw);
+        ctx.lineWidth = Math.max(1.0, sw(0.0014 * s.z));
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + dx, sy + dy); ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(226, 240, 255, ${0.72 * tw})`;
+        ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.8, sw(0.0014 * s.z)), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Drifting Ringed Gas Giant outside the viewport
+    const pX = ix(0.675 + Math.sin(t * 0.08) * 0.015);
+    const pY = iy(0.355 + Math.cos(t * 0.06) * 0.012);
+    const pR = sh(0.095 + tel.bassSub * 0.01 * react);
+    const pGlow = ctx.createRadialGradient(pX, pY, pR * 0.6, pX, pY, pR * 1.9);
+    pGlow.addColorStop(0, hexToRgba(pal.primary || '#38bdf8', 0.24 + tel.bassSub * 0.14 * react));
+    pGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = pGlow;
+    ctx.beginPath(); ctx.arc(pX, pY, pR * 1.9, 0, Math.PI * 2); ctx.fill();
+
+    // Planet body (normal blend so it occludes stars behind it)
+    ctx.globalCompositeOperation = 'source-over';
+    const pGrad = ctx.createRadialGradient(pX - pR * 0.35, pY - pR * 0.32, pR * 0.1, pX, pY, pR);
+    pGrad.addColorStop(0, pal.secondary || '#818cf8');
+    pGrad.addColorStop(0.58, pal.primary || '#1e3a8a');
+    pGrad.addColorStop(1, '#040712');
+    ctx.fillStyle = pGrad;
+    ctx.beginPath(); ctx.arc(pX, pY, pR, 0, Math.PI * 2); ctx.fill();
+
+    // Tilted luminous planetary rings
+    ctx.save();
+    ctx.translate(pX, pY);
+    ctx.rotate(-0.26);
+    ctx.strokeStyle = hexToRgba(pal.accent || '#fbbf24', 0.55);
+    ctx.lineWidth = Math.max(2.2, sh(0.008));
+    ctx.beginPath(); ctx.ellipse(0, 0, pR * 1.95, pR * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = hexToRgba(pal.primary || '#38bdf8', 0.32);
+    ctx.lineWidth = Math.max(1.2, sh(0.004));
+    ctx.beginPath(); ctx.ellipse(0, 0, pR * 2.25, pR * 0.50, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // Subtle viewport glass diagonal sheen
+    ctx.globalCompositeOperation = 'screen';
+    const glassG = ctx.createLinearGradient(ix(0.15), iy(0.13), ix(0.55), iy(0.62));
+    glassG.addColorStop(0, 'rgba(255,255,255,0.05)');
+    glassG.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+    glassG.addColorStop(1, 'rgba(186,230,253,0.03)');
+    ctx.fillStyle = glassG;
+    ctx.fillRect(ix(0.14), iy(0.13), sw(0.72), sh(0.50));
+    ctx.restore();
+    ctx.restore();
+
+    // 3. Re-stamp warm amber cabin desk lamp glow (which sits slightly in front of bottom-left viewport edge)
+    const lampX = ix(0.270), lampY = iy(0.602);
+    const lampPulse = 0.24 + 0.06 * Math.sin(t * 1.5) + tel.bassSub * 0.12 * react;
+    const lampG = ctx.createRadialGradient(lampX, lampY, sw(0.006), lampX, lampY, sw(0.15));
+    lampG.addColorStop(0, `rgba(254, 240, 160, ${lampPulse * 1.2})`);
+    lampG.addColorStop(0.45, `rgba(251, 146, 60, ${lampPulse * 0.45})`);
+    lampG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lampG;
+    ctx.beginPath(); ctx.arc(lampX, lampY, sw(0.15), 0, Math.PI * 2); ctx.fill();
+
+    // 4. Real MIDI-Lit Straight-On Console Synth Keyboard (x=0.314..0.525, y=0.816..0.852)
+    const activeMidiKeys = getLiveMidiKeys();
+    drawPerspectiveMidiKeys(
+      ctx,
+      [ix(0.320), iy(0.816)],
+      [ix(0.520), iy(0.816)],
+      [ix(0.526), iy(0.850)],
+      [ix(0.314), iy(0.850)],
+      17,
+      activeMidiKeys,
+      sw
+    );
+
+    // 5. Recessed Right-Side Console Low-Hz Bass CRT Oscilloscope (x=0.706..0.781, y=0.702..0.795)
+    drawLowHzBassScope(
+      ctx,
+      ix(0.744),
+      iy(0.749),
+      sw(0.075),
+      sh(0.094),
+      0.06,
+      t, tel, speed, react, pal, sw
+    );
+
+    // 6. Twin Console Analog VU Meter Needles (center rack x=0.443..0.486, y=0.690..0.714)
+    const vuNeedles = [
+      { cx: ix(0.454), cy: iy(0.713), lvl: clamp(tel.bassSub * 0.9 + tel.kick * 0.4, 0, 1, 0) },
+      { cx: ix(0.476), cy: iy(0.713), lvl: clamp(tel.mid * 0.85 + tel.high * 0.4, 0, 1, 0) }
+    ];
+    vuNeedles.forEach(m => {
+      const ang = -Math.PI * 0.78 + m.lvl * Math.PI * 0.56;
+      const nLen = sh(0.017);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.92)';
+      ctx.lineWidth = Math.max(1.0, sw(0.0012));
+      ctx.beginPath(); ctx.moveTo(m.cx, m.cy); ctx.lineTo(m.cx + Math.cos(ang) * nLen, m.cy + Math.sin(ang) * nLen); ctx.stroke();
     });
 
-    // 3. Drifting Ringed Gas Giant Planet
-    const px = w * 0.54 + Math.sin(t * 0.12) * w * 0.025;
-    const py = h * 0.34 + Math.cos(t * 0.09) * h * 0.015;
-    const pr = Math.min(w, h) * (0.14 + tel.sub * 0.015 * react);
-
-    // Back half of planetary rings
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(-0.28);
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.35 + tel.high * 0.25 * react);
-    ctx.lineWidth = pr * 0.16;
-    ctx.beginPath(); ctx.ellipse(0, 0, pr * 2.25, pr * 0.45, 0, Math.PI, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = hexToRgba(pal.accent, 0.22);
-    ctx.lineWidth = pr * 0.06;
-    ctx.beginPath(); ctx.ellipse(0, 0, pr * 2.6, pr * 0.54, 0, Math.PI, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-
-    // Planet sphere with lit crescent + shadow
-    const pGrad = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.35, pr * 0.1, px, py, pr);
-    pGrad.addColorStop(0, pal.primary || '#7dd3fc');
-    pGrad.addColorStop(0.55, pal.secondary || '#312e81');
-    pGrad.addColorStop(1, '#04050e');
-    ctx.fillStyle = pGrad;
-    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
-
-    // Atmospheric rim glow
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.5 + tel.kick * 0.35 * react);
-    ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
-
-    // Front half of planetary rings
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(-0.28);
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.52 + tel.high * 0.28 * react);
-    ctx.lineWidth = pr * 0.16;
-    ctx.beginPath(); ctx.ellipse(0, 0, pr * 2.25, pr * 0.45, 0, 0, Math.PI); ctx.stroke();
-    ctx.restore();
-
-    // 4. Holographic Audio Ring Projected Above Console
-    const hx = w * 0.25, hy = h * 0.52, hr = Math.min(w, h) * 0.085;
-    ctx.save();
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.65);
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    for (let i = 0; i <= 64; i++) {
-      const a = (i / 64) * Math.PI * 2;
-      const mod = 1.0 + Math.sin(a * 6 + t * 4) * (0.08 + tel.mid * 0.26 * react) + Math.cos(a * 12 - t * 6) * (tel.high * 0.16 * react);
-      const rr = hr * mod + tel.kick * 8 * react;
-      const vx = hx + Math.cos(a) * rr, vy = hy + Math.sin(a) * rr * 0.85;
-      if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
-    }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-
-    // 5. Starship Cabin Viewport Struts & Console Foreground
-    ctx.strokeStyle = '#090d1a';
-    ctx.lineWidth = Math.max(12, w * 0.018);
-    ctx.beginPath();
-    ctx.moveTo(w * 0.16, 0); ctx.lineTo(w * 0.06, h * 0.72);
-    ctx.moveTo(w * 0.84, 0); ctx.lineTo(w * 0.94, h * 0.72);
-    ctx.stroke();
-
-    // Console silhouette + rhythmic blinking LEDs synced to MidiState step
-    const conY = h * 0.71;
-    ctx.fillStyle = '#060914';
-    ctx.beginPath();
-    ctx.moveTo(0, h); ctx.lineTo(0, conY);
-    ctx.lineTo(w * 0.18, conY - h * 0.025);
-    ctx.lineTo(w * 0.82, conY - h * 0.025);
-    ctx.lineTo(w, conY); ctx.lineTo(w, h);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = hexToRgba(pal.primary, 0.4 + tel.sub * 0.3 * react);
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(0, conY); ctx.lineTo(w * 0.18, conY - h * 0.025);
-    ctx.lineTo(w * 0.82, conY - h * 0.025); ctx.lineTo(w, conY);
-    ctx.stroke();
-
-    const ph = MidiState.getPlayhead();
-    for (let i = 0; i < 16; i++) {
-      const lx = w * (0.24 + (i / 15) * 0.52);
-      const ly = conY + h * 0.012;
-      const on = (i === ph.step);
-      ctx.fillStyle = on ? (pal.accent || '#f472b6') : hexToRgba(pal.primary, i % 4 === 0 ? 0.42 : 0.18);
-      ctx.beginPath(); ctx.arc(lx, ly, on ? 4.2 : 2.2, 0, Math.PI * 2); ctx.fill();
+    // 7. Subtle modular synth step LEDs along top edge of synth controller
+    const curStep = MidiState.getPlayhead().step || 0;
+    for (let s = 0; s < 16; s++) {
+      const lx = ix(0.305 + (s / 15) * 0.212);
+      const ly = iy(0.788);
+      const on = curStep === s;
+      const r = sw(on ? 0.006 : 0.0025);
+      const col = on ? (pal.accent || '#fbbf24') : (pal.primary || '#38bdf8');
+      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
+      g.addColorStop(0, hexToRgba(col, on ? 0.95 : 0.22));
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
     }
 
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.42, Math.min(w, h) * 0.3, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, `rgba(2,4,10,${clamp(0.42 + (1 - bright) * 0.35, 0.25, 0.75, 0.42)})`);
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
+    if (bright < 0.99) {
+      ctx.fillStyle = `rgba(2, 4, 10, ${clamp(1 - bright, 0, 0.62, 0.15)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
 
   function renderScene(ctx, w, h, sceneId, t, tel) {
-    if (!ctx) return;
-    const v = state.visual;
-    const speed = clamp(v.speed, 0.2, 2.0, 0.85);
-    const react = clamp(v.reactivity, 0.2, 2.0, 1.0);
-    const bright = clamp(v.maxBrightness, 0.35, 1.0, 0.82);
+    const speed = clamp(state.visual.speed, 0.2, 2.0, 0.85);
+    const react = clamp(state.visual.reactivity, 0.2, 2.0, 1.0);
+    const bright = clamp(state.visual.maxBrightness, 0.35, 1.0, 0.85);
     if (sceneId === 'midnight_drive') {
       renderMidnightDrive(ctx, w, h, t, tel, speed, react, bright);
     } else if (sceneId === 'orbital_cabin') {

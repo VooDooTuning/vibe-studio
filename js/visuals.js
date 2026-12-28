@@ -1,9 +1,9 @@
-import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.11.0';
-import { AudioEngine } from './audio-engine.js?v=2.11.0';
-import { SCENES, SceneEngine } from './scenes.js?v=2.11.0';
+import { clamp, pick, hexToRgb01, PALETTE_PRESETS, state } from './state.js?v=2.12.0';
+import { AudioEngine } from './audio-engine.js?v=2.12.0';
+import { SCENES, SceneEngine } from './scenes.js?v=2.12.0';
 
 // =========================================================================
-// 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + ANIMATED SCENES + 2D FALLBACK (v2.10.0)
+// 6. WEBGL1 / GLSL ES 1.00 VISUAL ENGINE + ANIMATED SCENES + 2D FALLBACK (v2.12.0)
 // =========================================================================
 export const VisualEngine = (() => {
   let hooks = {

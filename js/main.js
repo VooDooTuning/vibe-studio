@@ -1,9 +1,9 @@
-import { AudioEngine } from './audio-engine.js?v=2.11.0';
-import { VisualEngine } from './visuals.js?v=2.11.0';
-import { MidiVisualizer } from './midi-viz.js?v=2.11.0';
-import { AetherRelay } from './relay.js?v=2.11.0';
-import { DawEditor } from './daw-editor.js?v=2.11.0';
-import { Tooltips, UI } from './ui.js?v=2.11.0';
+import { AudioEngine } from './audio-engine.js?v=2.12.0';
+import { VisualEngine } from './visuals.js?v=2.12.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.12.0';
+import { AetherRelay } from './relay.js?v=2.12.0';
+import { DawEditor } from './daw-editor.js?v=2.12.0';
+import { Tooltips, UI } from './ui.js?v=2.12.0';
 
 // =========================================================================
 // 10. CROSS-MODULE HOOKS & BOOT SEQUENCE

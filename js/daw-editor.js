@@ -1,12 +1,12 @@
 import {
   clamp, SCALES, STEM_COLORS, midiToNoteName, state,
   ensureCustomPattern, captureGenerativePattern, captureFullSnapshot
-} from './state.js?v=2.11.0';
-import { AudioEngine } from './audio-engine.js?v=2.11.0';
-import { MidiState } from './midi-viz.js?v=2.11.0';
+} from './state.js?v=2.12.0';
+import { AudioEngine } from './audio-engine.js?v=2.12.0';
+import { MidiState } from './midi-viz.js?v=2.12.0';
 
 // =========================================================================
-// DIY DAW STUDIO — DRUM SEQUENCER, PIANO ROLL, PROBABILITY, RATCHETS & POLYMETER (v2.11.0)
+// DIY DAW STUDIO — DRUM SEQUENCER, PIANO ROLL, PROBABILITY, RATCHETS & POLYMETER (v2.12.0)
 // =========================================================================
 export const DawEditor = (() => {
   let hooks = {

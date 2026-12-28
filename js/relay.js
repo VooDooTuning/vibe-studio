@@ -1,14 +1,14 @@
 import {
   clamp, PRESETS, PROGRESSION_LIST, SCALES, FX_RANGES, VOICE_CATALOG, STEM_KEYS,
   getActiveChords, chordSymbol, generateChaosVibe, validateVibePatch, state, Arrangement
-} from './state.js?v=2.11.0';
-import { AudioEngine } from './audio-engine.js?v=2.11.0';
-import { VisualEngine } from './visuals.js?v=2.11.0';
-import { exportMidiFile } from './midi-export.js?v=2.11.0';
-import { DawEditor } from './daw-editor.js?v=2.11.0';
+} from './state.js?v=2.12.0';
+import { AudioEngine } from './audio-engine.js?v=2.12.0';
+import { VisualEngine } from './visuals.js?v=2.12.0';
+import { exportMidiFile } from './midi-export.js?v=2.12.0';
+import { DawEditor } from './daw-editor.js?v=2.12.0';
 
 // =========================================================================
-// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + GUEST VIEW-ONLY + AGENT API (v2.8.0)
+// CLOUDFLARE RELAY + LIVE REMOTE MCP BRIDGE + GUEST VIEW-ONLY + AGENT API (v2.8.2)
 // =========================================================================
 
 // Live Cloudflare Worker Relay (Zero-Key Cloud AI + Remote MCP Bridge)
@@ -690,7 +690,7 @@ export const AetherRelay = (() => {
   function init() {
     // Expose clean browser-agent API for Claude-in-Chrome / Gemini / Antigravity
     const api = {
-      version: '2.8.0',
+      version: '2.8.2',
       listVoices: () => executeTool('list_voices'),
       getState: () => executeTool('get_session_state'),
       applyVibe: (vibe, opts) => executeTool('apply_vibe', Object.assign({ vibe }, opts || {})),

@@ -1,8 +1,8 @@
-import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, getEuclideanPattern, state, Arrangement } from './state.js?v=2.11.0';
-import { MidiState } from './midi-viz.js?v=2.11.0';
+import { clamp, pick, KEY_NAMES, PALETTE_PRESETS, getActiveChords, chordSymbol, getScaleNotes, getLeadMotif, leadNoteForCell, midiToNoteName, getEuclideanPattern, state, Arrangement } from './state.js?v=2.12.0';
+import { MidiState } from './midi-viz.js?v=2.12.0';
 
 // =========================================================================
-// 4. WEB AUDIO ENGINE v2.11.0 (9 STEMS, SECTION FX, FADES, EUCLIDEAN, RECORDER)
+// 4. WEB AUDIO ENGINE v2.12.0 (9 STEMS, VOICE PACK 2, SECTION FX, FADES, EUCLIDEAN, RECORDER)
 // =========================================================================
 export const AudioEngine = (() => {
   let hooks = {
@@ -31,7 +31,7 @@ export const AudioEngine = (() => {
   let clockMode = 'idle', activeSchedulers = 0;
   let nextNoteTime = 0, step = 0, barCount = 0, totalSteps = 0, arpIdx = 0, leadIdx = 0, switchId = 0;
   let isTransitioning = false, pendingSwap = null, quantizeTimer = null, safetyTimer = null, swapTimer = null, auditionTimer = null;
-  let kickImpulse = 0, lastPeakDb = -100;
+  let kickImpulse = 0, bassImpulse = 0, lastBassFreq = 55, lastPeakDb = -100;
   const activeVoices = new Set();
   const activeNoise = new Map();
   const activeFades = new Map(); // stem -> { startVol, targetVol, startStep, totalSteps, unmute, muteAtZero }
@@ -624,6 +624,8 @@ export const AudioEngine = (() => {
     else if (av === 'underwaterSonar') syncNoiseChannel('atmo', aLvl * 0.85, 'bandpass', 320, 6.0, 0.25, 120);
     else if (av === 'spaceshipHum') syncNoiseChannel('atmo', aLvl, 'lowpass', 150, 1.4, 0.07, 45);
     else if (av === 'forestFloor') syncNoiseChannel('atmo', aLvl * 0.9, 'bandpass', 850, 0.7, 0.13, 260);
+    else if (av === 'fireplace') syncNoiseChannel('atmo', aLvl * 0.78, 'lowpass', 380, 0.9, 0.22, 130);
+    else if (av === 'oceanSurf') syncNoiseChannel('atmo', aLvl * 0.92, 'lowpass', 460, 0.65, 0.085, 290);
     else syncNoiseChannel('atmo', aLvl, 'bandpass', 680, 2.5, 0.14, 380);
   }
 
@@ -954,6 +956,20 @@ export const AudioEngine = (() => {
       o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
       return;
     }
+    if (voice === 'fmBass') {
+      // Classic 90s DX7 FM house / garage / synthwave punch bass
+      const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain();
+      car.type = 'sine'; mod.type = 'sine';
+      car.frequency.setValueAtTime(f0, t); mod.frequency.setValueAtTime(f0 * 2.0, t);
+      mg.gain.setValueAtTime(f0 * 3.8, t); mg.gain.exponentialRampToValueAtTime(Math.max(12, f0 * 0.35), t + Math.min(0.14, d * 0.7));
+      f.frequency.setValueAtTime(2200, t); f.frequency.exponentialRampToValueAtTime(340, t + Math.min(0.24, d));
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.36), t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.06, d)); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
+      mod.connect(mg); mg.connect(car.frequency); car.connect(f); f.connect(g); g.connect(bus.synthBus);
+      const v = trackVoice(() => { car.stop(); mod.stop(); });
+      car.start(t); mod.start(t); car.stop(t + d + 0.03); mod.stop(t + d + 0.03);
+      car.onended = () => { untrackVoice(v); car.disconnect(); mod.disconnect(); mg.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
     if (voice === 'uprightBass') {
       const o = ctx.createOscillator(), o2 = ctx.createOscillator();
       o.type = 'triangle'; o2.type = 'sine';
@@ -1212,6 +1228,63 @@ export const AudioEngine = (() => {
     const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const d = Math.max(dur, 0.06), f0 = midiToFreq(midi);
     if (voice === 'glassArp') { playFMBell(midi, t, d * 1.4, 'glassMarimba', vol * 0.85); return; }
+    if (voice === 'chipArp') {
+      // Classic 8-bit NES/GameBoy rapid pulse arpeggio
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.setValueAtTime(f0 * 1.25, t + d * 0.33);
+      o.frequency.setValueAtTime(f0 * 1.5, t + d * 0.66);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.11, t + 0.004); g.gain.linearRampToValueAtTime(0.0, t + d * 0.95);
+      o.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + d + 0.02);
+      o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'kotoArp') {
+      // Plucked eastern koto / pentatonic string arp
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'sawtooth'; o2.type = 'triangle';
+      o.frequency.setValueAtTime(f0 * 1.03, t); o.frequency.exponentialRampToValueAtTime(f0, t + 0.018);
+      o2.frequency.setValueAtTime(f0 * 2.0, t);
+      f.type = 'bandpass'; f.Q.value = 2.4; f.frequency.setValueAtTime(Math.min(4800, f0 * 5.2), t); f.frequency.exponentialRampToValueAtTime(Math.max(420, f0 * 1.6), t + d * 1.2);
+      const dd = d * 1.35;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.19), t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
+      o.connect(f); o2.connect(f); f.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => { o.stop(); o2.stop(); });
+      o.start(t); o2.start(t); o.stop(t + dd + 0.03); o2.stop(t + dd + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); o2.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'lofiKeysArp') {
+      // Soft dusty muted Rhodes electric-piano arpeggio
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), g2 = ctx.createGain();
+      o.type = 'triangle'; o2.type = 'sine';
+      o.frequency.setValueAtTime(f0, t); o2.frequency.setValueAtTime(f0 * 3.0, t);
+      g2.gain.value = 0.14;
+      f.type = 'lowpass'; f.frequency.setValueAtTime(1650, t); f.frequency.exponentialRampToValueAtTime(520, t + d * 1.4);
+      const dd = d * 1.45;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.16), t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dd); g.gain.linearRampToValueAtTime(0.0, t + dd + 0.02);
+      o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => { o.stop(); o2.stop(); });
+      o.start(t); o2.start(t); o.stop(t + dd + 0.03); o2.stop(t + dd + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); o2.disconnect(); g2.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'dubPingArp') {
+      // Resonant dub-techno filtered ping sequence
+      const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t);
+      f.type = 'bandpass'; f.Q.value = 9.5;
+      f.frequency.setValueAtTime(Math.min(4200, f0 * 6.0), t); f.frequency.exponentialRampToValueAtTime(Math.max(240, f0 * 1.2), t + d * 0.9);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.22), t + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.02);
+      o.connect(f); f.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + d + 0.03);
+      o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
     if (voice === 'harpGliss') {
       const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), g2 = ctx.createGain();
       o.type = 'triangle'; o2.type = 'sine';
@@ -1241,13 +1314,54 @@ export const AudioEngine = (() => {
   function playFMBell(midi, t, dur, voice, vol) {
     const bus = trackBus; if (!bus || !(vol > 0.001)) return;
     const cf = midiToFreq(midi), d = Math.max(dur, 0.12);
-    const ratio = voice === 'tubularBell' ? 1.414 : (voice === 'cyberChime' ? 5.0 : (voice === 'glassMarimba' ? 3.5 : (voice === 'musicBox' ? 2.75 : (voice === 'vibraphone' ? 3.9 : 2.0))));
-    const modIdx = voice === 'tubularBell' ? 340 : (voice === 'kalimba' ? 130 : (voice === 'musicBox' ? 180 : (voice === 'vibraphone' ? 95 : 240)));
+    if (voice === 'handpan') {
+      // Warm resonant steel handpan / tongue drum (fundamental + octave + fifth overtone)
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator();
+      const g = ctx.createGain(), g2 = ctx.createGain(), g3 = ctx.createGain(), f = ctx.createBiquadFilter();
+      const fBase = midiToFreq(Math.min(midi, 76));
+      o1.type = 'sine'; o2.type = 'sine'; o3.type = 'triangle';
+      o1.frequency.setValueAtTime(fBase, t); o2.frequency.setValueAtTime(fBase * 2.0, t); o3.frequency.setValueAtTime(fBase * 2.996, t);
+      g2.gain.value = 0.34; g3.gain.value = 0.16;
+      f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(680, t + d);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.22), t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + d); g.gain.linearRampToValueAtTime(0.0, t + d + 0.03);
+      o1.connect(f); o2.connect(g2); g2.connect(f); o3.connect(g3); g3.connect(f); f.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => { o1.stop(); o2.stop(); o3.stop(); });
+      o1.start(t); o2.start(t); o3.start(t); o1.stop(t + d + 0.04); o2.stop(t + d + 0.04); o3.stop(t + d + 0.04);
+      o1.onended = () => { untrackVoice(v); o1.disconnect(); o2.disconnect(); o3.disconnect(); g2.disconnect(); g3.disconnect(); f.disconnect(); g.disconnect(); };
+      return;
+    }
+    if (voice === 'windChime') {
+      // Shimmering 3-note ambient wind chime cluster
+      [1, 1.189, 1.498].forEach((mul, idx) => {
+        const st = t + idx * 0.055;
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(Math.min(5800, cf * mul * 1.5), st);
+        g.gain.setValueAtTime(0.0, st); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.085), st + 0.008); g.gain.exponentialRampToValueAtTime(0.001, st + d * 0.85); g.gain.linearRampToValueAtTime(0.0, st + d * 0.9);
+        o.connect(g); g.connect(bus.autoPanBus);
+        const v = trackVoice(() => o.stop());
+        o.start(st); o.stop(st + d);
+        o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+      });
+      return;
+    }
+    const ratio = voice === 'tubularBell' ? 1.414
+      : (voice === 'cyberChime' ? 5.0
+        : (voice === 'glassMarimba' ? 3.5
+          : (voice === 'musicBox' ? 2.75
+            : (voice === 'vibraphone' ? 3.9
+              : (voice === 'chipBell' ? 4.0
+                : (voice === 'celesta' ? 3.0 : 2.0))))));
+    const modIdx = voice === 'tubularBell' ? 340
+      : (voice === 'kalimba' ? 130
+        : (voice === 'musicBox' ? 180
+          : (voice === 'vibraphone' ? 95
+            : (voice === 'chipBell' ? 290
+              : (voice === 'celesta' ? 110 : 240)))));
     const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
-    car.type = 'sine'; mod.type = 'sine'; car.frequency.setValueAtTime(cf, t); mod.frequency.setValueAtTime(cf * ratio, t);
-    if (voice === 'musicBox') car.detune.value = (Math.random() - 0.5) * 14;
+    car.type = voice === 'chipBell' ? 'square' : 'sine'; mod.type = 'sine'; car.frequency.setValueAtTime(cf, t); mod.frequency.setValueAtTime(cf * ratio, t);
+    if (voice === 'musicBox' || voice === 'celesta') car.detune.value = (Math.random() - 0.5) * 12;
     mg.gain.setValueAtTime(modIdx, t); mg.gain.exponentialRampToValueAtTime(1.0, t + d * 0.65);
-    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * 0.15), t + 0.008);
+    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(Math.max(0.0015, vol * (voice === 'chipBell' ? 0.11 : 0.15)), t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.04, d - 0.02)); g.gain.linearRampToValueAtTime(0.0, t + d);
     mod.connect(mg); mg.connect(car.frequency); car.connect(g); g.connect(bus.autoPanBus);
     const v = trackVoice(() => { car.stop(); mod.stop(); });
@@ -1269,6 +1383,34 @@ export const AudioEngine = (() => {
       const vA = (barCount % 2 === 0) ? 1 : 4; // Eh->Ah ("Hey!") or Oo->Oh ("Ooh!")
       const vB = (barCount % 2 === 0) ? 0 : 3;
       playFormantVoice(m, t, Math.min(dur, 0.22), vol * 1.15, vA, vB, 1.5, bus.synthBus);
+      return;
+    }
+    if (voice === 'angelicAhh') {
+      // Bright euphoric high-register angelic choir pad
+      notes.slice(0, 3).forEach((m, idx) => {
+        playFormantVoice(m + 12, t, Math.max(dur, 0.45), vol * 0.68, 0, 2, 0.4, bus.autoPanBus);
+      });
+      return;
+    }
+    if (voice === 'vocoderChords') {
+      // Harmonized Daft Punk / synthwave robotic vocoder chord stabs
+      const d = Math.min(Math.max(dur, 0.16), 0.48);
+      const bands = [380, 920, 1850, 3100];
+      const amp = (vol * 0.095) / Math.sqrt(Math.min(notes.length, 3));
+      notes.slice(0, 3).forEach((m, idx) => {
+        const src = ctx.createOscillator(), g = ctx.createGain();
+        src.type = 'sawtooth'; src.frequency.setValueAtTime(midiToFreq(m), t); src.detune.value = (idx - 1) * 5;
+        const bps = bands.map(bf => {
+          const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(bf, t);
+          bp.frequency.linearRampToValueAtTime(bf * 1.18, t + d); bp.Q.value = 11.0;
+          src.connect(bp); bp.connect(g); return bp;
+        });
+        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(amp, t + 0.012); g.gain.linearRampToValueAtTime(0.0, t + d);
+        g.connect(bus.autoPanBus);
+        const v = trackVoice(() => src.stop());
+        src.start(t); src.stop(t + d + 0.03);
+        src.onended = () => { untrackVoice(v); src.disconnect(); g.disconnect(); bps.forEach(b => b.disconnect()); };
+      });
       return;
     }
     if (voice === 'formantChoir') {
@@ -1301,7 +1443,98 @@ export const AudioEngine = (() => {
 
   function playPerc(t, st, voice, vol, arr, forceHit) {
     const bus = trackBus; if (!bus) return null;
-    if (voice === 'phonkCowbell') {
+    if (voice === 'bongoSync') {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      const hi = (st % 4 === 2 || st % 4 === 3);
+      const base = hi ? 360 : 245;
+      o.type = 'sine'; o.frequency.setValueAtTime(base * 1.55, t); o.frequency.exponentialRampToValueAtTime(base, t + 0.045);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.25, t + 0.004); g.gain.linearRampToValueAtTime(0.0, t + 0.105);
+      o.connect(g); g.connect(bus.drumBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + 0.12);
+      o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+      return { midi: hi ? 60 : 61, drumType: 'perc', label: 'BNGO' };
+    } else if (voice === 'woodblock') {
+      const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      const base = (st % 4 === 0 || st % 8 === 6) ? 740 : 960;
+      o.type = 'triangle'; o.frequency.setValueAtTime(base, t);
+      f.type = 'bandpass'; f.frequency.value = base * 1.4; f.Q.value = 5.0;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.28, t + 0.003); g.gain.linearRampToValueAtTime(0.0, t + 0.055);
+      o.connect(f); f.connect(g); g.connect(bus.drumBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + 0.07);
+      o.onended = () => { untrackVoice(v); o.disconnect(); f.disconnect(); g.disconnect(); };
+      return { midi: 76, drumType: 'perc', label: 'WBLK' };
+    } else if (voice === 'fingerSnap') {
+      if (forceHit || st === 4 || st === 12 || st === 14) {
+        const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.setValueAtTime(2150, t); f.Q.value = 2.8;
+        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.26, t + 0.004); g.gain.linearRampToValueAtTime(0.0, t + 0.048);
+        src.connect(f); f.connect(g); g.connect(bus.drumBus);
+        const v = trackVoice(() => src.stop());
+        src.start(t); src.stop(t + 0.06);
+        src.onended = () => { untrackVoice(v); src.disconnect(); f.disconnect(); g.disconnect(); };
+        return { midi: 39, drumType: 'perc', label: 'SNAP' };
+      }
+      return null;
+    } else if (voice === 'tambourine') {
+      if (forceHit || st % 2 === 1 || st === 4 || st === 12) {
+        const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 6800; f.Q.value = 1.6;
+        const durT = (st === 4 || st === 12) ? 0.14 : 0.065;
+        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.17, t + 0.005); g.gain.linearRampToValueAtTime(0.0, t + durT);
+        src.connect(f); f.connect(g); g.connect(bus.autoPanBus);
+        const v = trackVoice(() => src.stop());
+        src.start(t); src.stop(t + durT + 0.02);
+        src.onended = () => { untrackVoice(v); src.disconnect(); f.disconnect(); g.disconnect(); };
+        return { midi: 54, drumType: 'perc', label: 'TAMB' };
+      }
+      return null;
+    } else if (voice === 'tablaTap') {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      const base = (st % 4 === 0) ? 148 : ((st % 3 === 0) ? 295 : 220);
+      o.type = 'sine'; o.frequency.setValueAtTime(base * 1.32, t); o.frequency.exponentialRampToValueAtTime(base, t + 0.055);
+      o.frequency.linearRampToValueAtTime(base * 1.08, t + 0.15);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.27, t + 0.005); g.gain.linearRampToValueAtTime(0.0, t + 0.18);
+      o.connect(g); g.connect(bus.drumBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + 0.2);
+      o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+      return { midi: 62, drumType: 'perc', label: 'TBLA' };
+    } else if (voice === 'tapeClick') {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(1180 + (st % 3) * 260, t); o.frequency.exponentialRampToValueAtTime(240, t + 0.018);
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.18, t + 0.002); g.gain.linearRampToValueAtTime(0.0, t + 0.028);
+      o.connect(g); g.connect(bus.autoPanBus);
+      const v = trackVoice(() => o.stop());
+      o.start(t); o.stop(t + 0.04);
+      o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+      return { midi: 37, drumType: 'perc', label: 'TCLK' };
+    } else if (voice === 'laserZap') {
+      if (forceHit || st === 6 || st === 14 || st === 0) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(160, t + 0.14);
+        g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.16, t + 0.004); g.gain.linearRampToValueAtTime(0.0, t + 0.15);
+        o.connect(g); g.connect(bus.autoPanBus);
+        const v = trackVoice(() => o.stop());
+        o.start(t); o.stop(t + 0.17);
+        o.onended = () => { untrackVoice(v); o.disconnect(); g.disconnect(); };
+        return { midi: 81, drumType: 'perc', label: 'ZAP!' };
+      }
+      return null;
+    } else if (voice === 'metalPipe') {
+      const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      const base = (st % 4 === 0) ? 310 : 445;
+      car.type = 'sine'; mod.type = 'square'; car.frequency.setValueAtTime(base, t); mod.frequency.setValueAtTime(base * 2.41, t);
+      mg.gain.setValueAtTime(420, t); mg.gain.exponentialRampToValueAtTime(15, t + 0.22);
+      f.type = 'bandpass'; f.frequency.value = 1350; f.Q.value = 3.2;
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(vol * 0.20, t + 0.004); g.gain.linearRampToValueAtTime(0.0, t + 0.24);
+      mod.connect(mg); mg.connect(car.frequency); car.connect(f); f.connect(g); g.connect(bus.drumBus);
+      const v = trackVoice(() => { car.stop(); mod.stop(); });
+      car.start(t); mod.start(t); car.stop(t + 0.26); mod.stop(t + 0.26);
+      car.onended = () => { untrackVoice(v); car.disconnect(); mod.disconnect(); mg.disconnect(); f.disconnect(); g.disconnect(); };
+      return { midi: 53, drumType: 'perc', label: 'PIPE' };
+    } else if (voice === 'phonkCowbell') {
       const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       const pitch = [1, 1, 1.12, 0.89][st % 4];
       o1.type = 'square'; o2.type = 'square'; o1.frequency.setValueAtTime(540 * pitch, t); o2.frequency.setValueAtTime(800 * pitch, t);
@@ -1439,9 +1672,10 @@ export const AudioEngine = (() => {
       playCrash(t, vol * 0.8);
       return { midi: 49, vizType: 'perc', label: 'CRSH' };
     }
-    const pVoice = dt === 'cowbell' ? 'phonkCowbell' : (state.perc.voice || 'phonkCowbell');
-    playPerc(t, st || 0, pVoice, vol, Arrangement.getCurrent());
-    return { midi: midi || 56, vizType: dt === 'cowbell' ? 'cowbell' : 'perc', label: dt === 'cowbell' ? 'CWBL' : 'PERC' };
+    // Respect the selected perc voice on the DAW PERC lane instead of hardcoding phonkCowbell (v2.12.0)
+    const pVoice = state.perc.voice || 'shakerRim';
+    const hit = playPerc(t, st || 0, pVoice, vol, Arrangement.getCurrent(), true);
+    return { midi: (hit && hit.midi) || midi || 56, vizType: (hit && hit.drumType) || 'perc', label: (hit && hit.label) || 'PERC' };
   }
 
   function runCustomPatternStep(stem, st, t, stepDur) {
@@ -1629,6 +1863,11 @@ export const AudioEngine = (() => {
           playChoir([n], t, stepDur * 2.2, 'vocalChops', cVol);
           MidiState.record('choir', n, cVol, t, stepDur * 2, st, barCount, null, midiToNoteName(n));
         }
+      } else if (cv === 'vocoderChords') {
+        if (st === 0 || st === 6 || st === 10 || st === 14) {
+          playChoir(chord, t, stepDur * 2.4, 'vocoderChords', cVol);
+          chord.slice(0, 3).forEach(m => MidiState.record('choir', m, cVol, t, stepDur * 2.2, st, barCount, null, chordName));
+        }
       } else if (st === 0) {
         playChoir(chord, t, stepDur * 15.5, cv, cVol);
         MidiState.record('choir', chord[0] + 12, cVol, t, stepDur * 14, st, barCount, null, chordName);
@@ -1776,39 +2015,24 @@ export const AudioEngine = (() => {
       const root = chord[0] - 12;
       const bv = state.bass.voice;
       const bVol = getStemVol('bass');
+      const trigBass = (n, dSteps) => {
+        playBass(n, t, stepDur * dSteps, bv, bVol);
+        bassImpulse = Math.max(bassImpulse, clamp(bVol, 0.2, 1, 0.7));
+        lastBassFreq = midiToFreq(n);
+        MidiState.record('bass', n, bVol, t, stepDur * (dSteps * 0.95), st, barCount, null, midiToNoteName(n));
+      };
       if (bv === 'offbeatEDM') {
-        if (st % 4 === 2 || st === 0) {
-          const n = root + ((st === 6 || st === 14) ? 12 : 0);
-          playBass(n, t, stepDur * 1.75, bv, bVol);
-          MidiState.record('bass', n, bVol, t, stepDur * 1.7, st, barCount, null, midiToNoteName(n));
-        }
+        if (st % 4 === 2 || st === 0) trigBass(root + ((st === 6 || st === 14) ? 12 : 0), 1.75);
       } else if (bv === 'rollingTrance') {
-        if (st % 4 !== 0) {
-          const n = root + (st === 15 ? 12 : 0);
-          playBass(n, t, stepDur * 0.92, bv, bVol);
-          MidiState.record('bass', n, bVol, t, stepDur * 0.9, st, barCount, null, midiToNoteName(n));
-        }
+        if (st % 4 !== 0) trigBass(root + (st === 15 ? 12 : 0), 0.92);
       } else if (bv === 'acid303' || bv === 'synthwavePluck') {
-        if (st % 2 === 0) {
-          const n = root + (st % 4 === 2 ? 12 : 0);
-          playBass(n, t, stepDur * 1.6, bv, bVol);
-          MidiState.record('bass', n, bVol, t, stepDur * 1.6, st, barCount, null, midiToNoteName(n));
-        }
-      } else if (bv === 'slapBass') {
-        if (st === 0 || st === 3 || st === 6 || st === 10 || st === 12) {
-          const n = root + ((st === 6 || st === 12) ? 12 : 0);
-          playBass(n, t, stepDur * 1.4, bv, bVol);
-          MidiState.record('bass', n, bVol, t, stepDur * 1.3, st, barCount, null, midiToNoteName(n));
-        }
+        if (st % 2 === 0) trigBass(root + (st % 4 === 2 ? 12 : 0), 1.6);
+      } else if (bv === 'slapBass' || bv === 'fmBass') {
+        if (st === 0 || st === 3 || st === 6 || st === 10 || st === 12) trigBass(root + ((st === 6 || st === 12) ? 12 : 0), 1.45);
       } else if (bv === 'uprightBass') {
-        if (st % 4 === 0) {
-          const n = root + (st === 4 ? 7 : (st === 8 ? 12 : (st === 12 ? 7 : 0)));
-          playBass(n, t, stepDur * 3.4, bv, bVol);
-          MidiState.record('bass', n, bVol, t, stepDur * 3.2, st, barCount, null, midiToNoteName(n));
-        }
+        if (st % 4 === 0) trigBass(root + (st === 4 ? 7 : (st === 8 ? 12 : (st === 12 ? 7 : 0))), 3.4);
       } else if (st === 0 || st === 10 || (bv === 'neuroGrowl' && st === 6) || (state.drums.voice === 'trapFuture' && barCount % 2 === 1 && st === 6)) {
-        playBass(root, t, stepDur * 5.2, bv, bVol);
-        MidiState.record('bass', root, bVol, t, stepDur * 5.0, st, barCount, null, midiToNoteName(root));
+        trigBass(root, 5.2);
       }
     }
 
@@ -2080,9 +2304,10 @@ export const AudioEngine = (() => {
 
   function getTelemetry() {
     kickImpulse *= 0.88;
+    bassImpulse *= 0.92;
     if (!analyser || !isPlaying) {
       lastPeakDb = -100;
-      return { sub: 0, mid: 0, high: 0, energy: 0, kick: kickImpulse };
+      return { sub: 0, bassSub: 0, bassFreq: lastBassFreq, mid: 0, high: 0, energy: 0, kick: kickImpulse, bassHit: bassImpulse };
     }
     analyser.getByteFrequencyData(freqData);
     analyser.getByteTimeDomainData(timeData);
@@ -2092,12 +2317,15 @@ export const AudioEngine = (() => {
       if (v > peak) peak = v;
     }
     lastPeakDb = peak > 0.00001 ? 20 * Math.log10(peak) : -100;
-    let sub = 0, mid = 0, high = 0;
+    let sub = 0, lowHz = 0, mid = 0, high = 0;
+    for (let i = 0; i < 3; i++) lowHz += freqData[i]; // Strictly ~20-260 Hz low-bass bins
     for (let i = 0; i < 6; i++) sub += freqData[i];
     for (let i = 6; i < 28; i++) mid += freqData[i];
     for (let i = 28; i < 80; i++) high += freqData[i];
+    lowHz /= 765;
     sub /= 1530; mid /= 5610; high /= 13260;
-    return { sub, mid, high, energy: sub * 0.5 + mid * 0.35 + high * 0.15, kick: kickImpulse };
+    const bassSub = clamp(lowHz * 0.72 + bassImpulse * 0.28, 0, 1, 0);
+    return { sub, bassSub, bassFreq: lastBassFreq, mid, high, energy: sub * 0.5 + mid * 0.35 + high * 0.15, kick: kickImpulse, bassHit: bassImpulse };
   }
 
   function getDiagnostics() {

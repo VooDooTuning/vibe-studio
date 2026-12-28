@@ -4,6 +4,27 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-28, by Neon (Antigravity), v2.12.0 + Worker v2.8.2
+
+19. **v2.12.0 + Worker v2.8.2 — Voice Pack 2 (+21 Voices), Painted Animated Sets + MIDI-Lit Keys & Low-Hz Bass Scope, and Curated 10-Preset Overhaul (deployed Pages + Worker v2.8.2):**
+    - **Voice Pack 2 (+21 voices across 6 stems) + `phonkCowbell` Bias Fix (`js/audio-engine.js`, `js/state.js`, `js/ui.js`, `js/midi-export.js`, `js/ai-providers.js`, `worker/src/index.js`):**
+      - `perc` (+8 → 16): `bongoSync`, `woodblock`, `fingerSnap`, `tambourine`, `tablaTap`, `tapeClick`, `laserZap`, `metalPipe`. Fixed DAW `PERC` lane in `triggerCustomDrumHit` to honor `state.perc.voice || 'shakerRim'` instead of hardcoding `phonkCowbell`; moved `phonkCowbell` to the end of AI prompt enums with explicit phonk/drift-only guidance.
+      - `arp` (+4 → 10): `chipArp`, `kotoArp`, `lofiKeysArp`, `dubPingArp`.
+      - `bells` (+4 → 10): `handpan`, `chipBell`, `celesta`, `windChime`.
+      - `choir` (+2 → 10): `angelicAhh`, `vocoderChords`.
+      - `atmo` (+2 → 9): `fireplace`, `oceanSurf` (strictly on-demand zero-hiss; `Noise Bufs: 0` at idle/pause/0% preserved).
+      - `bass` (+1 → 15): `fmBass`.
+      - Full coverage in `VOICE_CATALOG` (`list_voices` MCP tool), `validateVibePatch`, `generateChaosVibe`, `captureGenerativePattern`, `.mid` GM export, Mixer dropdowns, and AI prompts.
+    - **Animated Sets Visual Overhaul (`js/scenes.js`, `js/audio-engine.js`, `assets/midnight-drive.jpg`, `assets/orbital-cabin.jpg`):**
+      - **`lofi_room` (Lo-Fi Synth Room):** Desk synth keyboard keys now light up in perspective driven by actual live `MidiState.events` pitches (`getLiveMidiKeys` + `drawPerspectiveMidiKeys`, colored by stem). Back-of-desk CRT oscilloscope (`drawLowHzBassScope`) retuned strictly to low-Hz bass/kick energy (`AudioEngine.getTelemetry().bassSub` / `bassFreq` / `bassHit`, 20–260 Hz).
+      - **`midnight_drive` (Midnight Highway Drift):** Replaced basic procedural cockpit with original 16:9 retro-anime painted illustration (`assets/midnight-drive.jpg`, 1344×756, 129 KB) + clipped windshield scrolling synthwave sun/highway/streetlamps/rain, live digital speedometer/RPM cluster, and 16-band center-console stereo EQ.
+      - **`orbital_cabin` (Orbital Synth Cabin):** Replaced basic procedural viewport with original 16:9 painted space studio illustration (`assets/orbital-cabin.jpg`, 1344×756, 168 KB) + clipped octagonal viewport parallax stars/DROP warp-streaks/aurora/ringed gas giant, MIDI-lit console synth keyboard, low-Hz bass CRT oscilloscope, twin analog VU needles, and 16-step console telemetry LEDs.
+    - **Curated 10-Preset Overhaul (`js/state.js`, `worker/src/index.js`):**
+      - Preserved **`Telemetry Lullaby`** (`liquid_jungle`) and **`Playing Muse`** (`polyphia_tribute`) 100% untouched verbatim per Will's instructions.
+      - Updated **`Midnight Lo-Fi`** (`midnight_lofi`) lightly with Voice Pack 2 (`lofiKeysArp`, `tapeClick`, `fireplace`) while keeping its cozy late-night vibe & `lofi_room` set.
+      - Replaced the remaining 7 slots with genre-spanning showcases using Voice Pack 2, named progressions, live `kickMap`/`rateMap`, Option B `BREAKDOWN` `kickMap`, Euclidean rhythms, `breathe` LFOs, `sectionFX`, and all 3 painted Animated Sets: `neon_outrun` (Synthwave / `midnight_drive`), `skyline_edm` (Festival EDM), `concrete_rap` (90s Boom-Bap Rap), `obsidian_darktrap` (Dark Trap / Phonk), `berlin_bunker` (Berlin Acid Techno), `velvet_dnb` (Liquid DnB / `midnight_drive`), and `orbital_ambient` (Drumless Space Ambient / `orbital_cabin`).
+    - **Gemini `v1/interactions` Free-Tier API (shipped in Worker `v2.8.1` → `v2.8.2`):** Worker & BYOK Gemini calls use `POST /v1/interactions` (`Api-Revision: 2026-05-20`, `store: false`, `thinking_level: "minimal"`, waterfall `gemini-helium` → `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → Workers AI) backed by Will's dedicated Free Tier `GEMINI_API_KEY` secret. All `?v=2.12.0` module imports and version badges bumped uniformly and pushed together; Worker deployed as `v2.8.2` preserving all 6 bindings.
+
 ## Done — 2026-12-28, by Neon (Antigravity), v2.11.0 + Worker v2.8.0
 
 18. **v2.11.0 + Worker v2.8.0 — Full Producer Brief (9/9 Items) + Gemini Helium Waterfall & Image-to-Vibe (deployed Pages + Worker v2.8.0):**

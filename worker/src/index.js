@@ -3,33 +3,34 @@
 // Free-tier eligible: Workers AI + SQLite-backed Durable Objects
 // =========================================================================
 
-const SYSTEM_PROMPT = `You are VibeStudio v2.11.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
+const SYSTEM_PROMPT = `You are VibeStudio v2.12.0 AI Conductor. Return ONLY valid JSON (no markdown, no explanation) matching:
 {"vibeName":"short title","conductorNote":"1-line note","bpm":40-300,"keyRoot":0-11,"scale":"minor"|"dorian"|"phrygian"|"harmonic_minor"|"melodic_minor"|"lydian"|"mixolydian"|"pentatonic"|"major","progression":"auto"|"anthemic_minor"|"melodic_house"|"emotional_edm"|"berlin_hypnotic"|"festival_drop"|"future_lift"|"andalusian"|"progressive_afterlife"|"euphoric_uplift"|"dark_acid"|"deep_liquid"|"synthwave_drive","swing":0-0.25,
 "drums":{"voice":"lofi"|"techno909"|"festivalEDM"|"berlinRumble"|"melodicHouse"|"trapFuture"|"phonk"|"dnbBreak"|"industrial"|"ukGarage"|"metalKit"|"breakcore"|"boomBap"|"brushKit"|"dembowKit","vol":0-1,"mute":false},
-"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass","vol":0-1,"mute":false},
+"bass":{"voice":"sub808"|"reese"|"offbeatEDM"|"rollingTrance"|"acid303"|"neuroGrowl"|"synthwavePluck"|"clippedPhonk808"|"djentBass"|"slapBass"|"slide808"|"pureSub"|"wobbleBass"|"uprightBass"|"fmBass","vol":0-1,"mute":false},
 "chords":{"voice":"rhodes"|"supersaw"|"tranceGate"|"futureSwell"|"darkDrone"|"dubStab"|"houseOrgan"|"tapeBrass"|"grandPiano"|"trancePiano"|"nylonPluck"|"stringSection"|"strumGuitar","vol":0-1,"mute":false},
 "lead":{"voice":"flute"|"talkboxLead"|"acidLead"|"retroSquare"|"karplusPluck"|"chiptune"|"synthGuitar"|"supersawLead"|"saxLead"|"theremin"|"nylonLead"|"grandPiano"|"vocalLead","vol":0-1,"mute":false,"density":0.2-0.85},
-"arp":{"voice":"trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse"|"harpGliss","vol":0-1,"mute":false,"density":0.3-0.85},
-"bells":{"voice":"kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"|"vibraphone","vol":0-1,"mute":false},
-"choir":{"voice":"edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone"|"gregorian"|"formantChoir","vol":0-1,"mute":false},
-"perc":{"voice":"shakerRim"|"phonkCowbell"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit","vol":0-1,"mute":false,"density":0.3-0.8},
-"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor","vol":0,"mute":true},
+"arp":{"voice":"trance16th"|"synthwaveArp"|"acidSeq"|"glassArp"|"cyberPulse"|"harpGliss"|"chipArp"|"kotoArp"|"lofiKeysArp"|"dubPingArp","vol":0-1,"mute":false,"density":0.3-0.85},
+"bells":{"voice":"kalimba"|"cyberChime"|"tubularBell"|"glassMarimba"|"musicBox"|"vibraphone"|"handpan"|"chipBell"|"celesta"|"windChime","vol":0-1,"mute":false},
+"choir":{"voice":"edmVocalChops"|"vocalStabs"|"vocalChops"|"whisperPad"|"darkOoh"|"vocoderDrone"|"gregorian"|"formantChoir"|"angelicAhh"|"vocoderChords","vol":0-1,"mute":false},
+"perc":{"voice":"shakerRim"|"bongoSync"|"woodblock"|"fingerSnap"|"tambourine"|"tablaTap"|"tapeClick"|"glitchClicks"|"tribalConga"|"riserHits"|"taiko"|"orchestraHit"|"scratchHit"|"laserZap"|"metalPipe"|"phonkCowbell","vol":0-1,"mute":false,"density":0.3-0.8},
+"atmo":{"voice":"rain"|"subRumble"|"cyberCity"|"underwaterSonar"|"arcticWind"|"spaceshipHum"|"forestFloor"|"fireplace"|"oceanSurf","vol":0,"mute":true},
 "fx":{"filter":0.3-0.95,"resonance":0-0.6,"reverb":0.2-0.9,"delay":0.1-0.7,"chorus":0-0.8,"phaser":0-0.8,"sidechain":0-0.85,"overdrive":0-0.7,"autoPan":0-0.7,"bitcrush":0-0.4,"vinyl":0,"rain":0},
 "palette":{"primary":"#hex","secondary":"#hex","accent":"#hex","bg":"#05060b"},
-"visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}`;
+"visual":{"mode":"scene"|"procedural"|"world","scene":"lofi_room"|"midnight_drive"|"orbital_cabin","warp":0-5,"generator":0-5,"speed":0.4-1.4,"reactivity":0.7-1.4}}
+Rule: pick perc.voice to match the genre (bongoSync/woodblock/fingerSnap/tambourine/tablaTap/tapeClick/laserZap/metalPipe/etc.) and reserve phonkCowbell strictly for phonk/drift.`;
 
 const VOICE_CATALOG_NOTE =
   'Valid scales: minor|dorian|phrygian|lydian|mixolydian|harmonic_minor|melodic_minor|pentatonic|major. ' +
   'Valid progressions: auto|anthemic_minor|melodic_house|emotional_edm|berlin_hypnotic|festival_drop|future_lift|andalusian|progressive_afterlife|euphoric_uplift|dark_acid|deep_liquid|synthwave_drive (or custom degree array like [0,5,3,4]). ' +
   'Voices by stem — drums: lofi|techno909|festivalEDM|berlinRumble|melodicHouse|trapFuture|phonk|dnbBreak|industrial|ukGarage|metalKit|breakcore|boomBap|brushKit|dembowKit; ' +
-  'bass: sub808|reese|offbeatEDM|rollingTrance|acid303|neuroGrowl|synthwavePluck|clippedPhonk808|djentBass|slapBass|slide808|pureSub|wobbleBass|uprightBass; ' +
+  'bass: sub808|reese|offbeatEDM|rollingTrance|acid303|neuroGrowl|synthwavePluck|clippedPhonk808|djentBass|slapBass|slide808|pureSub|wobbleBass|uprightBass|fmBass; ' +
   'chords: rhodes|supersaw|tranceGate|futureSwell|darkDrone|dubStab|houseOrgan|tapeBrass|grandPiano|trancePiano|nylonPluck|stringSection|strumGuitar; ' +
   'lead: flute|talkboxLead|acidLead|retroSquare|karplusPluck|chiptune|synthGuitar|supersawLead|saxLead|theremin|nylonLead|grandPiano|vocalLead; ' +
-  'arp: trance16th|synthwaveArp|acidSeq|glassArp|cyberPulse|harpGliss; ' +
-  'bells: kalimba|cyberChime|tubularBell|glassMarimba|musicBox|vibraphone; ' +
-  'choir: edmVocalChops|vocalStabs|vocalChops|whisperPad|darkOoh|vocoderDrone|gregorian|formantChoir; ' +
-  'perc: shakerRim|phonkCowbell|glitchClicks|tribalConga|riserHits|taiko|orchestraHit|scratchHit; ' +
-  'atmo: rain|subRumble|cyberCity|underwaterSonar|arcticWind|spaceshipHum|forestFloor (keep vol 0 / muted for clean electronic tracks). ' +
+  'arp: trance16th|synthwaveArp|acidSeq|glassArp|cyberPulse|harpGliss|chipArp|kotoArp|lofiKeysArp|dubPingArp; ' +
+  'bells: kalimba|cyberChime|tubularBell|glassMarimba|musicBox|vibraphone|handpan|chipBell|celesta|windChime; ' +
+  'choir: edmVocalChops|vocalStabs|vocalChops|whisperPad|darkOoh|vocoderDrone|gregorian|formantChoir|angelicAhh|vocoderChords; ' +
+  'perc: shakerRim|bongoSync|woodblock|fingerSnap|tambourine|tablaTap|tapeClick|glitchClicks|tribalConga|riserHits|taiko|orchestraHit|scratchHit|laserZap|metalPipe|phonkCowbell (reserve phonkCowbell for phonk/drift); ' +
+  'atmo: rain|subRumble|cyberCity|underwaterSonar|arcticWind|spaceshipHum|forestFloor|fireplace|oceanSurf (keep vol 0 / muted for clean electronic tracks). ' +
   'Visual worlds: neon_rain|tunnel_pulse|liquid_plasma|cyber_grid|astral_void|fractal_core|deep_chamber. ' +
   'Animated scenes (mode: "scene"): lofi_room|midnight_drive|orbital_cabin.';
 
@@ -61,7 +62,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'load_preset',
-    description: 'Load one of the 10 built-in curated presets by id or name (midnight_lofi, warehouse_techno, dark_phonk, liquid_jungle, acid_dungeon, cybernetic_ambient, ukg_2step, polyphia_tribute, festival_anthem, sub_cathedral). Handles suspended/half-awake tabs immediately and returns applied/scheduled status.',
+    description: 'Load one of the 10 built-in curated presets by id or name (midnight_lofi, liquid_jungle [Telemetry Lullaby], polyphia_tribute [Playing Muse], neon_outrun, skyline_edm, concrete_rap, obsidian_darktrap, berlin_bunker, velvet_dnb, orbital_ambient). Handles suspended/half-awake tabs immediately and returns applied/scheduled status.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -375,7 +376,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.8.1',
+        version: '2.8.2',
         aiEngine: env.GEMINI_API_KEY ? `gemini:${env.GEMINI_MODEL || 'gemini-helium'}` : (env.AI ? 'workers-ai' : 'none'),
         aiWaterfall: waterfall,
         multimodal: Boolean(env.GEMINI_API_KEY),
@@ -465,7 +466,7 @@ export default {
         return jsonResponse({
           protocol: 'mcp-streamable-http',
           server: 'aether-studio-mcp',
-          version: '2.8.1',
+          version: '2.8.2',
           room,
           endpoint: `${url.origin}/mcp?room=${room}`,
           tools: MCP_TOOLS.map(t => t.name)
@@ -604,7 +605,7 @@ export class AetherRoom {
           result: {
             protocolVersion: '2025-03-26',
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'aether-studio-mcp', version: '2.8.0' },
+            serverInfo: { name: 'aether-studio-mcp', version: '2.8.2' },
             instructions: 'You are connected to a live VibeStudio browser synthesizer. Call list_voices to inspect exact voice IDs and capabilities, and get_session_state to inspect the current vibe. All mutation tools (apply_vibe, set_stem, fade_stem, set_fx, set_visuals, load_preset) validate atomically and return a per-field appliedFields/rejected report — zero silent no-ops. For bar-quantized swaps while playing, check scheduled:"next_bar" (or pass immediate:true).'
           }
         }, 200);

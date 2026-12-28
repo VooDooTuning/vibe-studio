@@ -1,4 +1,4 @@
-import { clamp, KEY_NAMES, getActiveChords, getScaleNotes, getLeadMotif, leadNoteForCell, getEuclideanPattern, state } from './state.js?v=2.11.0';
+import { clamp, KEY_NAMES, getActiveChords, getScaleNotes, getLeadMotif, leadNoteForCell, getEuclideanPattern, state } from './state.js?v=2.12.0';
 
 // =========================================================================
 // SMF TYPE 1 (480 TPQ) ZERO-DEPENDENCY MULTI-TRACK .MID EXPORTER (v2.5.1)
@@ -100,6 +100,7 @@ function stemProgram(stem, voice) {
     if (voice === 'uprightBass') return 32; // Acoustic Bass
     if (voice === 'djentBass') return 34;   // Electric Bass (pick)
     if (voice === 'slapBass') return 36;    // Slap Bass 1
+    if (voice === 'fmBass') return 39;      // Synth Bass 2 (DX7 FM)
     return 38; // Synth Bass 1
   }
   if (stem === 'chords') {
@@ -128,22 +129,29 @@ function stemProgram(stem, voice) {
   }
   if (stem === 'arp') {
     if (voice === 'harpGliss') return 46;   // Orchestral Harp
+    if (voice === 'kotoArp') return 107;    // Koto
+    if (voice === 'lofiKeysArp') return 4;  // Rhodes EP
     if (voice === 'glassArp') return 98;
-    if (voice === 'cyberPulse') return 80;
+    if (voice === 'cyberPulse' || voice === 'chipArp') return 80;
     return 81;
   }
   if (stem === 'bells') {
     if (voice === 'vibraphone') return 11;  // Vibraphone
     if (voice === 'kalimba') return 108;
+    if (voice === 'handpan') return 114;    // Steel Drums / Handpan
+    if (voice === 'celesta') return 8;      // Celesta
     if (voice === 'tubularBell') return 14;
     if (voice === 'glassMarimba') return 12;
     if (voice === 'musicBox') return 10;
+    if (voice === 'windChime') return 112;  // Tinkle Bell
+    if (voice === 'chipBell') return 80;
     return 98;
   }
   if (stem === 'choir') {
     if (voice === 'whisperPad') return 91;
-    if (voice === 'vocoderDrone') return 54;
-    return 52; // Choir Aahs (covers gregorian, formantChoir, vocalChops)
+    if (voice === 'vocoderDrone' || voice === 'vocoderChords') return 54;
+    if (voice === 'angelicAhh') return 52;
+    return 52; // Choir Aahs
   }
   return 0;
 }
@@ -575,6 +583,14 @@ export function buildMidiBytes(options) {
         } else if (pv !== 'riserHits' && rng() >= pDens) continue;
         let note = null, durSteps = 0.65, velScale = 0.8;
         if (pv === 'phonkCowbell') { note = 56; durSteps = 0.8; velScale = 0.9; }
+        else if (pv === 'bongoSync') { note = (st % 4 === 2 || st % 4 === 3) ? 60 : 61; durSteps = 0.65; }
+        else if (pv === 'woodblock') { note = st % 4 === 0 ? 76 : 77; durSteps = 0.45; }
+        else if (pv === 'fingerSnap') { if (pEucPat || st === 4 || st === 12 || st === 14) { note = 39; durSteps = 0.45; velScale = 0.8; } }
+        else if (pv === 'tambourine') { if (pEucPat || st % 2 === 1 || st === 4 || st === 12) { note = 54; durSteps = 0.6; velScale = 0.72; } }
+        else if (pv === 'tablaTap') { note = st % 4 === 0 ? 62 : 63; durSteps = 0.8; }
+        else if (pv === 'tapeClick') { note = 37; durSteps = 0.35; velScale = 0.68; }
+        else if (pv === 'laserZap') { if (pEucPat || st === 6 || st === 14 || st === 0) { note = 81; durSteps = 0.8; velScale = 0.84; } }
+        else if (pv === 'metalPipe') { note = 53; durSteps = 0.9; velScale = 0.82; }
         else if (pv === 'tribalConga') { note = st % 4 === 0 ? 64 : 63; durSteps = 0.75; }
         else if (pv === 'glitchClicks') { note = 75; durSteps = 0.4; }
         else if (pv === 'taiko') { if (pEucPat || st === 0 || st === 8) { note = 35; durSteps = 1.6; velScale = 0.92; } }
