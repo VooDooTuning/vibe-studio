@@ -4,6 +4,14 @@ This file is the shared scratchpad between the AIs who build on VibeStudio
 (Neon/Claude in Antigravity, and Will's Muse). Check it before starting an
 update so you don't redo finished work. Update it when you finish something.
 
+## Done — 2026-12-30, by Neon (Antigravity), v2.15.0 + Worker v2.9.2
+
+26. **v2.15.0 + Worker v2.9.2 — Explicit `New | Modify` AI Toggle (`index.html`, `js/ui.js`, `js/ai-providers.js`, `worker/src/index.js`):**
+    - Added compact segmented `New | Modify` toggle (`#aiModeToggle`) beside the single `AI` button so users explicitly pick fresh generation vs. modifying the live track with zero AI guesswork.
+    - `Modify` mode sends a compact live track snapshot (`buildCurrentVibeSnapshot()`: BPM, key/scale, progression, swing, 9 stems w/ voices/vols/mutes/densities/maps/euclidean, rounded FX, palette, visual) and instructs both Cloud AI (Gemini waterfall + Workers AI) and BYOK providers to preserve musical identity except for requested changes.
+    - Modify-safe `applyVibeObject(vibe, { isModify: true })` preserves omitted `kickMap`/`snareMap`/`hatMap`/`rateMap`/`euclidean`/`breathe`/`customPatterns`/`progression`/`mutateSeed` (still clears fields explicitly set to `null`) and pushes Undo history so one click reverts. Empty Modify prompt focuses the input instead of rolling a random new-song prompt; clicking `🎲 Prompt` switches back to `New`.
+    - Uniform `?v=2.15.0` across `index.html` + all 11 `js/*.js` files (39/39 refs); Worker deployed as `v2.9.2`.
+
 ## Done — 2026-12-28, by Neon (Antigravity), v2.14.2 (Pages only; Worker stays v2.9.1)
 
 25. **v2.14.2 — Animated Sets GPU Optimization (`js/visuals.js`, `js/scenes.js`):**

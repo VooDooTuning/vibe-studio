@@ -1,9 +1,9 @@
 import {
   clamp, SCALES, STEM_COLORS, midiToNoteName, state,
   ensureCustomPattern, captureGenerativePattern, captureFullSnapshot
-} from './state.js?v=2.14.2';
-import { AudioEngine } from './audio-engine.js?v=2.14.2';
-import { MidiState } from './midi-viz.js?v=2.14.2';
+} from './state.js?v=2.15.0';
+import { AudioEngine } from './audio-engine.js?v=2.15.0';
+import { MidiState } from './midi-viz.js?v=2.15.0';
 
 // =========================================================================
 // DIY DAW STUDIO — DRUM SEQUENCER, PIANO ROLL, PROBABILITY, RATCHETS & POLYMETER (v2.12.0)

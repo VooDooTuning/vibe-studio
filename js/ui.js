@@ -3,14 +3,14 @@ import {
   getActiveChords, chordSymbol, PALETTE_PRESETS, PRESETS,
   generateCombinatorialPrompt, generateChaosVibe, state,
   encodeVibeHash, decodeVibeHash, Arrangement, SavedTracks
-} from './state.js?v=2.14.2';
-import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.14.2';
-import { AudioEngine } from './audio-engine.js?v=2.14.2';
-import { VisualEngine } from './visuals.js?v=2.14.2';
-import { MidiVisualizer } from './midi-viz.js?v=2.14.2';
-import { exportMidiFile } from './midi-export.js?v=2.14.2';
-import { AetherRelay } from './relay.js?v=2.14.2';
-import { DawEditor } from './daw-editor.js?v=2.14.2';
+} from './state.js?v=2.15.0';
+import { AI_PROVIDERS, AIConductor } from './ai-providers.js?v=2.15.0';
+import { AudioEngine } from './audio-engine.js?v=2.15.0';
+import { VisualEngine } from './visuals.js?v=2.15.0';
+import { MidiVisualizer } from './midi-viz.js?v=2.15.0';
+import { exportMidiFile } from './midi-export.js?v=2.15.0';
+import { AetherRelay } from './relay.js?v=2.15.0';
+import { DawEditor } from './daw-editor.js?v=2.15.0';
 
 // =========================================================================
 // 8. HOVER TOOLTIP CONTROLLER (300ms delay, fine-pointer only)
@@ -257,6 +257,7 @@ export const UI = (() => {
 
   function applyVibeObject(obj, opts) {
     if (!obj || typeof obj !== 'object') return;
+    const isModify = Boolean(opts && opts.isModify);
     if (!opts || !opts.skipHistory) pushVibeHistory();
     const keepPal = state.paletteLocked ? Object.assign({}, state.palette) : null;
     if (obj.vibeName) state.vibeName = obj.vibeName;
@@ -272,7 +273,7 @@ export const UI = (() => {
       } else {
         state.progression = 'auto';
       }
-    } else if (obj.vibeName) {
+    } else if (obj.vibeName && !isModify) {
       state.progression = 'auto';
     }
     if (typeof obj.longEvolution === 'boolean') state.longEvolution = obj.longEvolution;
@@ -282,17 +283,17 @@ export const UI = (() => {
     if (obj.sectionFX && typeof obj.sectionFX === 'object') {
       state.sectionFX = Object.assign({}, state.sectionFX || { enabled: true, filterSweep: 0.75, densityScale: 0.65, fxThrow: 0.65 }, obj.sectionFX);
     }
-    if (obj.vibeName) AudioEngine.cancelStemFade();
+    if (obj.vibeName && !isModify) AudioEngine.cancelStemFade();
     ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'].forEach(k => {
       if (obj[k]) {
         state[k] = Object.assign({}, state[k], obj[k]);
-        if (k === 'drums' && (!Object.prototype.hasOwnProperty.call(obj[k], 'kickMap') || obj[k].kickMap === null)) delete state.drums.kickMap;
-        if (k === 'drums' && (!Object.prototype.hasOwnProperty.call(obj[k], 'snareMap') || obj[k].snareMap === null)) delete state.drums.snareMap;
-        if (k === 'drums' && (!Object.prototype.hasOwnProperty.call(obj[k], 'hatMap') || obj[k].hatMap === null)) delete state.drums.hatMap;
-        if (k === 'arp' && (!Object.prototype.hasOwnProperty.call(obj[k], 'rateMap') || obj[k].rateMap === null)) delete state.arp.rateMap;
-        if ((k === 'perc' || k === 'arp') && ((!Object.prototype.hasOwnProperty.call(obj[k], 'euclidean') && obj.vibeName) || obj[k].euclidean === null)) delete state[k].euclidean;
-        if (((!Object.prototype.hasOwnProperty.call(obj[k], 'breathe') && obj.vibeName) || obj[k].breathe === null)) delete state[k].breathe;
-      } else if (obj.vibeName) {
+        if (k === 'drums' && ((!isModify && !Object.prototype.hasOwnProperty.call(obj[k], 'kickMap')) || obj[k].kickMap === null)) delete state.drums.kickMap;
+        if (k === 'drums' && ((!isModify && !Object.prototype.hasOwnProperty.call(obj[k], 'snareMap')) || obj[k].snareMap === null)) delete state.drums.snareMap;
+        if (k === 'drums' && ((!isModify && !Object.prototype.hasOwnProperty.call(obj[k], 'hatMap')) || obj[k].hatMap === null)) delete state.drums.hatMap;
+        if (k === 'arp' && ((!isModify && !Object.prototype.hasOwnProperty.call(obj[k], 'rateMap')) || obj[k].rateMap === null)) delete state.arp.rateMap;
+        if ((k === 'perc' || k === 'arp') && ((!isModify && !Object.prototype.hasOwnProperty.call(obj[k], 'euclidean') && obj.vibeName) || obj[k].euclidean === null)) delete state[k].euclidean;
+        if (((!isModify && !Object.prototype.hasOwnProperty.call(obj[k], 'breathe') && obj.vibeName) || obj[k].breathe === null)) delete state[k].breathe;
+      } else if (obj.vibeName && !isModify) {
         if (k === 'drums') { delete state.drums.kickMap; delete state.drums.snareMap; delete state.drums.hatMap; }
         if (k === 'arp') { delete state.arp.rateMap; delete state.arp.euclidean; }
         if (k === 'perc') delete state.perc.euclidean;
@@ -303,7 +304,7 @@ export const UI = (() => {
     if (obj.palette && !keepPal) state.palette = Object.assign({}, state.palette, obj.palette);
     if (obj.visual) state.visual = Object.assign({}, state.visual, obj.visual);
     if (obj.customPatterns && typeof obj.customPatterns === 'object') {
-      if (obj.vibeName) {
+      if (obj.vibeName && !isModify) {
         state.customPatterns = JSON.parse(JSON.stringify(obj.customPatterns));
       } else {
         if (!state.customPatterns || typeof state.customPatterns !== 'object') state.customPatterns = {};
@@ -312,12 +313,12 @@ export const UI = (() => {
           else state.customPatterns[sk] = JSON.parse(JSON.stringify(pat));
         }
       }
-    } else if (obj.vibeName) {
+    } else if (obj.vibeName && !isModify) {
       state.customPatterns = {};
     }
     if (obj.mutateSeed !== undefined) {
       state.mutateSeed = Math.abs(Math.floor(Number(obj.mutateSeed) || 0)) % 100;
-    } else if (obj.vibeName) {
+    } else if (obj.vibeName && !isModify) {
       let h = 0;
       for (let i = 0; i < obj.vibeName.length; i++) h = (h * 31 + obj.vibeName.charCodeAt(i)) % 100;
       state.mutateSeed = h;
@@ -1022,7 +1023,92 @@ export const UI = (() => {
     });
 
     // Randomizers & AI
+    let aiMode = 'new';
+    function setAiMode(nextMode) {
+      aiMode = nextMode === 'modify' ? 'modify' : 'new';
+      const newBtn = document.getElementById('aiModeNewBtn');
+      const modBtn = document.getElementById('aiModeModifyBtn');
+      const subBtn = document.getElementById('aiSubmitBtn');
+      const inp = document.getElementById('aiPromptInput');
+      const isMod = aiMode === 'modify';
+      if (newBtn) {
+        newBtn.className = isMod
+          ? 'px-2 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition'
+          : 'px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500/30 text-sky-200 border border-sky-400/40 transition';
+        newBtn.setAttribute('aria-pressed', String(!isMod));
+      }
+      if (modBtn) {
+        modBtn.className = isMod
+          ? 'px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 transition'
+          : 'px-2 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition';
+        modBtn.setAttribute('aria-pressed', String(isMod));
+      }
+      if (subBtn) {
+        subBtn.className = isMod
+          ? 'shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-95 transition text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-emerald-500/25'
+          : 'shrink-0 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-95 transition text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg shadow-indigo-500/25';
+      }
+      if (inp) {
+        inp.placeholder = isMod
+          ? "Modify current track (e.g. 'make this heavier', 'slower + dub delay')..."
+          : 'Describe a vibe, drop an image 📷, or click 🎲 / ⚡...';
+      }
+    }
+    document.getElementById('aiModeNewBtn')?.addEventListener('click', () => setAiMode('new'));
+    document.getElementById('aiModeModifyBtn')?.addEventListener('click', () => setAiMode('modify'));
+
+    function buildCurrentVibeSnapshot() {
+      const snap = {
+        vibeName: state.vibeName,
+        bpm: state.bpm,
+        keyRoot: state.keyRoot,
+        scale: state.scale,
+        progression: state.progression,
+        swing: Number((state.swing || 0).toFixed(3))
+      };
+      ['drums', 'bass', 'chords', 'lead', 'arp', 'bells', 'choir', 'perc', 'atmo'].forEach(k => {
+        const s = state[k] || {};
+        const entry = {
+          voice: s.voice,
+          vol: Number((s.vol ?? 0).toFixed(2)),
+          mute: Boolean(s.mute)
+        };
+        if (s.density !== undefined) entry.density = Number(Number(s.density).toFixed(2));
+        if (s.kickMap) entry.kickMap = s.kickMap;
+        if (s.snareMap) entry.snareMap = s.snareMap;
+        if (s.hatMap) entry.hatMap = s.hatMap;
+        if (s.rateMap) entry.rateMap = s.rateMap;
+        if (s.euclidean) entry.euclidean = s.euclidean;
+        snap[k] = entry;
+      });
+      const fxSnap = {};
+      if (state.fx && typeof state.fx === 'object') {
+        Object.keys(state.fx).forEach(fk => {
+          const val = state.fx[fk];
+          fxSnap[fk] = typeof val === 'number' ? Number(val.toFixed(2)) : val;
+        });
+      }
+      snap.fx = fxSnap;
+      snap.palette = {
+        primary: state.palette?.primary,
+        secondary: state.palette?.secondary,
+        accent: state.palette?.accent,
+        bg: state.palette?.bg
+      };
+      snap.visual = {
+        mode: state.visual?.mode,
+        scene: state.visual?.scene,
+        world: state.visual?.world,
+        warp: state.visual?.warp,
+        generator: state.visual?.generator,
+        speed: typeof state.visual?.speed === 'number' ? Number(state.visual.speed.toFixed(2)) : state.visual?.speed,
+        reactivity: typeof state.visual?.reactivity === 'number' ? Number(state.visual.reactivity.toFixed(2)) : state.visual?.reactivity
+      };
+      return snap;
+    }
+
     document.getElementById('randomPromptBtn').addEventListener('click', () => {
+      setAiMode('new');
       document.getElementById('aiPromptInput').value = generateCombinatorialPrompt();
       toast('Generated combinatorial prompt');
     });
@@ -1097,14 +1183,25 @@ export const UI = (() => {
     async function submitAI() {
       const inp = document.getElementById('aiPromptInput');
       const hasImg = Boolean(pendingImagePayload && pendingImagePayload.data);
+      const isMod = aiMode === 'modify';
+      if (isMod && !inp.value.trim() && !hasImg) {
+        toast("Describe how to modify the current track (e.g. 'make this heavier')");
+        inp.focus();
+        return;
+      }
       const txt = inp.value.trim() || (hasImg ? '' : generateCombinatorialPrompt());
       if (!hasImg) inp.value = txt;
       AudioEngine.unlockSync();
       document.getElementById('aiSpinner').classList.remove('hidden');
       document.getElementById('aiSubmitText').textContent = '...';
       try {
-        const vibe = await AIConductor.generateVibe(txt, hasImg ? { image: { mimeType: pendingImagePayload.mimeType, data: pendingImagePayload.data } } : null);
-        AudioEngine.requestSwap(() => { applyVibeObject(vibe); updatePlayBtn(true); AetherRelay.broadcastGuestSync(true); });
+        const opts = {
+          mode: aiMode,
+          ...(isMod ? { currentVibe: buildCurrentVibeSnapshot() } : {}),
+          ...(hasImg ? { image: { mimeType: pendingImagePayload.mimeType, data: pendingImagePayload.data } } : {})
+        };
+        const vibe = await AIConductor.generateVibe(txt, opts);
+        AudioEngine.requestSwap(() => { applyVibeObject(vibe, { isModify: isMod }); updatePlayBtn(true); AetherRelay.broadcastGuestSync(true); });
         updatePlayBtn(true);
         if (hasImg) clearAttachedImage();
         const meta = AIConductor.getLastMeta ? AIConductor.getLastMeta() : null;
@@ -1112,7 +1209,8 @@ export const UI = (() => {
           ? meta.engine.replace(/^gemini:/, '').replace(/^workers-ai:@cf\/meta\//, 'llama:')
           : '';
         const secTxt = meta && meta.latencyMs ? ` (${(meta.latencyMs / 1000).toFixed(1)}s)` : '';
-        toast((hasImg ? '📷 Image Vibe: ' : 'AI Vibe: ') + (vibe.vibeName || 'Loaded') + (engShort ? ` • ${engShort}${secTxt}` : ''));
+        const prefix = isMod ? 'Modified: ' : (hasImg ? '📷 Image Vibe: ' : 'AI Vibe: ');
+        toast(prefix + (vibe.vibeName || 'Loaded') + (engShort ? ` • ${engShort}${secTxt}` : ''));
       } catch (err) {
         window.__showAetherError('AI Error: ' + err.message, 6000);
       } finally {

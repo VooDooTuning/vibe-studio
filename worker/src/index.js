@@ -303,12 +303,19 @@ function extractInteractionText(data) {
   return '';
 }
 
-async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload, rlStub) {
+async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload, rlStub, mode, currentVibeJson) {
   const sys = aiGlslEnabled
     ? SYSTEM_PROMPT.replace('}}', ',"customShader":"optional WebGL1 GLSL ES 1.00 fragment shader"}}')
     : SYSTEM_PROMPT;
 
   const hasImage = Boolean(imagePayload && typeof imagePayload.data === 'string' && imagePayload.data.length > 20);
+  const isModify = mode === 'modify' && Boolean(currentVibeJson);
+  const textPrompt = isModify
+    ? `MODIFY MODE — Current VibeStudio track JSON:\n${currentVibeJson}\n\nUser modification request: ${promptText}\n\nPreserve the current track's core musical identity (keyRoot, scale, progression, bpm, voices, palette, visual) EXCEPT for what is needed to fulfill the user's modification request. Return the complete updated VibeStudio JSON object (adjust vibeName slightly if helpful). Return ONLY raw JSON.`
+    : `Generate a VibeStudio JSON vibe for: ${promptText}. Return ONLY raw JSON.`;
+  const imgTextPrompt = isModify
+    ? `MODIFY MODE — Current VibeStudio track JSON:\n${currentVibeJson}\n\nAnalyze this image and modify the current track to reflect its mood/colors/atmosphere while keeping the track's core musical structure where appropriate. Additional guidance: ${promptText || 'Blend the image mood into the current track.'}\nReturn the complete updated VibeStudio JSON object. Return ONLY raw JSON.`
+    : `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Return ONLY raw JSON. Additional user guidance: ${promptText || 'Match the image aesthetic naturally.'}`;
 
   // 1. Primary Waterfall: Gemini Helium (low thinking, 12s cap) -> Gemini 3.6 Flash (minimal, 9s cap)
   //    -> Gemini 3.5 Flash-Lite -> Gemini 3.1 Flash-Lite (with 2-min 503/timeout cooldown)
@@ -320,9 +327,9 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload, 
     const inputPayload = hasImage
       ? [
           { type: 'image', data: imagePayload.data, mime_type: imagePayload.mimeType || 'image/jpeg' },
-          { type: 'text', text: `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Return ONLY raw JSON. Additional user guidance: ${promptText || 'Match the image aesthetic naturally.'}` }
+          { type: 'text', text: imgTextPrompt }
         ]
-      : `Generate a VibeStudio JSON vibe for: ${promptText}. Return ONLY raw JSON.`;
+      : textPrompt;
 
     const nowMs = Date.now();
     let candidateModels = models.filter(m => {
@@ -414,7 +421,7 @@ async function generateVibeWithAI(promptText, aiGlslEnabled, env, imagePayload, 
   const result = await env.AI.run(model, {
     messages: [
       { role: 'system', content: sys },
-      { role: 'user', content: `Generate a VibeStudio JSON vibe for: ${promptText}. Return ONLY raw JSON.` }
+      { role: 'user', content: textPrompt }
     ],
     response_format: { type: 'json_object' },
     max_tokens: 1100,
@@ -443,7 +450,7 @@ export default {
       return jsonResponse({
         ok: true,
         service: 'aether-studio-relay',
-        version: '2.9.1',
+        version: '2.9.2',
         aiEngine: env.GEMINI_API_KEY ? `gemini:${env.GEMINI_MODEL || 'gemini-helium'}` : (env.AI ? 'workers-ai' : 'none'),
         aiWaterfall: waterfall,
         multimodal: Boolean(env.GEMINI_API_KEY),
@@ -458,6 +465,16 @@ export default {
         const body = await request.json().catch(() => ({}));
         const prompt = String(body.prompt || '').trim().slice(0, 600);
         const aiGlslEnabled = Boolean(body.aiGlslEnabled);
+        let mode = body.mode === 'modify' ? 'modify' : 'new';
+        let currentVibeJson = '';
+        if (mode === 'modify' && body.currentVibe && typeof body.currentVibe === 'object') {
+          try {
+            currentVibeJson = JSON.stringify(body.currentVibe).slice(0, 4000);
+          } catch (e) {
+            currentVibeJson = '';
+          }
+        }
+        if (mode === 'modify' && !currentVibeJson) mode = 'new';
         let imagePayload = null;
         if (body.image && typeof body.image === 'object' && typeof body.image.data === 'string') {
           const mime = String(body.image.mimeType || 'image/jpeg').toLowerCase();
@@ -494,9 +511,10 @@ export default {
           }
         }
 
-        const out = await generateVibeWithAI(prompt, aiGlslEnabled, env, imagePayload, rlStub);
+        const out = await generateVibeWithAI(prompt, aiGlslEnabled, env, imagePayload, rlStub, mode, currentVibeJson);
         return jsonResponse({
           vibe: out.vibe,
+          mode,
           engine: out.engine,
           latencyMs: out.latencyMs || 0,
           multimodal: Boolean(out.multimodal),

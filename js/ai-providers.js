@@ -1,4 +1,4 @@
-import { AetherRelay } from './relay.js?v=2.14.2';
+import { AetherRelay } from './relay.js?v=2.15.0';
 
 // =========================================================================
 // MULTI-AI CONDUCTOR: CLOUD WATERFALL (HELIUM -> FLASH-LITE -> WORKERS AI) + BYOK + IMAGE-TO-VIBE
@@ -217,14 +217,34 @@ export const AIConductor = (() => {
 
   let lastMeta = null;
 
-  async function callCloudRelay(promptText, aiGlslEnabled, overrideRelayUrl, imagePayload) {
+  function buildUserPrompt(promptText, mode, currentVibe, hasImage) {
+    const isModify = mode === 'modify' && currentVibe && typeof currentVibe === 'object';
+    if (isModify) {
+      let snap = '';
+      try { snap = JSON.stringify(currentVibe).slice(0, 4000); } catch (e) { snap = ''; }
+      if (snap) {
+        if (hasImage) {
+          return `MODIFY MODE — Current VibeStudio track JSON:\n${snap}\n\nAnalyze this image and modify the current track to reflect its mood/colors/atmosphere while keeping the track's core musical structure where appropriate. Additional guidance: ${promptText || 'Blend the image mood into the current track.'}\nReturn the complete updated VibeStudio JSON object. Return ONLY raw JSON.`;
+        }
+        return `MODIFY MODE — Current VibeStudio track JSON:\n${snap}\n\nUser modification request: ${promptText}\n\nPreserve the current track's core musical identity (keyRoot, scale, progression, bpm, voices, palette, visual) EXCEPT for what is needed to fulfill the user's modification request. Return the complete updated VibeStudio JSON object (adjust vibeName slightly if helpful). Return ONLY raw JSON.`;
+      }
+    }
+    if (hasImage) {
+      return `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Additional guidance: ${promptText || 'Match the image aesthetic naturally.'}`;
+    }
+    return promptText;
+  }
+
+  async function callCloudRelay(promptText, aiGlslEnabled, overrideRelayUrl, imagePayload, mode, currentVibe) {
     const base = (overrideRelayUrl || AetherRelay.getRelayUrl() || '').trim().replace(/\/+$/, '');
     if (!base) {
       throw new Error('Aether Cloud Relay URL is not configured yet. Set it in Connect AI or switch to a BYOK provider.');
     }
     const t0 = performance.now();
     try {
-      const payload = { prompt: promptText, aiGlslEnabled: Boolean(aiGlslEnabled) };
+      const safeMode = mode === 'modify' ? 'modify' : 'new';
+      const payload = { prompt: promptText, aiGlslEnabled: Boolean(aiGlslEnabled), mode: safeMode };
+      if (safeMode === 'modify' && currentVibe && typeof currentVibe === 'object') payload.currentVibe = currentVibe;
       if (imagePayload && imagePayload.data) payload.image = imagePayload;
       const res = await fetch(base + '/api/vibe', {
         method: 'POST',
@@ -262,9 +282,7 @@ export const AIConductor = (() => {
     }
 
     const hasImage = Boolean(!isPing && imagePayload && imagePayload.data);
-    const imgText = hasImage
-      ? `Analyze this image's mood, colors, lighting, and atmosphere, and compose a cohesive VibeStudio 9-stem track + 4-color palette + matching visual that brings this image to life. Additional guidance: ${userPrompt || 'Match the image aesthetic naturally.'}`
-      : userPrompt;
+    const imgText = userPrompt;
 
     try {
       if (providerId === 'gemini') {
@@ -397,14 +415,17 @@ export const AIConductor = (() => {
 
   async function generateVibe(promptText, opts) {
     const imagePayload = opts && opts.image ? opts.image : null;
+    const mode = (opts && opts.mode === 'modify') ? 'modify' : 'new';
+    const currentVibe = (opts && opts.currentVibe && typeof opts.currentVibe === 'object') ? opts.currentVibe : null;
     const providerId = cfg.provider;
     if (providerId === 'cloud') {
-      return callCloudRelay(promptText, cfg.aiGlslEnabled, null, imagePayload);
+      return callCloudRelay(promptText, cfg.aiGlslEnabled, null, imagePayload, mode, currentVibe);
     }
     const pCfg = cfg.providers[providerId] || {};
     const sysPrompt = buildSystemPrompt(cfg.aiGlslEnabled);
+    const userPrompt = buildUserPrompt(promptText, mode, currentVibe, Boolean(imagePayload && imagePayload.data));
     const t0 = performance.now();
-    const raw = await callProvider(providerId, pCfg, sysPrompt, promptText, false, imagePayload);
+    const raw = await callProvider(providerId, pCfg, sysPrompt, userPrompt, false, imagePayload);
     const parsed = extractJsonObject(raw);
     if (!cfg.aiGlslEnabled && parsed.visual) parsed.visual.customShader = '';
     lastMeta = {
